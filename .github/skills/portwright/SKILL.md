@@ -9,7 +9,9 @@ metadata:
 
 Start with the unmet application task. Do not start by replacing architecture names. Existing native support, a missing dependency, a release-only gap, and a missing Windows implementation require different routes.
 
-Portwright has seven commands: `analyze`, `plan`, `approve`, `migrate`, `stage`, `verify`, and `status`. Source inventory, state, approvals, task packets, artifact checks, and status rendering are deterministic. Specialist execution is agent-guided; the CLI does not automatically invoke a model.
+For an Electron app, run `portwright check <path or owner/repository>` first. It is read-only and needs no run record. `portwright suggest <path>` prints a possible electron-builder change without applying it. Neither replaces a build and launch on a Windows on Arm device.
+
+The full workflow has seven commands: `analyze`, `plan`, `approve`, `migrate`, `stage`, `verify`, and `status`. Source inventory, state, approvals, task packets, artifact checks, and status rendering are deterministic. Specialist execution is agent-guided; the CLI does not automatically invoke a model.
 
 ## Required inputs
 
@@ -113,5 +115,6 @@ Examiner reviews it. Coordinator requests approval before promoting it locally. 
 - [Existing platform configurations can omit per-file metadata](../../../patterns/arm64-per-file-msbuild-metadata.md): observed-once.
 - [Native delivery needs target-matched dependencies and runtimes](../../../patterns/target-matched-native-delivery.md): observed-once.
 - [Windows native builds need a local path and explicit toolchain environment](../../../patterns/windows-native-build-environment.md): observed-once.
+- [A package can build for Windows Arm64 and still refuse to run](../../../patterns/runtime-architecture-refusal.md): observed-once.
 
 Platform constraints and sources are in `references\windows-arm-notes.md`.

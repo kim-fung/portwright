@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added `check`, a read-only Windows Arm64 readiness report for Electron apps.
+- Added `suggest`, which prints an electron-builder change for Windows Arm64.
+- Moved the full migration guide to `docs/workflow.md` and shortened the README.
+- Added a lesson about dependencies that refuse to run on Windows Arm64.
+
 ## 0.1.0
 
 Initial release.

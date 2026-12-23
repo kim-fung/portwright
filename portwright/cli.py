@@ -1,13 +1,16 @@
 import argparse
+import json
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .approval import approve, render_approval
+from .check import check, render_check
 from .migration import migrate, render_migration
 from .planning import plan, render_plan
 from .staging import render_stage, stage_run
+from .suggest import render_suggestion, suggest
 from .verification import render_verification, verify
 from .workflow import analyze, read_json, render, run_path
 
@@ -16,6 +19,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="portwright")
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
+    checking = commands.add_parser("check", help="Quickly check an Electron app for Windows Arm64 readiness.")
+    checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
+    checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
+    suggestion = commands.add_parser("suggest", help="Print an electron-builder change that adds Windows Arm64.")
+    suggestion.add_argument("target", help="Local directory. It is never modified.")
     analysis = commands.add_parser("analyze", help="Inspect source and emit an agent-guided task.")
     analysis.add_argument("repository", type=Path)
     analysis.add_argument("--run-id")
@@ -36,7 +44,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         workspace = args.workspace.resolve(strict=True)
-        if args.command == "analyze":
+        if args.command == "check":
+            report = check(args.target)
+            output = json.dumps(report, indent=2) + "\n" if args.json else render_check(report)
+        elif args.command == "suggest":
+            output = render_suggestion(suggest(args.target))
+        elif args.command == "analyze":
             record = analyze(workspace, args.repository, args.run_id)
             path = run_path(workspace, record["run_id"])
             output = render(record, path.parent, True)

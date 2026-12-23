@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "portwright"
 version = "0.1.0"
-description = "Agent-guided, route-first Windows on Arm analysis, planning, migration, verification, and offline status."
+description = "Find out what your Electron app needs to ship on Windows on Arm."
 requires-python = ">=3.11"
 dependencies = []
 license = { file = "LICENSE" }

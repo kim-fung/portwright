@@ -1,0 +1,205 @@
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from portwright import check as check_module
+from portwright.check import check, lockfile_findings, release_state, render_check, workflow_targets
+from portwright.cli import main
+from portwright.suggest import suggest
+
+
+def manifest(**extra) -> dict:
+    return {"name": "fixture", "devDependencies": {"electron": "45.0.0", "electron-builder": "26.0.0"}, **extra}
+
+
+class CheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def write(self, name: str, value) -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = value if isinstance(value, str) else json.dumps(value, indent=2) + "\n"
+        path.write_bytes(text.encode("utf-8"))
+
+    def lock(self, packages: dict) -> None:
+        self.write("package-lock.json", {"lockfileVersion": 3, "packages": {
+            f"node_modules/{name}": entry for name, entry in packages.items()
+        }})
+
+    def test_clean_app_is_a_packaging_gap(self):
+        self.write("package.json", manifest())
+        self.lock({"left-pad": {"version": "1.0.0"}})
+        self.assertEqual(check(str(self.root))["verdict"], "packaging-gap")
+
+    def test_missing_lockfile_is_not_reported_as_clean(self):
+        self.write("package.json", manifest())
+        report = check(str(self.root))
+        self.assertEqual(report["verdict"], "check-native-code")
+        self.assertTrue(any("No JavaScript lockfile" in item for item in report["limits"]))
+
+    def test_app_inside_a_packages_directory_is_found(self):
+        self.write("packages/desktop/package.json", manifest())
+        self.assertIsNotNone(check(str(self.root))["stack"])
+
+    def test_x64_only_runtime_package_is_a_dependency_gap(self):
+        self.write("package.json", manifest())
+        self.lock({
+            "@example/addon-win32-x64-msvc": {"version": "1.0.0", "optional": True},
+            "@example/tool-win32-x64": {"version": "1.0.0", "dev": True, "optional": True},
+        })
+        report = check(str(self.root))
+        self.assertEqual(report["verdict"], "dependency-gap")
+        self.assertEqual([item["package"] for item in report["blockers"]], ["@example/addon-win32-x64-msvc"])
+
+    def test_arm64_sibling_clears_the_blocker(self):
+        text = "  '@example/addon-win32-x64-msvc@1.0.0':\n  '@example/addon-win32-arm64-msvc@1.0.0':\n"
+        self.assertEqual(lockfile_findings("pnpm-lock.yaml", text), ([], []))
+
+    def test_darwin_package_is_not_mistaken_for_windows(self):
+        self.assertEqual(lockfile_findings("yarn.lock", '"@example/addon-darwin-x64@npm:1.0.0":\n')[0], [])
+
+    def test_known_native_dependency_is_reported_without_npm_metadata(self):
+        self.write("package.json", manifest(dependencies={"node-pty": "1.1.0"}))
+        self.write("yarn.lock", "node-pty@1.1.0:\n")
+        report = check(str(self.root))
+        self.assertEqual(report["verdict"], "check-native-code")
+        self.assertEqual(report["needs_build_check"][0]["package"], "node-pty")
+
+    def test_indirect_native_dependency_is_found_in_pnpm_lockfile(self):
+        self.write("package.json", manifest())
+        self.write("pnpm-lock.yaml", "packages:\n  better-sqlite3@12.4.1:\n    resolution: {}\n")
+        self.assertEqual(check(str(self.root))["needs_build_check"][0]["package"], "better-sqlite3")
+
+    def test_windows_target_counts_but_mac_target_and_exclusions_do_not(self):
+        self.write("package.json", manifest())
+        self.write("electron-builder.yml", "mac:\n  target:\n    - target: dmg\n      arch: [arm64]\n"
+                   "win:\n  target: nsis\n  files:\n    - '!**/addon-win-arm64/**'\n")
+        self.assertEqual(check(str(self.root))["configured"], [])
+        self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")
+        report = check(str(self.root))
+        self.assertEqual(report["verdict"], "configured-not-labelled")
+        self.assertEqual(report["configured"][0]["line"], 4)
+
+    def test_build_script_flag_counts_as_configured(self):
+        self.write("package.json", manifest(scripts={"dist:arm": "electron-builder --win --arm64"}))
+        self.assertEqual(check(str(self.root))["verdict"], "configured-not-labelled")
+
+    def test_workflow_requires_windows_and_arm64_in_one_leg(self):
+        text = ("matrix:\n  include:\n    - os: windows-latest\n      arch: x64\n"
+                "    - os: macos-latest\n      arch: arm64\n")
+        self.assertEqual(workflow_targets("build.yml", text), [])
+        self.assertEqual(len(workflow_targets("build.yml", text + "    - os: windows-11-arm\n")), 1)
+
+    def test_release_labels(self):
+        def state(*names):
+            return release_state({"tag_name": "v1", "assets": [{"name": name} for name in names]})["state"]
+        self.assertEqual(state("App-Setup.exe", "App-arm64.dmg"), "not-labelled")
+        self.assertEqual(state("App-Setup-arm64.exe"), "labelled")
+        self.assertEqual(state("app-aarch64-pc-windows-msvc.zip"), "labelled")
+        self.assertEqual(state("App-arm64.dmg"), "no-windows-download")
+
+    def test_unlabelled_release_states_its_limit(self):
+        self.write("package.json", manifest())
+        source = check_module.LocalSource(self.root)
+        source.release = {"tag_name": "v1", "assets": [{"name": "Setup.exe"}]}
+        with patch.object(check_module, "open_source", return_value=source):
+            self.assertIn("can still contain Arm64 files", render_check(check("owner/repo")))
+
+    def test_updater_warning(self):
+        self.write("package.json", manifest(dependencies={"electron-updater": "6.0.0"}))
+        self.assertEqual(len(check(str(self.root))["notes"]), 1)
+
+    def test_package_that_refuses_arm64_is_not_reported_as_clean(self):
+        self.write("package.json", manifest(dependencies={"ps-list": "^9.0.0"}))
+        self.lock({"ps-list": {"version": "9.0.0"}})
+        report = check(str(self.root))
+        self.assertEqual(report["verdict"], "check-native-code")
+        self.assertIn("throws on Windows Arm64", render_check(report))
+
+    def test_check_does_not_write_and_control_characters_are_escaped(self):
+        self.write("package.json", manifest())
+        self.write("tools/x64/helper.exe", "fixture")
+        before = sorted(path.name for path in self.root.rglob("*"))
+        output = render_check({**check(str(self.root)), "target": "bad\x1b[31m"})
+        self.assertNotIn("\x1b", output)
+        self.assertIn("tools/x64/helper.exe", output)
+        self.assertEqual(before, sorted(path.name for path in self.root.rglob("*")))
+
+    def test_cli_json_and_invalid_target(self):
+        self.write("package.json", manifest())
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(["check", str(self.root), "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue())["schema_version"], 1)
+        with redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(main(["check", "not a repository"]), 1)
+        self.assertIn("owner/repository", error.getvalue())
+
+    def test_suggest_package_json_keeps_other_targets_and_the_file(self):
+        self.write("package.json", manifest(build={"win": {"target": ["nsis", "portable"]}}))
+        before = (self.root / "package.json").read_bytes()
+        result = suggest(str(self.root))
+        self.assertIn('+            "arm64"', result["diff"])
+        self.assertIn('+      "buildUniversalInstaller": false', result["diff"])
+        self.assertIn('         "portable"', result["diff"])
+        self.assertIsNone(result["combined_reason"])
+        self.assertEqual(before, (self.root / "package.json").read_bytes())
+
+    def test_suggest_avoids_two_installers_with_one_name(self):
+        self.write("package.json", manifest(build={
+            "win": {"target": "nsis"}, "nsis": {"artifactName": "${productName}-Setup.${ext}"},
+        }))
+        result = suggest(str(self.root))
+        self.assertIn("overwrite", result["combined_reason"])
+        self.assertNotIn("buildUniversalInstaller", result["diff"])
+
+    def test_suggest_yaml_forms(self):
+        for target, expected in (
+            ("    - nsis\n", "+      arch: [x64, arm64]"),
+            ("    - target: nsis\n      arch: [x64]\n", "+      arch: [x64, arm64]"),
+            ("    - target: nsis\n      arch:\n        - x64\n", "+        - arm64"),
+        ):
+            with self.subTest(target=target):
+                self.write("package.json", manifest())
+                self.write("electron-builder.yml", "win:\n  target:\n" + target + "nsis:\n  oneClick: false\n")
+                result = suggest(str(self.root))
+                self.assertIn(expected, result["diff"])
+                self.assertIn("+  buildUniversalInstaller: false", result["diff"])
+
+    def test_suggest_protects_x64_users_of_self_updating_apps(self):
+        build = {"win": {"target": "nsis"}}
+        self.write("package.json", manifest(build=build, dependencies={"electron-updater": "^6.8.0"}))
+        result = suggest(str(self.root))
+        self.assertIn("x64 users", result["combined_reason"])
+        self.assertNotIn("buildUniversalInstaller", result["diff"])
+        build["win"]["artifactName"] = "${productName}-${version}-${arch}.${ext}"
+        self.write("package.json", manifest(build=build, dependencies={"electron-updater": "^6.8.0"}))
+        self.assertIsNone(suggest(str(self.root))["combined_reason"])
+        self.write("package.json", manifest(build=build, dependencies={"electron-updater": "^6.6.2"}))
+        with self.assertRaisesRegex(ValueError, "electron-updater 6.6.8"):
+            suggest(str(self.root))
+
+    def test_suggest_does_not_use_an_option_the_builder_lacks(self):
+        for version in ("^25.1.8", "latest", "catalog:"):
+            with self.subTest(version=version):
+                self.write("package.json", manifest(
+                    build={"win": {"target": "nsis"}}, devDependencies={"electron": "45.0.0", "electron-builder": version},
+                ))
+                self.assertNotIn("buildUniversalInstaller", suggest(str(self.root))["diff"])
+
+    def test_suggest_refuses_when_arm64_is_already_set(self):
+        self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")
+        with self.assertRaisesRegex(ValueError, "without Arm64"):
+            suggest(str(self.root))
+
+
+if __name__ == "__main__":
+    unittest.main()

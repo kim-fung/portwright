@@ -184,7 +184,7 @@ class CheckTests(unittest.TestCase):
         self.write("package.json", manifest(build=build, dependencies={"electron-updater": "^6.8.0"}))
         self.assertIsNone(suggest(str(self.root))["combined_reason"])
         self.write("package.json", manifest(build=build, dependencies={"electron-updater": "^6.6.2"}))
-        with self.assertRaisesRegex(ValueError, "electron-updater 6.6.8"):
+        with self.assertRaisesRegex(ValueError, "choose by processor"):
             suggest(str(self.root))
 
     def test_suggest_does_not_use_an_option_the_builder_lacks(self):
@@ -194,6 +194,76 @@ class CheckTests(unittest.TestCase):
                     build={"win": {"target": "nsis"}}, devDependencies={"electron": "45.0.0", "electron-builder": version},
                 ))
                 self.assertNotIn("buildUniversalInstaller", suggest(str(self.root))["diff"])
+
+    def test_custom_updater_is_not_reported_as_a_packaging_change(self):
+        self.write("package.json", manifest())
+        self.lock({"left-pad": {"version": "1.0.0"}})
+        for line in ("const name = `app.setup.${version}.exe`;", "assets.filter((it) => it.name.endsWith('.exe'))"):
+            with self.subTest(line=line):
+                self.write("src/main/update.ts", f"fetch(releaseUrl);\n{line}\n")
+                report = check(str(self.root))
+                self.assertEqual(report["verdict"], "update-gap")
+                self.assertIn("src/main/update.ts:2", render_check(report))
+
+    def test_updaters_that_are_safe_or_unrelated_are_not_flagged(self):
+        self.write("package.json", manifest())
+        self.lock({"left-pad": {"version": "1.0.0"}})
+        for text in (
+            "fetch(url);\nconst name = `app.${process.arch}.exe`;\n",
+            "fetch(url);\nconst suffix = process.platform === 'win32' ? '.exe' : '';\n",
+            "// fetch app.setup.exe\n",
+            "fetch(url);\nspawn('powershell.exe');\nconst updater = path.join(root, 'Update.exe');\n",
+        ):
+            with self.subTest(text=text):
+                self.write("src/main/updater.ts", text)
+                self.assertEqual(check(str(self.root))["verdict"], "packaging-gap")
+
+    def test_suggest_respects_a_custom_updater(self):
+        self.write("package.json", manifest(build={"win": {"target": "nsis"}}))
+        self.write("src/main/update.ts", "fetch(url);\nconst name = `app.${version}.exe`;\n")
+        self.assertIn("x64 users", suggest(str(self.root))["combined_reason"])
+
+    def test_suggest_javascript_forms(self):
+        self.write("package.json", manifest())
+        for target, expected in (
+            ("target: 'nsis'", "target: [{ target: 'nsis', arch: ['x64', 'arm64'] }]"),
+            ("target: ['nsis', 'zip']", "target: [{ target: 'nsis', arch: ['x64', 'arm64'] }, 'zip']"),
+            ("target: [{ target: 'nsis' }, { target: 'portable' }]",
+             "target: [{ target: 'nsis', arch: ['x64', 'arm64'] }, { target: 'portable' }]"),
+            ("target: [{ target: 'nsis', arch: ['x64'] }]", "arch: ['x64', 'arm64']"),
+        ):
+            with self.subTest(target=target):
+                self.write("electron-builder.config.js", "module.exports = {\n  mac: { target: ['dmg'] },\n  win: {\n    "
+                           + target + ",\n    icon: 'a.ico'\n  },\n  nsis: {\n    oneClick: false\n  }\n};\n")
+                result = suggest(str(self.root))
+                self.assertIn(expected, result["diff"])
+                self.assertIn("+    buildUniversalInstaller: false,", result["diff"])
+                self.assertIn(" module.exports", result["diff"])
+
+    def test_suggest_keeps_an_existing_combined_installer(self):
+        target = [{"target": "nsis", "arch": ["x64", "ia32"]}]
+        cases = {
+            "package.json": manifest(build={"win": {"target": target}}),
+            "electron-builder.yml": "win:\n  target:\n    - target: nsis\n      arch:\n        - x64\n        - ia32\n",
+            "electron-builder.js": "module.exports = {\n  win: { target: [{ target: 'nsis', arch: ['x64', 'ia32'] }] }\n};\n",
+        }
+        for name, value in cases.items():
+            with self.subTest(name=name):
+                self.write("package.json", manifest())
+                self.write(name, value)
+                result = suggest(str(self.root))
+                self.assertIn("already ships one installer", result["combined_reason"])
+                self.assertNotIn("buildUniversalInstaller", result["diff"])
+                (self.root / name).unlink()
+
+    def test_suggest_refuses_computed_javascript(self):
+        self.write("package.json", manifest())
+        for body in ("target: getTargets()", "target: ['nsis'], artifactName: makeName()",
+                     "target: [{ target: 'nsis', arch: ['arm64'] }]", "target: [{ target: 'nsis', arch: arches }]"):
+            with self.subTest(body=body):
+                self.write("electron-builder.config.js", "module.exports = {\n  win: { " + body + " }\n};\n")
+                with self.assertRaises(ValueError):
+                    suggest(str(self.root))
 
     def test_suggest_refuses_when_arm64_is_already_set(self):
         self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")

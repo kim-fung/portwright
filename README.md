@@ -8,6 +8,8 @@ Portwright checks a public GitHub repo or local folder for missing packaging tar
 
 `check` and `suggest` read files without installing dependencies, running the target app or editing its source. No AI account required.
 
+**Shipped example:** GitHub Stars Manager [adopted the two settings proposed in #855](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and [released separate x64 and Arm64 installers](https://github.com/AmintaCCCP/GithubStarsManager/releases/tag/v0.9.5). [See the diff and what we verified](case-studies/github-stars-manager).
+
 ## Try it
 
 On Windows with Python 3.11+ and Git, install from GitHub in a virtual environment:
@@ -66,7 +68,7 @@ Warnings go to stderr. Inspect the patch and the actual release command before a
 ## What testing uncovered
 
 - [Stretchly](case-studies/stretchly): the native app launched and completed a break. App Exclusions still failed because `ps-list` rejected Windows Arm64.
-- [GithubStarsManager](case-studies/github-stars-manager): two YAML lines produced separate installers in a local test. Real account sync and installer execution remain untested.
+- [GitHub Stars Manager](case-studies/github-stars-manager): the released installers contain the expected app architectures. Real account sync and installer execution remain untested here.
 - [20-project trial](docs/trial.md): predictions, evidence and misses from a separate set of Electron repositories.
 
 For deeper Windows ports, the [experimental migration workflow](docs/workflow.md) records approvals, task handoffs and verification evidence. See [Ditto (C++)](case-studies/ditto) and [OxiPNG (Rust)](case-studies/oxipng). The CLI does not run an AI agent for you.

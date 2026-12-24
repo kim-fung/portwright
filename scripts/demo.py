@@ -33,7 +33,7 @@ def page(number, title, lines):
 
 page(1, 'Check runtime dependencies', report.splitlines()[1:8])
 page(2, 'Review the proposed change', patch.splitlines()[0:2] + [''] + [
-    line for line in patch.splitlines() if line.startswith(('+', '-')) and not line.startswith(('+++', '---'))
+    line for line in patch.split('Before merging:')[0].splitlines() if line.startswith(('+', '-')) and not line.startswith(('+++', '---'))
     and any(key in line for key in ('nsis', 'arch', 'x64', 'arm64', 'buildUniversalInstaller'))])
 page(3, 'Test on hardware', patch.split('Before merging:')[1].strip().splitlines() + [''] + report.splitlines()[-5:-1])
 frames[0].save(root / 'docs/demo.gif', save_all=True, append_images=frames[1:], duration=[6500, 6500, 8000], loop=0)

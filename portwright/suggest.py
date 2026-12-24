@@ -364,7 +364,7 @@ def suggest(target: str) -> dict:
     raise ValueError(" ".join(problems) or "No electron-builder configuration was found.")
 
 
-def render_suggestion(result: dict) -> str:
+def render_suggestion(result: dict, *, include_diff: bool = True) -> str:
     if result["combined_reason"]:
         effect = ("This keeps one installer and adds Arm64 to it, so the download will be much larger.\n"
                   f"Why: {result['combined_reason']}")
@@ -383,8 +383,7 @@ def render_suggestion(result: dict) -> str:
         f"PORTWRIGHT SUGGESTION {result['path']} (not applied)",
         effect,
         "",
-        result["diff"].rstrip("\n"),
-        "",
+        *([result["diff"].rstrip("\n"), ""] if include_diff else []),
         "Before merging:",
         *checks,
     ]) + "\n"

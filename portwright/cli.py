@@ -56,9 +56,9 @@ def main(argv: list[str] | None = None) -> int:
             output = json.dumps(report, indent=2) + "\n" if args.json else render_check(report)
         elif args.command == "suggest":
             result = suggest(args.target)
-            output = render_suggestion(result)
+            output = render_suggestion(result, include_diff=args.format == 'text')
             if args.format == 'patch':
-                print(output.replace(result['diff'].rstrip('\n'), '').strip(), file=sys.stderr)
+                print(output, end='', file=sys.stderr)
                 if hasattr(sys.stdout, 'buffer'):
                     sys.stdout.buffer.write(result['diff'].encode('utf-8'))
                     return 0

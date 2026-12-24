@@ -1,16 +1,17 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "portwright"
-version = "0.1.0"
+dynamic = ["version"]
+readme = "README.md"
 description = "Find out what your Electron app needs to ship on Windows on Arm."
 requires-python = ">=3.11"
 dependencies = []
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 classifiers = [
-  "License :: OSI Approved :: MIT License",
   "Operating System :: Microsoft :: Windows",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
@@ -20,5 +21,16 @@ classifiers = [
 [project.scripts]
 portwright = "portwright.cli:main"
 
-[tool.setuptools.packages.find]
-include = ["portwright*"]
+[project.urls]
+Repository = "https://github.com/kim-fung/portwright"
+Issues = "https://github.com/kim-fung/portwright/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "portwright.__version__"}
+
+[tool.setuptools]
+packages = ["portwright", "portwright.skill", "portwright.skill.references", "portwright.roles", "portwright.patterns"]
+package-dir = {"portwright.skill" = ".github/skills/portwright", "portwright.roles" = "instructions", "portwright.patterns" = "patterns"}
+
+[tool.setuptools.package-data]
+"*" = ["*.md"]

@@ -5,6 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from . import __version__
 from .approval import approve, render_approval
 from .check import check, render_check
 from .migration import migrate, render_migration
@@ -12,11 +13,12 @@ from .planning import plan, render_plan
 from .staging import render_stage, stage_run
 from .suggest import render_suggestion, suggest
 from .verification import render_verification, verify
-from .workflow import analyze, read_json, render, run_path
+from .workflow import analyze, init_workspace, read_json, render, run_path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="portwright")
+    parser = argparse.ArgumentParser(prog="portwright", description="Check Electron apps for Windows Arm64. Start with check or suggest. Other commands are experimental.")
+    parser.add_argument('--version', action='version', version=f'portwright {__version__}')
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check", help="Quickly check an Electron app for Windows Arm64 readiness.")
@@ -24,6 +26,9 @@ def main(argv: list[str] | None = None) -> int:
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
     suggestion = commands.add_parser("suggest", help="Print an electron-builder change that adds Windows Arm64.")
     suggestion.add_argument("target", help="Local directory. It is never modified.")
+    suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')
+    initialize = commands.add_parser('init', help='Create an experimental workflow workspace.')
+    initialize.add_argument('destination', type=Path)
     analysis = commands.add_parser("analyze", help="Inspect source and emit an agent-guided task.")
     analysis.add_argument("repository", type=Path)
     analysis.add_argument("--run-id")
@@ -44,11 +49,20 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         workspace = args.workspace.resolve(strict=True)
-        if args.command == "check":
+        if args.command == 'init':
+            output = init_workspace(args.destination)
+        elif args.command == "check":
             report = check(args.target)
             output = json.dumps(report, indent=2) + "\n" if args.json else render_check(report)
         elif args.command == "suggest":
-            output = render_suggestion(suggest(args.target))
+            result = suggest(args.target)
+            output = render_suggestion(result)
+            if args.format == 'patch':
+                print(output.replace(result['diff'].rstrip('\n'), '').strip(), file=sys.stderr)
+                if hasattr(sys.stdout, 'buffer'):
+                    sys.stdout.buffer.write(result['diff'].encode('utf-8'))
+                    return 0
+                output = result['diff']
         elif args.command == "analyze":
             record = analyze(workspace, args.repository, args.run_id)
             path = run_path(workspace, record["run_id"])
@@ -87,6 +101,6 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(output, end="")
         return 0
-    except (OSError, ValueError, KeyError, TypeError, ET.ParseError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, LookupError, TypeError, ET.ParseError, subprocess.SubprocessError) as error:
         print(f"portwright: {error}", file=sys.stderr)
         return 1

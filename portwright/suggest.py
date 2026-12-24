@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from .check import BUILDER_CONFIG, IGNORED, UPDATERS, LocalSource, custom_updaters, windows_block
+from .check import BUILDER_CONFIG, IGNORED, UPDATERS, LocalSource, check_source, custom_updaters, render_check, windows_block
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
 ARCH_AWARE_UPDATER = (6, 6, 8)  # an earlier electron-updater installs the first .exe listed
@@ -17,9 +17,15 @@ def _arches(value) -> list[str]:
 
 def _add_arm64(targets) -> tuple[list, bool]:
     result, changed = [], False
-    for target in [targets] if isinstance(targets, (str, dict)) else list(targets or ["nsis"]):
+    if targets is None:
+        targets = 'nsis'
+    for target in [targets] if isinstance(targets, (str, dict)) else list(targets):
+        if not isinstance(target, (str, dict)):
+            raise ValueError('Expected literal Windows targets.')
         entry = {"target": target} if isinstance(target, str) else dict(target)
         arches = _arches(entry.get("arch")) or ["x64"]
+        if entry.get('target') == 'nsis' and (changed or 'arm64' in arches or not set(arches) <= {'x64', 'ia32'}):
+            raise ValueError('Expected one NSIS target without Arm64.')
         if entry.get("target") == "nsis" and "arm64" not in arches:
             entry["arch"] = [*arches, "arm64"]
             changed = True
@@ -31,7 +37,7 @@ def _add_arm64(targets) -> tuple[list, bool]:
 
 def _version(value) -> tuple[int, ...]:
     """Lowest version a simple range allows. Anything unclear counts as too old."""
-    match = re.fullmatch(r"[\^~]?(\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?", str(value).strip())
+    match = re.fullmatch(r"[\^~]?(\d+)\.(\d+)\.(\d+)", str(value).strip())
     return tuple(int(part) for part in match.groups()) if match else (0, 0, 0)
 
 
@@ -76,6 +82,24 @@ def _combined_reason(patterns, builder, updater, before: str = "") -> str | None
     return None
 
 
+def _change(build: dict, versions) -> str | None:
+    if 'extends' in build or any(not isinstance(build.get(k, {}), dict) for k in ('win', 'nsis')):
+        raise ValueError('Review inherited or non-literal builder options manually.')
+    windows = build.setdefault('win', {})
+    targets = windows.get('target')
+    original = targets if isinstance(targets, list) else [targets]
+    before = json.dumps([t for t in original if isinstance(t, dict) and t.get('target') == 'nsis'])
+    windows['target'], changed = _add_arm64(targets)
+    if not changed:
+        raise ValueError('No NSIS target without Arm64 was found.')
+    nsis = build.get('nsis', {})
+    names = (nsis.get('artifactName'), windows.get('artifactName'), build.get('artifactName'))
+    reason = _combined_reason(names, *versions, before)
+    if reason is None:
+        build.setdefault('nsis', {})['buildUniversalInstaller'] = False
+    return reason
+
+
 def _package_json(text: str, versions) -> tuple[str, str | None]:
     manifest = json.loads(text)
     indent = re.search(r"\n([ \t]+)\"", text)
@@ -87,18 +111,7 @@ def _package_json(text: str, versions) -> tuple[str, str | None]:
 
     if dump(manifest) != text:
         raise ValueError("package.json uses custom formatting, so a clean diff cannot be generated.")
-    build = manifest["build"]
-    windows = build.setdefault("win", {})
-    before = json.dumps([target for target in windows.get("target") or [] if isinstance(target, dict)
-                         and target.get("target") == "nsis"]) if isinstance(windows.get("target"), list) else ""
-    windows["target"], changed = _add_arm64(windows.get("target"))
-    if not changed:
-        raise ValueError("No NSIS target without Arm64 was found.")
-    nsis = build.get("nsis") or {}
-    names = (nsis.get("artifactName"), windows.get("artifactName"), build.get("artifactName"))
-    reason = _combined_reason(names, *versions, before)
-    if reason is None:
-        build.setdefault("nsis", {})["buildUniversalInstaller"] = False
+    reason = _change(manifest['build'], versions)
     return dump(manifest), reason
 
 
@@ -113,6 +126,13 @@ def _yaml_value(text: str, block: str | None, key: str) -> str | None:
 
 def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
     block = windows_block(path, text)
+    if (len(re.findall(r'^win:', text, re.M)) != 1 or len(re.findall(r'^nsis:', text, re.M)) > 1
+            or re.search(r'''(?m)^(?:nsis:[ \t]*\S|extends:|---|\.\.\.)|<<:|[ \t][&*]\w|["'](?:win|nsis|artifactName)["']\s*:''', text)):
+        raise ValueError('Expected plain YAML win and nsis mappings without aliases or inheritance.')
+    if re.search(r'^nsis:', text, re.M) and not re.search(r'^nsis: *\n  \S', text, re.M):
+        raise ValueError('Expected a two-space indented nsis mapping.')
+    if sum(bool(re.fullmatch(r'  target: *', line)) for _, line in block) != 1:
+        raise ValueError('Expected a simple Windows target list.')
     lines = text.split("\n")
     changed, before = False, ""
     for position, (number, line) in enumerate(block):
@@ -120,18 +140,32 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
         if not match:
             continue
         pad = match.group(1)
+        parent = next((s for _, s in reversed(block[:position]) if re.match(r'^  \S', s)), '')
+        if changed or pad != '    ' or parent.strip() != 'target:':
+            raise ValueError('Ambiguous NSIS target list.')
         following = block[position + 1][1] if position + 1 < len(block) else ""
-        for _, item in block[position + 1:]:
-            if re.match(r"\s*-\s*(target:|[\"']?(?!x64|ia32|arm64|armv7l)\w)", item):
+        children = []
+        for _, child in block[position + 1:]:
+            if child.strip() and not child.startswith('     '):
                 break
-            before += item
-        inline = re.match(r"\s+arch:\s*(?:\[([^\]]*)\]|([\w-]+))\s*$", following)
+            if child.strip():
+                children.append(child)
+        before = '\n'.join(children)
+        arch = r'''(?:x64|ia32|arm64)'''
+        inline = re.fullmatch(rf'      arch: *(?:\[({arch}(?:, *{arch})*)\]|({arch})) *', following)
+        if children:
+            multiline = (following.strip() == 'arch:' and len(children) > 1 and
+                         all(re.fullmatch(rf'        - {arch} *', c) for c in children[1:]) and
+                         lines[number:number + len(children)] == children)
+            if ('target:' not in line or children[0] != following or
+                    not (multiline or (inline and len(children) == 1))):
+                raise ValueError('Expected a literal NSIS architecture list.')
         if "target:" not in line:
             lines[number - 1] = f"{pad}- target: nsis\n{pad}  arch: [x64, arm64]"
         elif inline:
             arches = [item.strip(" \"'") for item in (inline.group(1) or inline.group(2)).split(",") if item.strip()]
             if "arm64" in arches:
-                continue
+                raise ValueError('Expected an NSIS target without Arm64.')
             lines[number] = f"{pad}  arch: [{', '.join([*arches, 'arm64'])}]"
         elif re.match(r"\s+arch:\s*$", following):
             items = []
@@ -140,7 +174,7 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
                     break
                 items.append((item_number, item))
             if not items or any("arm64" in item for _, item in items):
-                continue
+                raise ValueError('Expected an NSIS target without Arm64.')
             last, item = items[-1]
             lines[last - 1] = item + "\n" + re.match(r"\s*", item).group() + "- arm64"
         else:
@@ -157,6 +191,43 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
         else:
             result = result.rstrip("\n") + "\nnsis:\n  buildUniversalInstaller: false\n"
     return result, reason
+
+
+def _literal_config(text: str) -> dict:
+    """Accept only a single exported data literal. Never evaluate project JavaScript."""
+    wrapper = re.fullmatch(r'\s*(?:module\.exports\s*=|export\s+default)\s*(\{.*\})\s*;?\s*', text, re.S)
+    error = ValueError('Expected one exported literal object. Review computed or commented JavaScript manually.')
+    if not wrapper:
+        raise error
+    # Translate the small supported subset to JSON, rejecting expressions, escapes,
+    # duplicate keys, spreads and comments. Compare the parsed edit with the intended change.
+    parts = []
+    for token in re.findall(r'''"[^"\\\r\n]*"|'[^'\\\r\n]*'|[A-Za-z_$][\w$]*|\d+|\S''', wrapper[1]):
+        if token[0] in "\"'":
+            if len(token) < 2:
+                raise error
+            if any(c in token[1:-1] for c in '{}[]') and '${' not in token:
+                raise error
+            parts.append(json.dumps(token[1:-1]))
+        elif token in ('true', 'false', 'null') or token.isdecimal() or token in '{}[]:,':
+            parts.append(token)
+        elif token.isidentifier() and parts and parts[-1] in ('{', ','):
+            # Bare identifiers must be keys, never values in arrays.
+            parts.append(json.dumps(token) + ' ')
+        else:
+            raise error
+    if any(p.endswith(' ') and parts[i+1:i+2] != [':'] for i, p in enumerate(parts)):
+        raise error
+
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise error
+        return dict(pairs)
+
+    try:
+        return json.loads(''.join(parts), object_pairs_hook=unique)
+    except json.JSONDecodeError as exc:
+        raise error from exc
 
 
 def _depth(text: str, offset: int) -> int:
@@ -220,23 +291,17 @@ def _script_target(body: str) -> str:
 
 
 def _script(text: str, versions) -> tuple[str, str | None]:
+    expected = _literal_config(text)
+    reason = _change(expected, versions)
     match = re.search(r"""^([ \t]*)["']?win["']?\s*:\s*\{""", text, re.M)
     if not match:
         raise ValueError("No simple NSIS target without Arm64 was found.")
     depth = _depth(text, match.start())
-    start, end = _script_section(text, "win", depth)
+    section = _script_section(text, "win", depth)
+    if not section:
+        raise ValueError('Cannot locate the Windows target.')
+    start, end = section
     nsis = _script_section(text, "nsis", depth)
-    name = r"""\bartifactName\s*:\s*(["'`])(.*?)\1"""
-    names = []
-    for section in (nsis, (start, end)):
-        body = text[slice(*section)] if section else ""
-        found = re.search(name, body)
-        if "artifactName" in body and not found:
-            raise ValueError("The installer name is computed, so its effect cannot be checked.")
-        names.append(found.group(2) if found else None)
-    names.append(next((item.group(2) for item in re.finditer(name, text) if _depth(text, item.start()) == depth), None))
-    entry = re.search(r"""\{[^{}]*\btarget\s*:\s*(["'])nsis\1[^{}]*\}""", text[start:end])
-    reason = _combined_reason(names, *versions, entry.group() if entry else "")
     edits = [(start, end, _script_target(text[start:end]))]
     if reason is None:
         pad = match.group(1)
@@ -248,13 +313,17 @@ def _script(text: str, versions) -> tuple[str, str | None]:
             edits.append((match.start(), match.start(), f"{pad}nsis: {{ buildUniversalInstaller: false }},\n"))
     for first, last, value in sorted(edits, reverse=True):
         text = text[:first] + value + text[last:]
+    if _literal_config(text) != expected:
+        raise ValueError('Could not verify the JavaScript edit.')
     return text, reason
 
 
 def suggest(target: str) -> dict:
     source = LocalSource(Path(target))
+    report = check_source(source)
     problems = []
     versions = _tool_versions(source)
+    candidates, result = [], None
     for path in source.files:
         if IGNORED.search(path):
             continue
@@ -265,7 +334,9 @@ def suggest(target: str) -> dict:
             if BUILDER_CONFIG.search(path):
                 problems.append(f"{path}: edit this file by hand; this format is not supported.")
             continue
-        text = (source.root / path).read_bytes().decode("utf-8")
+        text = source.read(path)
+        if '\ufffd' in text:
+            raise ValueError(f'{path}: expected UTF-8 text.')
         before = text.replace("\r\n", "\n")
         if name == "package.json":
             manifest = json.loads(before)
@@ -273,15 +344,23 @@ def suggest(target: str) -> dict:
                 continue
         elif not windows_block(path, before):
             continue
+        candidates.append(path)
         try:
+            if 'buildUniversalInstaller' in before:
+                raise ValueError('Existing buildUniversalInstaller policy; review installer names and updates manually.')
             after, reason = (_package_json(before, versions) if name == "package.json"
                              else _script(before, versions) if is_script else _yaml(path, before, versions))
         except ValueError as error:
             problems.append(f"{path}: {error}")
             continue
-        diff = "\n".join(difflib.unified_diff(before.split("\n"), after.split("\n"), f"a/{path}", f"b/{path}", lineterm=""))
-        return {"path": path, "diff": diff + "\n", "combined_reason": reason,
-                "updates": versions[1] is not None, "script": bool(is_script)}
+        diff = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of file\n'
+                       for line in difflib.unified_diff(before.splitlines(True), after.splitlines(True), f'a/{path}', f'b/{path}'))
+        result = {"path": path, "diff": diff, "combined_reason": reason, "report": report,
+                  "updates": versions[1] is not None, "script": bool(is_script)}
+    if len(candidates) > 1:
+        raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(candidates))
+    if result is not None:
+        return result
     raise ValueError(" ".join(problems) or "No electron-builder configuration was found.")
 
 
@@ -292,14 +371,15 @@ def render_suggestion(result: dict) -> str:
     else:
         effect = "This builds separate x64 and Arm64 installers."
     checks = [
-        "- Build it, and confirm every native file in the Arm64 package is ARM64.",
+        "- Check the architecture of loaded DLLs and addons. Test separate helper processes too.",
         "- Launch the Arm64 app on a Windows on Arm device and try its main task.",
     ]
     if result["updates"]:
         checks.append("- Test an update on both x64 and Arm64, starting from an app version people already have installed.")
     if result["script"]:
-        checks.insert(0, "- This file is code. Check that nothing else in it, or in a file it imports, overrides these settings.")
+        checks.insert(0, "- Check the release command for flags that override this configuration.")
     return "\n".join([
+        render_check(result['report']),
         f"PORTWRIGHT SUGGESTION {result['path']} (not applied)",
         effect,
         "",

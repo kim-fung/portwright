@@ -11,7 +11,7 @@ Start with the unmet application task. Do not start by replacing architecture na
 
 For an Electron app, run `portwright check <path or owner/repository>` first. It is read-only and needs no run record. `portwright suggest <path>` prints a possible electron-builder change without applying it. Neither replaces a build and launch on a Windows on Arm device.
 
-The full workflow has seven commands: `analyze`, `plan`, `approve`, `migrate`, `stage`, `verify`, and `status`. Source inventory, state, approvals, task packets, artifact checks, and status rendering are deterministic. Specialist execution is agent-guided; the CLI does not automatically invoke a model.
+For the experimental workflow, use a Portwright checkout or prepare a new workspace with `portwright init <directory>`. The seven run commands are `analyze`, `plan`, `approve`, `migrate`, `stage`, `verify`, and `status`. Source inventory, state, approvals, task packets, artifact checks, and status rendering are deterministic. Specialist execution is agent-guided; the CLI does not automatically invoke a model. Runtime results are attestations from the reviewer.
 
 ## Required inputs
 

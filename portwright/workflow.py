@@ -5,10 +5,33 @@ import json
 import os
 import re
 import tempfile
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .discovery import discover
+
+
+def init_workspace(destination: Path) -> str:
+    """Copy the installed role contracts into a new, explicit workspace."""
+    root = Path(__file__).resolve().parent
+    assets = {'skill': '.github/skills/portwright', 'roles': 'instructions', 'patterns': 'patterns'}
+    copies = []
+    for package, relative in assets.items():
+        source = root / package
+        if not source.is_dir():  # editable installation
+            source = root.parent / relative
+        files = list(source.rglob('*.md'))
+        if not files:
+            raise ValueError(f'Missing workflow resources: {package}. Reinstall the wheel.')
+        copies.extend((p, destination / relative / p.relative_to(source)) for p in files)
+    if destination.exists():
+        raise ValueError('Choose a new directory; init never overwrites an existing workspace.')
+    destination.mkdir(parents=True)
+    for source, target in copies:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    return f'Created experimental workflow workspace: {destination.resolve()}\n'
 
 
 def utc_now() -> str:
@@ -129,6 +152,8 @@ def analyze(workspace: Path, repository: Path, requested: str | None = None) -> 
     repository = repository.resolve(strict=True)
     if workspace.is_relative_to(repository):
         raise ValueError("Use a Portwright workspace outside the target repository.")
+    if not (workspace / '.github' / 'skills' / 'portwright' / 'SKILL.md').is_file():
+        raise ValueError('Use a Portwright checkout as --workspace or run portwright init <new-directory> first.')
     path = select_run(workspace, repository, requested)
     if path.resolve().is_relative_to(repository):
         raise ValueError("Run artifacts must not be written inside the target repository.")

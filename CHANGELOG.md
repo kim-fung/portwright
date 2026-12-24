@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (release candidate)
+
+- Added `--version`, `suggest --format patch` and `init` for installed workflow resources.
+- Pinned GitHub source reads to a commit; reported lockfile coverage and separated release labels from runtime evidence.
+- Decline ambiguous JS edits and existing installer policies. Review `check` findings alongside each suggestion.
+- Documented follow-up testing and the limits of imported Examiner results. Removed the unrelated exit-code fixture.
 
 - Added `check`, a read-only Windows Arm64 readiness report for Electron apps.
 - Added `suggest`, which prints an electron-builder change for Windows Arm64.

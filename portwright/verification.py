@@ -3,8 +3,6 @@
 import hashlib
 import json
 import shutil
-import subprocess
-import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -68,14 +66,6 @@ def static_checks(manifest: dict, allowed_generated: list[str] | None = None) ->
 def negative_checks(root: Path, manifest: dict) -> list[dict]:
     root.mkdir(parents=True, exist_ok=False)
     results = []
-    command = subprocess.run([sys.executable, "-c", "raise SystemExit(7)"], check=False)
-    results.append(
-        {
-            "check": "required command failure",
-            "status": "passed" if command.returncode == 7 else "failed",
-            "observed_exit_code": command.returncode,
-        }
-    )
     missing = root / "missing"
     missing.mkdir()
     try:

@@ -45,7 +45,7 @@ portwright check C:\src\my-app
 
 Add `--json` for the full report. Set `GITHUB_TOKEN` if you reach GitHub's rate limit.
 
-**Get a suggested change.** For apps that use electron-builder with YAML or `package.json`:
+**Get a suggested change.** For apps that use electron-builder with YAML, `package.json` or a simple JavaScript config:
 
 ```powershell
 portwright suggest C:\src\my-app
@@ -62,12 +62,14 @@ This prints a diff. It never changes your files.
 | Packages with an x64 Windows version but no Arm64 one | These can stop a native app from working |
 | Packages that compile or download native code | These need a real build check |
 | Packages known to refuse to run on Windows Arm64 | These build cleanly, then fail for users |
+| Update code that ignores the processor | It can replace the Arm64 app with x64, or the other way round |
 | x64 programs kept in the repository | They may need Arm64 versions |
 
 ## What it can't tell you
 
 - `check` reads files. It doesn't build, install or run anything.
 - An installer without Arm64 in its name may still contain an Arm64 app.
+- Custom updaters are found by file name and simple patterns, so some can be missed.
 - Programs downloaded during the build, such as ffmpeg or Pandoc, aren't detected.
 - It covers Electron apps. For Rust, C++ and other apps, use the full workflow.
 

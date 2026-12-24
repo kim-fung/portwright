@@ -36,6 +36,12 @@ HARMLESS_SCRIPTS = {
 KNOWN_PROBLEMS = {
     "ps-list": "throws on Windows Arm64 through version 9.0.0; https://github.com/sindresorhus/ps-list/issues/60",
 }
+UPDATER_FILE = re.compile(r"(^|/)[^/]*(updat|upgrad)[^/]*\.([cm]?js|[cm]?ts)$", re.I)
+# A versioned name or a filter by extension. Fixed names are usually helpers such as powershell.exe.
+INSTALLER_NAME = re.compile(
+    r"""`[^`]*\$\{[^`]*\.(?:exe|msi)`|version\w*\s*\+\s*["'][^"']*\.(?:exe|msi)["']|"""
+    r"""endsWith\(\s*["'`]\.(?:exe|msi)["'`]|\\\.(?:exe|msi)\$/""", re.I
+)
 UPDATERS = {"electron-updater", "update-electron-app"}
 MAX_FILE = 30_000_000
 
@@ -289,6 +295,23 @@ def _electron_packages(source, files: list[str]) -> tuple[list[str], set[str], l
     return packages, tools, native, scripts, updates
 
 
+def custom_updaters(source, files: list[str]) -> list[dict]:
+    """Find update code that picks a Windows installer without considering the processor."""
+    found = []
+    for path in [item for item in files if UPDATER_FILE.search(item) and not IGNORED.search(item)
+                 and not item.endswith(".d.ts") and not re.search(r"(^|/)(\.yarn|scripts?|dist|vendor|e2e)/|node-test", item)][:20]:
+        text = source.read(path)
+        if re.search(r"process\.arch|os\.arch\(|runningUnderARM64Translation", text) or ARM64.search(text):
+            continue
+        if not re.search(r"https?:|fetch\(|axios|download|release", text, re.I):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            if INSTALLER_NAME.search(line) and not _comment(line):
+                found.append(_evidence(path, number, line))
+                break
+    return found
+
+
 def check(target: str) -> dict:
     source = open_source(target)
     files = [path for path in source.files if not IGNORED.search(path)]
@@ -354,6 +377,9 @@ def check(target: str) -> dict:
     if "update-electron-app" in updates:
         notes.append("update-electron-app uses update.electronjs.org by default, which can mix up x64 and Arm64 updates; "
                      "https://github.com/electron/update.electronjs.org/issues/107")
+    own_updater = custom_updaters(source, files)
+    notes.extend(f"The app's own updater ({item['path']}:{item['line']}) picks a Windows installer without checking the "
+                 "processor. It could install the wrong version once x64 and Arm64 installers both exist." for item in own_updater)
     if not lockfiles:
         limits.append("No JavaScript lockfile was found, so native packages were not checked.")
     elif any(not item["runtime_confirmed"] for item in blockers):
@@ -371,6 +397,10 @@ def check(target: str) -> dict:
         step = ("Confirm the native code above builds and loads on Windows Arm64, then add the packaging target."
                 if blockers or compiled or bundled or known_problem else
                 "Check the installed packages for native code, then add the packaging target.")
+    elif own_updater:
+        verdict = "update-gap"
+        step = ("Decide how updates will work first: make the updater choose by processor, or ship one combined installer. "
+                "Then add an arm64 Windows target.")
     else:
         verdict = "packaging-gap"
         step = "No native blocker was found. Add an arm64 Windows target, then test the app on Windows on Arm."
@@ -388,6 +418,7 @@ HEADLINES = {
     "configured-not-labelled": "Windows Arm64: set up in source, but not labelled in the latest release",
     "dependency-gap": "Windows Arm64: some native packages have no Arm64 version locked",
     "check-native-code": "Windows Arm64: not offered; native packages need a build check first",
+    "update-gap": "Windows Arm64: not offered; the app's own updater needs attention first",
     "packaging-gap": "Windows Arm64: not offered; looks like a packaging change",
     "unsupported-stack": "Windows Arm64: not assessed; no Electron app was found",
 }

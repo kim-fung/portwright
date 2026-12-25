@@ -25,7 +25,7 @@ BUNDLE = re.compile(r"\.(msix|appx)bundle$", re.I)
 X86 = re.compile(r"(?<![a-z0-9])(x86|i?[36]86|ia32|win32)(?![a-z0-9_])", re.I)
 STUB = re.compile(r"_ExecutionStub$|^(createdump|squirrel|elevate|crashpad_handler|7za?|ffmpeg|ffprobe)$", re.I)
 NATIVE = ("arm64", "arm64x", "arm64ec")
-FAILURES = (OSError, ValueError, LookupError, EOFError, RuntimeError, NotImplementedError, struct.error, zipfile.BadZipFile, zlib.error, lzma.LZMAError)
+FAILURES = (OSError, ValueError, LookupError, EOFError, RuntimeError, NotImplementedError, struct.error, zipfile.BadZipFile, zlib.error, lzma.LZMAError, MemoryError)
 
 
 class RangeFile(io.RawIOBase):
@@ -109,7 +109,7 @@ def _in_package(stream, wanted, name):
         programs = []
         for item in archive.infolist():
             stem, _, kind = item.filename.rsplit("/", 1)[-1].rpartition(".")
-            if kind.lower() != "exe" or item.flag_bits & 1 or STUB.search(stem):
+            if kind.lower() != "exe" or item.flag_bits & 1 or item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or STUB.search(stem):
                 continue
             like = likeness(wanted, {simple(stem)})
             if like == 1 or not (INSTALLER.search(stem) or HELPER.search(stem)):
@@ -125,10 +125,10 @@ def _in_package(stream, wanted, name):
                 continue
     # An updater often puts a small x86 program with the same name next to the real one.
     best = next((entry for entry in found if entry[2] in NATIVE), None) or next((entry for entry in found if entry[2] != "x86"), None) or (found[0] if found else None)
-    return (best[1], best[2], bool(best[0]) or len(programs) == 1) if best else None
+    return (best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE) if best else None
 
 
-def _in_inno_setup(stream):
+def _in_inno_setup(stream, name):
     """The processor of the first programs in an Inno Setup installer. Its files are one long LZMA2 stream, in the order of the script."""
     start = stream.read(INSTALLER_START)
     offset = start.find(b"zlb\x1a") if b"Inno Setup Setup Data" in start else -1
@@ -138,7 +138,8 @@ def _in_inno_setup(stream):
         return None
     stream.seek(offset + 5)
     decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": dictionary}])
-    programs, tail, unpacked = [], b"", 0
+    programs, tail, unpacked, seen = [], b"", 0, False
+    title = re.compile(re.escape(name.encode("utf-16-le")), re.I)
     while unpacked < MAX_UNPACKED and not decoder.eof:
         data = stream.read(BLOCK * 8) if decoder.needs_input else b""
         if decoder.needs_input and not data:
@@ -150,18 +151,20 @@ def _in_inno_setup(stream):
             break
         unpacked += len(output)
         output = tail + output
-        for match in re.finditer(b"MZ", output):
+        for match in re.finditer(rb"MZ(?=.{58}.[\0-\4]\0\0)", output, re.S):
             header = match.start() + int.from_bytes(output[match.start() + 60:match.start() + 64], "little")
             if header - match.start() > 1024 or output[header:header + 4] != b"PE\0\0" or len(output) < header + 24:
                 continue
             machine, flags = struct.unpack_from("<H16xH", output, header + 4)
             if not flags & 0x2000:
                 programs.append(MACHINES.get(machine, "another processor"))
+        seen = seen or bool(title.search(output))
         if "arm64" in programs or stream.downloaded > MAX_INSTALLER:
             break
         tail = output[-1100:]
     # An x86 program can be AnyCPU .NET, so only x64 is certain.
-    return next((arch for arch in ("arm64", "x64") if arch in programs), None)
+    # An x64 helper can come before the app, so its own name has to be in the version data.
+    return "arm64" if "arm64" in programs else "x64" if "x64" in programs and (seen or decoder.eof and b"zlb\x1a" not in decoder.unused_data[:64]) else None
 
 
 def look_inside(source, state):
@@ -184,10 +187,10 @@ def look_inside(source, state):
                 found = _in_package(stream, wanted, name)
             elif name.lower().endswith(".exe"):
                 arch = _processor(lambda: io.BufferedReader(RangeFile(url, size), BLOCK), MAX_PROGRAM + 1)
-                if arch != "x86" and not INSTALLER.search(name[:-4]):
+                if arch != "x86" and not re.search(r"set-?up|install", name, re.I) and not read_binary(io.BufferedReader(RangeFile(url, size), BLOCK)).installer:
                     found = name, arch, True
                 # Unpacking takes a few seconds, so only do it to check a label.
-                elif state["arm64"] and (arch := _in_inno_setup(stream)):
+                elif state["arm64"] and (arch := _in_inno_setup(stream, source.repository.rsplit("/", 1)[-1])):
                     found = "", arch, True
         except FAILURES:
             continue

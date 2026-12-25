@@ -300,10 +300,10 @@ LOADER_FILE = re.compile(r"native|interop|invoke|import|api|wrapper|bindings?|sd
 def _native_library_findings(source, files, used):
     """DLLs in the repository that the app's own code loads, or references, and that exist only for x64 or x86."""
     folders = tuple(f"{folder}/" if folder else "" for folder in {posixpath.dirname(item.path) for item in used})
-    ready = {plain_name(path) for path in source.files if ARM64.search(path)}
+    ready = {plain_name(path) for path in source.files if ARM64.search(path)} | {re.sub(r"(arm64|aarch64)(?=\.dll$)", "", plain_name(path)) for path in source.files if re.search(r"(arm64|aarch64)\.dll$", path, re.I)}
     libraries = {}
     for path in files:
-        if path.lower().endswith(".dll") and path.startswith(folders) and plain_name(path) not in ready and not BUILD_OUTPUT.search(path):
+        if path.lower().endswith(".dll") and path.startswith(folders) and not {plain_name(path), re.sub(r"(32|64)(?=\.dll$)", "", plain_name(path))} & ready and not re.search(r"(arm64|aarch64)\.dll$", path, re.I) and not BUILD_OUTPUT.search(path):
             libraries.setdefault(path.rsplit("/", 1)[-1][:-4].lower(), []).append(path)
     wanted = {path: item.path for item in used for path in item.libraries if plain_name(path) not in ready}
     if libraries:
@@ -313,7 +313,7 @@ def _native_library_findings(source, files, used):
             code = [path for path in code if LOADER_FILE.search(path.rsplit("/", 1)[-1]) or any(name in simple(path) for name in map(simple, libraries))][:60]
             source.prefetch(code)
         for path in code:
-            text = source.read(path)
+            text = re.sub(r"^[ \t]*//.*", "", source.read(path), flags=re.M)
             if not LOADS.search(text):
                 continue
             for match in re.finditer(r'"(?:[^"\n]*[\\/])?([\w.+-]+?)(?:\.dll)?"', text, re.I):

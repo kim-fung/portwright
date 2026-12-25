@@ -107,7 +107,7 @@ def check_source(source) -> dict:
         if primary["id"] in ("msbuild", "cmake", "cpp"):
             shared += vcpkg_findings(source, files)
         if not ships and not primary["targets"]:
-            shared += download_findings(source, files, name)
+            shared += download_findings(source, files, name, primary["id"] == "electron")
     if release["state"] == "labelled" and not ships:
         shared.append(finding("wrong-label", "action", f"The download labelled Arm64 contains an x64 app: {release['inside']['file']}",
                               "Find out which build the release uses, and rename or replace this file. People with an Arm64 PC get an emulated app.", needs="delivery"))

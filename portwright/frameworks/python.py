@@ -22,6 +22,7 @@ REQUIREMENTS = re.compile(r"(^|/)(requirements[^/]*\.(txt|in)|pyproject\.toml|se
 LOCKS = re.compile(r"(^|/)(uv|poetry|pdm)\.lock$")
 # Requirements of the project's own checks and documents, or of another system.
 NOT_SHIPPED = re.compile(r"(?<![a-z])(dev\w*|tests?|testing|docs?|documentation|(py)?lint\w*|flake8|mypy|sphinx|vulture|tox|check\w*|typing|types|ci|bench\w*|linux|mac(os)?|osx|darwin|unix|android|colab|docker|server)(?![a-z])", re.I)
+EXTRAS = re.compile(r"\b(?:pip|uv|pipx)\b.*?(?:\.|\w)[\"']?\[([\w, -]+)\]|(?:--extras?|-E)[= ][\"']?([\w,-]+)|--all-extras")
 MAX_LOOKUPS = 60
 # Other requirement files, such as requirements-pyqt5.txt, are often alternatives.
 MAIN_REQUIREMENTS = re.compile(r"(^|/)(requirements([-_.](win\w*|app|main|base|build|gui|prod\w*|release|runtime))?\.(txt|in)|pyproject\.toml)$", re.I)
@@ -62,9 +63,9 @@ def _wheels(files):
     return "source" if any(name.lower().endswith((".tar.gz", ".zip", ".tar.bz2")) for name in files) else "none"
 
 
-def _direct(source, declared):
+def _direct(source, declared, extras_used=()):
     """Packages that the app asks for, as {name: (spelling, pinned version, evidence)}."""
-    found = {}
+    found, optional = {}, source.__dict__.setdefault("optional_packages", set())
 
     def add(text, path, line=None):
         match = re.match(r"\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text)
@@ -83,6 +84,10 @@ def _direct(source, declared):
         elif name == "pyproject.toml":
             data = _toml(source, path)
             project, poetry = data.get("project") or {}, (data.get("tool") or {}).get("poetry") or {}
+            extras = {**(project.get("optional-dependencies") or {}), **(data.get("dependency-groups") or {})}
+            optional.update(_plain(re.match(r"[\w.-]*", item)[0]) for group, items in extras.items() if group not in extras_used and "*" not in extras_used for item in items if isinstance(item, str))
+            optional.update(_plain(item) for item, options in (poetry.get("dependencies") or {}).items() if isinstance(options, dict) and options.get("optional"))
+            optional.difference_update(_plain(re.match(r"[\w.-]*", item)[0]) for item in project.get("dependencies") or [])
             groups = {"": project.get("dependencies") or [], **(project.get("optional-dependencies") or {}), **(data.get("dependency-groups") or {})}
             for group, items in groups.items():
                 for item in items if isinstance(items, list) and not NOT_SHIPPED.search(group) else ():
@@ -95,7 +100,16 @@ def _direct(source, declared):
     return found
 
 
-def _locked(source, files):
+def _installed_extras(source, files):
+    """Optional groups that a build script installs, such as gui in `pip install .[gui]`. A star means all of them."""
+    found = set()
+    for item in script_lines(source, files, EXTRAS):
+        for match in EXTRAS.finditer(item["excerpt"]):
+            found |= {"*"} if "--all-extras" in match[0] else set(re.split(r"[\s,]+", (match[1] or match[2]).strip()))
+    return found
+
+
+def _locked(source, files, extras_used=()):
     """Packages that a lock file installs on Windows, as {name: (version, release files, evidence)}."""
     path = min((path for path in files if LOCKS.search(path)), key=lambda path: path.count("/"), default=None)
     packages = [item for item in _toml(source, path).get("package") or [] if isinstance(item, dict) and isinstance(item.get("name"), str)] if path else []
@@ -113,7 +127,7 @@ def _locked(source, files):
                 continue
             wanted.add(name)
             for item in by_name.get(name, ()):
-                extras = [entry for group, entries in (item.get("optional-dependencies") or {}).items() if name in own and not NOT_SHIPPED.search(group) for entry in entries]
+                extras = [entry for group, entries in (item.get("optional-dependencies") or {}).items() if name in own and (group in extras_used or "*" in extras_used) for entry in entries]
                 queue += [_plain(entry["name"]) for entry in [*(item.get("dependencies") or []), *extras] if not _outside(entry.get("marker", ""))]
         wanted -= own
     else:
@@ -127,9 +141,18 @@ def _locked(source, files):
     return found
 
 
+def _or_nothing(read, *arguments):
+    """The packages in a file, or none when the file has a form that nobody expected."""
+    try:
+        return read(*arguments)
+    except (AttributeError, KeyError, TypeError):
+        return {}
+
+
 def package_findings(source, files, declared) -> list[dict]:
     """Packages without a Windows Arm64 wheel, from the lock file and, for a public repository, from PyPI."""
-    direct, locked = _direct(source, declared), _locked(source, files)
+    extras = _installed_extras(source, files)
+    direct, locked = _or_nothing(_direct, source, declared, extras), _or_nothing(_locked, source, files, extras)
     state = {name: _wheels(names) for name, (_, names, _) in locked.items()}
     names = sorted({name for name in direct if name not in locked} | {name for name, value in state.items() if value != "ready"} | set(direct) & (WITHOUT_ARM64 | ELSEWHERE))
     urls = {f"https://pypi.org/pypi/{name}/json": name for name in names[:MAX_LOOKUPS]}
@@ -158,6 +181,8 @@ def package_findings(source, files, declared) -> list[dict]:
             checked = "PyPI was checked just now." if name in published else f"Checked {CHECKED}." if name in WITHOUT_ARM64 else "The lock file lists none, and no source package."
             fix = f"{checked} Build it from source, or move to a replacement that has one."
             level = "blocker" if name in locked or not certain or MAIN_REQUIREMENTS.search(where["path"]) else "review"
+            if name in source.optional_packages and name not in locked:
+                level = "review"
             if NVIDIA.search(name):
                 level, fix = "review", f"{checked} Find out whether the app works without it, and leave it out of the Arm64 build."
             elif PACKAGER.fullmatch(name):

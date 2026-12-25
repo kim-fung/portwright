@@ -142,7 +142,7 @@ class Build:
 
     def _import(self, node, here):
         text = self._expand(node.get("Project")).replace("\\", "/")
-        path = imported_file(self.source, self.files, text, self.reading[-1], self.path)
+        path = imported_file(self.source, self.files, text, self.reading[-1], self.path, guess=False)
         if path:
             self._file(path, here)
         elif re.search(r"(^|/)Microsoft\.(\w+|Cpp)\.targets$", text, re.I) and self.reading == [self.path]:

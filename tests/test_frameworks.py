@@ -985,12 +985,16 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual((report['route'], report['app']['app'], report['other_apps']), ('add-target', 'cmd/widget/widget.go', ['cmd/helper/main.go']))
         for text, route in (('builds:\n  - goos: [windows, linux]\n    goarch: [amd64, arm64]\n', 'publish'), ('builds:\n  - goos: [windows]\n    goarch: [amd64]\n', 'add-target'),
                             ('builds:\n  - main: ./cmd/widget\n', 'publish'), ('builds:\n  - goos: [linux, darwin]\n', 'add-target'),
+                            ('builds:\n  - id: linux\n    goos:\n      - linux\n    goarch:\n      - arm64\n  - id: windows\n    goos:\n      - windows\n    goarch:\n      - amd64\n', 'add-target'),
                             ('builds:\n  - goos: [windows, linux]\n    goarch: [amd64, arm64]\n    ignore:\n      - goos: windows\n        goarch: arm64\n', 'add-target')):
             self.write('.goreleaser.yml', text)
             self.assertEqual(self.check()['route'], route, text)
         (self.root / '.goreleaser.yml').unlink()
         self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=arm64 go build ./cmd/widget\n')
         self.assertEqual(self.check()['route'], 'publish')
+        self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=amd64 go build ./cmd/widget && GOOS=darwin GOARCH=arm64 go build ./cmd/widget\n')
+        self.assertEqual(self.check()['route'], 'add-target')
+        self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=arm64 go build ./cmd/widget\n')
         self.write('cmd/widget/native.go', 'package main\n\n// #include <a.h>\nimport "C"\n')
         self.assertIn('cgo', self.codes('review'))
 
@@ -1011,7 +1015,7 @@ class FrameworkTests(unittest.TestCase):
         self.write('Cargo.toml', '[package]\nname = "app"\n')
         self.write('src/main.rs', '')
         job = 'jobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo clippy\n  arm:\n    runs-on: windows-11-arm\n    steps:\n      - run: %s\n'
-        for command, route in (('cargo build --release', 'publish'), ('echo hello', 'add-target')):
+        for command, route in (('cargo build --release', 'publish'), ('cargo build --target x86_64-pc-windows-msvc', 'add-target'), ('echo hello', 'add-target')):
             self.write('.github/workflows/build.yml', job % command)
             self.assertEqual(self.check()['route'], route)
         self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    strategy:\n      matrix:\n        os: [windows-latest, windows-11-arm]\n        exclude:\n          - os: windows-11-arm\n    steps:\n      - run: cargo build\n')
@@ -1046,8 +1050,20 @@ class FrameworkTests(unittest.TestCase):
             self.assertEqual((report['route'], report['findings'][0]['code']), ('dependency', 'native-library'), code)
         self.assertIn('engine.dll', report['findings'][0]['title'])
         self.assertNotIn('Unused', report['findings'][0]['title'])
+        self.write('src/Core/engineARM64.dll', make_pe('arm64'))
+        self.assertEqual(self.check()['route'], 'setting')
+        (self.root / 'src/Core/engineARM64.dll').unlink()
         self.write('src/Core/arm64/engine.dll', make_pe('arm64'))
         self.assertEqual(self.check()['route'], 'setting')
+        (self.root / 'src/Core/arm64/engine.dll').unlink()
+        self.write('src/Core/Native.cs', '// [DllImport("engine")] static extern void Run();')
+        self.assertEqual(self.check()['route'], 'setting')
+
+    def test_settings_from_outside_the_repository_are_not_guessed(self):
+        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>'], '  <Import Project="$(CompanyRoot)\\build\\common.props" />\n'))
+        self.write('templates/new/build/common.props', '<Project><PropertyGroup><Company>x</Company></PropertyGroup></Project>')
+        with self.assertRaisesRegex(ValueError, 'an imported file'):
+            suggest(str(self.root))
 
     def test_package_with_separate_arm64_files(self):
         items = '  <ItemGroup>\n    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0" />\n%s  </ItemGroup>\n'

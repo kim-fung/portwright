@@ -65,7 +65,7 @@ def vcpkg_findings(source, files) -> list[dict]:
             continue
         for item in items:
             name = item.get("name", "") if isinstance(item, dict) else item
-            if name in WITHOUT_ARM64 and not (isinstance(item, dict) and not applies(str(item.get("platform") or "windows"))):
+            if name in WITHOUT_ARM64 and not (isinstance(item, dict) and (item.get("host") or not applies(str(item.get("platform") or "windows")))) and not any(file.endswith(f"/{name}/portfile.cmake") for file in source.files):
                 found.setdefault(name, at(path, text, f'"{name}"'))
     for item in script_lines(source, files, INSTALLS):
         for word in INSTALLS.search(item["excerpt"])["names"].split():

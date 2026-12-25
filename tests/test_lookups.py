@@ -128,6 +128,21 @@ class LookupTests(unittest.TestCase):
         with patch.object(downloads, 'MAX_DOWNLOAD', 10):
             self.assertIsNone(self.public(assets={'Sample-arm64.zip': package(Sample=make_pe('x64'))})['release']['inside'])
 
+    def test_x64_helper_does_not_contradict_the_label(self):
+        # Only a helper was recognized in the package.
+        self.assertEqual(self.public(assets={'Sample-arm64.zip': package(helper=make_pe('x64'))})['route'], 'already-shipping')
+        self.assertIsNone(self.public(assets={'Sample-setup-1.0-arm64.exe': make_pe('x64')})['release']['inside'])
+        # An installer stores a helper first, and the rest of it is too long to read.
+        noise = lzma.compress(b'', lzma.FORMAT_RAW, filters=[{'id': lzma.FILTER_LZMA2, 'dict_size': 1 << 20}])
+        endless = inno_setup(make_pe('x64')).removesuffix(noise)
+        self.assertIsNone(self.public(assets={'Sample-setup-arm64.exe': endless[:-1]})['release']['inside'])
+
+    def test_compression_that_can_reserve_gigabytes_is_not_opened(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w', zipfile.ZIP_LZMA) as archive:
+            archive.writestr('Sample.exe', make_pe('x64'))
+        self.assertIsNone(self.public(assets={'Sample-arm64.zip': data.getvalue()})['release']['inside'])
+
     def test_microsoft_store_package(self):
         url = 'https://displaycatalog.mp.microsoft.com/v7.0/products/9ABCDEFGH123?market=US&languages=en-us'
         self.write('README.md', '[Store](https://apps.microsoft.com/detail/9abcdefgh123?hl=en)')
@@ -140,6 +155,8 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(self.public(listing('Sample: a tool', 'x64'))['release']['store']['arm64'], False)
         # A link to some other app.
         self.assertIsNone(self.public(listing('Another app', 'arm64'))['release']['store'])
+        # The owner's name in it proves nothing.
+        self.assertIsNone(self.public(listing('Owner Performance Analyzer', 'arm64'))['release']['store'])
 
     # Packages
 
@@ -155,6 +172,22 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(found, {'alone': ('wheel-without-arm64', 'blocker'), '1': ('wheel-from-source', 'review'), 'older': ('wheel-too-old', 'action'), 'nvidia-sample-cu12': ('wheel-without-arm64', 'review')})
         self.assertEqual(report['route'], 'dependency')
         self.assertNotIn(address('purejava'), self.source.asked)
+
+    def test_optional_python_packages(self):
+        self.write('app.py', '')
+        self.write('pyproject.toml', '[project]\nname = "sample"\ndependencies = ["ready"]\n[project.optional-dependencies]\ngpu = ["alone"]\n')
+        address = 'https://pypi.org/pypi/{}/json'.format
+        answers = {address('alone'): wheels('2.0', 'win_amd64'), address('ready'): wheels('2.0', 'win_amd64', 'win_arm64')}
+        for command, level in (('pyinstaller app.py', 'review'), ('pip install .[gpu]\npyinstaller app.py', 'blocker'), ('uv sync --extra gpu\npyinstaller app.py', 'blocker'), ('uv sync --all-extras\npyinstaller app.py', 'blocker')):
+            self.write('build.bat', command + '\n')
+            self.assertEqual(self.levels(self.public(answers)).get('wheel-without-arm64'), level, command)
+
+    def test_unusual_python_files_do_not_stop_the_check(self):
+        self.write('build.bat', 'pyinstaller app.py\n')
+        self.write('app.py', '')
+        for name, text in (('pyproject.toml', 'project = "text"\n'), ('uv.lock', '[[package]]\nname = "sample"\nsource = { virtual = "." }\ndependencies = [{ version = "1" }]\n')):
+            self.write(name, text)
+            self.assertEqual(check(str(self.root))['route'], 'add-target')
 
     def test_a_local_folder_is_never_looked_up(self):
         self.write('build.bat', 'pyinstaller app.py\n')
@@ -185,7 +218,7 @@ class LookupTests(unittest.TestCase):
     def test_vcpkg(self):
         self.write('CMakeLists.txt', 'project(Widget)\nadd_executable(Widget WIN32 main.cpp)\n')
         self.write('main.cpp', '')
-        self.write('vcpkg.json', json.dumps({'dependencies': ['zlib', 'minhook', {'name': 'gtk', 'platform': '!arm64'}, {'name': 'easyhook', 'platform': 'windows'}]}))
+        self.write('vcpkg.json', json.dumps({'dependencies': ['zlib', 'minhook', {'name': 'gtk', 'platform': '!arm64'}, {'name': 'easyhook', 'platform': 'windows'}, {'name': 'gtk', 'host': True}]}))
         report = check(str(self.root))
         self.assertEqual((report['route'], [item['title'].split()[4] for item in report['findings'] if item['level'] == 'blocker']), ('dependency', ['easyhook', 'minhook']))
         for expression, value in (('!(arm & windows)', False), ('windows & !arm', False), ('x64 | arm64', True), ('!uwp', True), ('(windows & x64) | (linux & arm64)', False), ('((', True), ('', True)):

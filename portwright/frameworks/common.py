@@ -157,7 +157,7 @@ def source_files(source) -> list[str]:
     return [path for path in source.files if not IGNORED.search(path)]
 
 
-def imported_file(source, files, value, current, path) -> str:
+def imported_file(source, files, value, current, path, guess=True) -> str:
     """The repository file that an Import in `current` names, while building the project at `path`. Empty when it is not one."""
     names = source.__dict__.setdefault("folded", {})
     if not names:
@@ -188,7 +188,7 @@ def imported_file(source, files, value, current, path) -> str:
     if not value or "$(" in value:
         return ""
     found = next(filter(None, (names.get(posixpath.normpath(posixpath.join(folder, value)).casefold()) for folder in folders)), "")
-    if not found and named and value.count("/"):
+    if guess and not found and named and value.count("/"):
         # A folder with a name of its own, such as $(SrcPath). Only one file can be meant.
         ending = "/" + posixpath.normpath(value).casefold()
         same = [name for key, name in names.items() if key.endswith(ending)]
@@ -257,7 +257,8 @@ def arm_runner_jobs(source, files, build) -> list[dict]:
         for number, line in [*enumerate(lines[start:], start + 1), (0, "  end:")]:
             if re.match(r" {1,4}[\w-]+:\s*(#.*)?$", line) and len(line) - len(line.lstrip()) <= (job[0][2] if job else 4):
                 runner = next((item for item in job if ARM_RUNNER.search(item[1]) and item[0] not in excluded and not is_comment(item[1])), None)
-                if runner and any(build.search(item[1]) and not is_comment(item[1]) for item in job):
+                steps = [item[1] for item in job if build.search(item[1]) and not is_comment(item[1]) and not re.match(r"\s*(-\s*)?name:", item[1])]
+                if runner and steps and (not any(re.search(X64_WORD, step, re.I) for step in steps) or any(ARM64.search(step) for step in steps)):
                     found.append(evidence(path, *runner[:2]))
                 job = []
             job.append((number, line, len(line) - len(line.lstrip())))
@@ -440,7 +441,7 @@ def _arm64_files(source, repositories) -> dict:
     return found
 
 
-def download_findings(source, files, name="") -> list[dict]:
+def download_findings(source, files, name="", electron=False) -> list[dict]:
     """Files for x64 or x86 PCs that a build script downloads. An app that ships or links one needs the Arm64 version."""
     found, tables = [], []
     own = getattr(source, "repository", "").lower()
@@ -454,7 +455,8 @@ def download_findings(source, files, name="") -> list[dict]:
         if not DOWNLOADS.search(text):
             continue
         lines, project = text.splitlines(), None
-        if re.search(r"[\"']win32-x64[\"']\s*:", text) and not re.search(r"[\"']win32-arm64[\"']\s*:", text) and re.search(r"[\"'](darwin|linux)-arm64[\"']\s*:", text):
+        # Other npm packages often download the project's own program this way. Nobody installs an Electron app from npm.
+        if electron and re.search(r"[\"']win32-x64[\"']\s*:", text) and not re.search(r"[\"']win32-arm64[\"']\s*:", text) and re.search(r"[\"'](darwin|linux)-arm64[\"']\s*:", text):
             tables.append(at(path, text, re.search(r"[\"']win32-x64[\"']\s*:", text)[0]))
         for number, line in enumerate(lines, 1):
             address = RELEASES.search(line)

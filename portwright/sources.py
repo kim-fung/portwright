@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -98,6 +99,9 @@ class LocalSource:
         return decode(self.read_bytes(name))
 
 
+ARCHIVE = threading.Lock()
+
+
 class RateLimited(ValueError):
     pass
 
@@ -132,15 +136,16 @@ class GitHubSource:
     def _list_archive(self):
         """The same list from GitHub's ZIP download, which has no hourly limit."""
         data = self._open(f"https://codeload.github.com/{self.repository}/zip/HEAD", {}, MAX_REPOSITORY)
-        self.truncated, self.submodules, self.sizes = False, [], {}
+        self.truncated, self.submodules, self.sizes, unpacked = False, [], {}, 0
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             self.revision = archive.comment.decode("ascii", "replace") or "HEAD"
             for item in archive.infolist():
                 name = item.filename.partition("/")[2]
                 if name and not item.is_dir() and not SKIP_DIRS.intersection(name.split("/")[:-1]):
                     self.sizes[name] = item.file_size
-                    if item.file_size <= MAX_FILE:
+                    if item.file_size <= MAX_FILE and unpacked + item.file_size <= 4 * MAX_REPOSITORY:
                         self.cache[name] = archive.read(item)
+                        unpacked += item.file_size
         self.blobs = dict.fromkeys(self.sizes)
 
     def _list(self):
@@ -214,7 +219,8 @@ class GitHubSource:
         """Public package information as {url: data}. An address that does not answer is left out."""
         def fetch(url):
             try:
-                return url, json.loads(self._open(url, {}))
+                api = "https://api.github.com/"
+                return url, self._api(url[len(api):]) if url.startswith(api) else json.loads(self._open(url, {}))
             except (ValueError, LookupError, OSError):
                 return url, None
 
@@ -251,6 +257,14 @@ class GitHubSource:
         except ValueError as error:
             if not isinstance(error.__cause__, urllib.error.HTTPError) or error.__cause__.code < 500:
                 raise
+            # One download for everything uses less of the hourly limit than one request for each file.
+            with ARCHIVE:
+                if name not in self.cache:
+                    self.load_all()
+            if name in self.cache:
+                return self.cache[name]
+            if not self.blobs[name]:
+                raise
             blob = self._api(f'repos/{self.repository}/git/blobs/{self.blobs[name]}')
             data = base64.b64decode(blob['content'])
         self.cache[name] = data
@@ -278,7 +292,7 @@ def store_listing(source) -> dict | None:
     readme = next((name for name in source.files if name.lower() in ("readme.md", ".github/readme.md", "docs/readme.md")), None)
     if not readme:
         return None
-    owner, name = (re.sub(r"[^a-z0-9]", "", part.lower()) for part in source.repository.split("/"))
+    name = re.sub(r"[^a-z0-9]", "", source.repository.split("/")[1].lower())
     products = dict.fromkeys(match.upper() for match in STORE_LINK.findall(source.read(readme)))
     urls = {f"https://displaycatalog.mp.microsoft.com/v7.0/products/{product}?market=US&languages=en-us": product for product in list(products)[:3]}
     for url, data in source.look_up(list(urls)).items():
@@ -287,7 +301,7 @@ def store_listing(source) -> dict | None:
         packages = [package for item in product.get("DisplaySkuAvailabilities") or [] for package in ((item.get("Sku") or {}).get("Properties") or {}).get("Packages") or []]
         # The README can link to other apps too.
         known = re.sub(r"[^a-z0-9]", "", title.lower() + " ".join(str(package.get("PackageFullName")) for package in packages).lower())
-        if packages and (name in known or owner in known):
+        if packages and name in known:
             return {"id": urls[url], "title": title, "arm64": any("arm64" in (package.get("Architectures") or []) for package in packages)}
     return None
 

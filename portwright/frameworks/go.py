@@ -4,7 +4,7 @@ import re
 
 from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, finding, likeness, simple, technology
 
-ARM = re.compile(r"GOOS=[\"']?windows\b.*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b.*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
+ARM = re.compile(r"GOOS=[\"']?windows\b(?:(?!GO(?:OS|ARCH)=|&&|;).)*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b(?:(?!GO(?:OS|ARCH)=|&&|;).)*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
 IGNORED_PAIR = re.compile(r"-\s*goos:\s*[\"']?windows[\"']?\s+goarch:\s*[\"']?arm64|-\s*goarch:\s*[\"']?arm64[\"']?\s+goos:\s*[\"']?windows", re.I)
 C_CODE = re.compile(r'^import "C"|^\t"C"$', re.M)
 
@@ -14,7 +14,17 @@ def _goreleaser(text):
     text = re.sub(r"(^|\s)#.*", "", text)
     if IGNORED_PAIR.search(text) or not re.search(r"^builds:", text, re.M) and re.search(r"skip:\s*true", text):
         return False
-    systems, processors = re.search(r"^\s*(-\s*)?goos:", text, re.M), re.search(r"^\s*(-\s*)?goarch:", text, re.M)
+    section = re.search(r"^builds:[^\n]*\n((?:[ \t-][^\n]*\n|\n)*)", text + "\n", re.M)
+    if section:
+        # Each entry of the list has its own systems and processors.
+        indent = re.match(r"\s*?([ \t]*)-", section[1])
+        blocks = re.split(rf"^{re.escape(indent[1])}-", section[1], flags=re.M)[1:] if indent else [section[1]]
+        return any(_builds_arm64(block) for block in blocks)
+    return _builds_arm64("")
+
+
+def _builds_arm64(text):
+    systems, processors = re.search(r"\bgoos:", text), re.search(r"\bgoarch:", text)
     return (not systems or bool(re.search(r"\bwindows\b", text))) and (not processors or bool(re.search(r"\barm64\b", text)))
 
 

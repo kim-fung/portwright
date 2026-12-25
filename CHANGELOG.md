@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `suggest` can write the GitHub Actions job that builds your app for Arm64. It copies your Windows job, or its entry in a build matrix, for CMake, Rust, Go, Python and other apps. `--ci` does the same for .NET and Visual Studio projects.
+- `suggest` adds ARM64 to `.slnx` solutions, and follows folder names such as `Release64`.
+- `check` tells apart a project that has no release from one whose release has no Windows files.
+- `check` warns when an installer has rules only for x64.
+- `check` skips the build files of bundled libraries and CMake build folders, reads local projects several times faster, and tries again when GitHub's file server is busy.
+
 ## 0.4.0
 
 - `check` opens the latest release of a public repository and says if the app inside is Arm64, x64 or x86. It notices downloads with a wrong Arm64 label, and Arm64 apps that no file name mentions.

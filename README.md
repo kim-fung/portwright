@@ -71,7 +71,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 | C++ with Visual Studio | Yes | Adds ARM64 to projects and solutions |
 | .NET and .NET Framework | Yes | Adds the native setting or `win-arm64` |
 | Electron | Yes | Adds Arm64 to electron-builder |
-| Rust, Tauri, Go, packaged Python, C++ with CMake, Meson or qmake | Preview | Not yet |
+| Rust, Tauri, Go, packaged Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
 
 `inspect` works on any Windows app, whatever it's written in. [See what each check covers](docs/quickstart.md#coverage).
 

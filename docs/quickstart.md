@@ -52,7 +52,21 @@ git apply --check arm64.diff
 
 If a project is too unusual to change safely, `suggest` says why and stops. For .NET Framework apps it first works out the settings of the changed project, and only offers a change that turns on native Arm64 for the release build. It also stops if the app uses a library or package that a native app couldn't load.
 
-For C++ projects, read the steps after the patch. They tell you if ARM64 and x64 would write to the same folder, and which x64 settings were not copied.
+For C++ projects with Visual Studio, read the steps after the patch. They tell you if ARM64 and x64 would write to the same folder, and which x64 settings were not copied.
+
+### Let GitHub build it for you
+
+For CMake, Rust, Go and Python apps, the processor is usually set in the build command. So `suggest` changes the GitHub Actions job that builds your Windows app: it adds a copy that builds for Arm64 on GitHub's `windows-11-arm` machine. If the job already builds a list of versions, it adds one for Arm64. Your other jobs stay as they are.
+
+For .NET and Visual Studio projects, `suggest` changes the project first. Add `--ci` to get the build job as well:
+
+```powershell
+portwright suggest . --ci
+```
+
+The steps after the patch list what to check by hand, such as an x64 file that the job downloads, or a job that has to collect the new file. Always [inspect](#3-build-it-then-inspect-it) the result. A build can succeed on an Arm64 machine and still produce an x64 app.
+
+This works when the job runs on a machine from GitHub and calls the build tools itself. If your build is in a shared workflow or on another service, `suggest` says that it found no job.
 
 ## 3. Build it, then inspect it
 
@@ -70,21 +84,21 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 
 | Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |
-| **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | Copies x64 settings to ARM64 in projects and `.sln` files |
+| **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | Copies x64 settings to ARM64 in projects, `.sln` and `.slnx` files |
 | **.NET** | Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files, x64 and x86 DLLs that the code loads | Adds `win-arm64` to the project's runtime identifiers |
 | **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | Turns on the native Arm64 setting, or edits the app's manifest |
 | **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, YAML and simple JavaScript files. No Forge changes. |
-| **Rust and Tauri** (preview) | Cargo files, release targets, a few crates known to matter | |
-| **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | |
-| **C++ with qmake, Meson, Premake, xmake, SCons or Make** (preview) | Build scripts and x86-only code. The build files are only recognized. | |
-| **Packaged Python** (preview) | PyInstaller and similar scripts, and packages without an Arm64 wheel, from requirement and lock files | |
-| **Go and Wails** (preview) | GoReleaser settings, build scripts, C code used from Go | |
+| **Rust and Tauri** (preview) | Cargo files, release targets, a few crates known to matter | Copies the build job in GitHub Actions |
+| **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | Copies the build job in GitHub Actions |
+| **C++ with qmake, Meson, Premake, xmake, SCons or Make** (preview) | Build scripts and x86-only code. The build files are only recognized. | Copies the build job in GitHub Actions |
+| **Packaged Python** (preview) | PyInstaller and similar scripts, and packages without an Arm64 wheel, from requirement and lock files | Copies the build job in GitHub Actions |
+| **Go and Wails** (preview) | GoReleaser settings, build scripts, C code used from Go | Copies the build job in GitHub Actions |
 
 For C++ apps, `check` also knows which vcpkg libraries can't be built for Windows Arm64.
 
 For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, and Inno Setup installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
 
-For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, drivers without an Arm64 version, installers that list x64 files by name, and Inno Setup scripts that refuse to install on Arm.
+For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, drivers without an Arm64 version, installers that list x64 files by name or have rules only for x64, and Inno Setup scripts that refuse to install on Arm.
 
 ## Limits
 

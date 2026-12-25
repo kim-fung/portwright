@@ -29,6 +29,7 @@ MAX_XML = 1_000_000
 NOT_AN_APP = re.compile(r"(^|[/._-])(unit|g)?(tests?|testing|benchmarks?|samples?|demos?|examples?|playground|fuzz\w*|setup|installer|uninstall\w*|updater)([/._-]|proj|$)"
                         r"|(?-i:[A-Za-z0-9]Tests?)(?=[/._-]|proj|$)|(^|/)_?build\.(cs|vb|fs)proj$", re.I)
 OTHER_SYSTEM_APP = re.compile(r"(?<![a-z])(linux|mac(osx?)?|osx|apple|darwin|android|ios|gtk|cocoa|wasm|browser|n3ds|vita|psp|libretro|baremetal\w*)(?![a-z])", re.I)
+INSTALLER = re.compile(r"[a-z0-9](Installer|Setup|Updater)$")
 HELPER = re.compile(r"helper|updat|crash|handler|launcher|loader|watchdog|service|daemon|agent|(^|[._-])cli$|console|tool|util|proxy|elevat|process$|hook|plugin|extension", re.I)
 
 
@@ -88,7 +89,7 @@ def read_xml(source, path) -> Node | None:
     cache = source.__dict__.setdefault("documents", {})
     if path not in cache:
         text = source.read(path)
-        cache[path] = parse_xml(text), text.split("\n")
+        cache[path] = parse_xml(text), re.split(r"\r\n|\r|\n", text)
     return cache[path][0]
 
 
@@ -128,8 +129,7 @@ def line_of(text: str, needle: str, start: int = 0) -> int:
 
 def at(path: str, text: str, needle: str) -> dict:
     number = line_of(text, needle)
-    lines = text.splitlines() or [""]
-    return evidence(path, number, lines[number - 1])
+    return evidence(path, number, text.split("\n")[number - 1])
 
 
 def is_comment(line: str) -> bool:
@@ -150,32 +150,47 @@ def source_files(source) -> list[str]:
     return [path for path in source.files if not IGNORED.search(path)]
 
 
-def imported(source, files, path) -> list[str]:
-    """Repository files that an MSBuild project imports by a plain path, a few levels deep."""
+def imported_file(source, files, value, current, path) -> str:
+    """The repository file that an Import in `current` names, while building the project at `path`. Empty when it is not one."""
     names = source.__dict__.setdefault("folded", {})
     if not names:
         names.update({item.casefold(): item for item in source.files})
-    solutions = sorted({item.rpartition("/")[0] for item in files if item.lower().endswith((".sln", ".slnx"))})[:20]
+    value = value.replace("\\", "/")
+    folders = [posixpath.dirname(current)]
+    above = re.fullmatch(r"\$\(\[MSBuild\]::GetPathOfFileAbove\(['\"]?([\w.]+)['\"]?\s*(,.*)?\)\)", value)
+    if above:
+        # The usual way to continue with the same file in a parent folder.
+        folder = posixpath.dirname(folders[0])
+        value, folders = above[1], [folder]
+        while folder:
+            folder = posixpath.dirname(folder)
+            folders.append(folder)
+    elif re.match(r"\$\((MSBuildThisFileDirectory|MSBuildProjectDirectory|ProjectDir)\)", value):
+        value = value.split(")", 1)[1].lstrip("/")
+        folders = [posixpath.dirname(current), posixpath.dirname(path)]
+    elif re.match(r"\$\(\w+\)", value):
+        # $(SolutionDir), or a name the repository gives to its own root folder.
+        if "solution_folders" not in source.__dict__:
+            source.solution_folders = sorted({item.rpartition("/")[0] for item in files if item.lower().endswith((".sln", ".slnx"))})[:20]
+        solutions = source.solution_folders
+        value, folders = value.split(")", 1)[1].lstrip("/"), [*solutions, ""]
+    if not value or "$(" in value:
+        return ""
+    found = (names.get(posixpath.normpath(posixpath.join(folder, value)).casefold()) for folder in folders)
+    return next((name for name in found if name), "")
+
+
+def imported(source, files, path) -> list[str]:
+    """Repository files that an MSBuild project imports by a plain path, a few levels deep."""
     found, queue = [], [path]
     while queue and len(found) < 12:
         current = queue.pop(0)
         root = read_xml(source, current)
         for node in root.iter() if root else ():
-            value = node.get("Project").replace("\\", "/") if node.name == "Import" else ""
-            folders = [posixpath.dirname(current)]
-            if re.match(r"\$\((MSBuildThisFileDirectory|MSBuildProjectDirectory|ProjectDir)\)", value):
-                value = value.split(")", 1)[1].lstrip("/")
-                folders = [posixpath.dirname(current), posixpath.dirname(path)]
-            elif re.match(r"\$\(\w+\)", value):
-                # $(SolutionDir), or a name the repository gives to its own root folder.
-                value, folders = value.split(")", 1)[1].lstrip("/"), [*solutions, ""]
-            if not value or "$(" in value:
-                continue
-            for folder in folders:
-                name = names.get(posixpath.normpath(posixpath.join(folder, value)).casefold())
-                if name and name != path and name not in found:
-                    found.append(name)
-                    queue.append(name)
+            name = imported_file(source, files, node.get("Project"), current, path) if node.name == "Import" else ""
+            if name and name != path and name not in found:
+                found.append(name)
+                queue.append(name)
     return found
 
 
@@ -201,6 +216,50 @@ def workflow_targets(path: str, text: str) -> list[dict]:
         item.append((number, line))
     flush()
     return list({entry["line"]: entry for entry in found}.values())
+
+
+NOT_A_BUILD = re.compile(r"!=|(?<!\w)-(ne|notmatch|notlike)\b|(?<!\w)(write-(host|output|warning|error|verbose)|throw|curl|wget|invoke-webrequest|iwr|dotnet test|download)\b"
+                         r"|unsupported|not (yet )?(supported|available)|(?<!\w)echo\b(?!.*>>)", re.I)
+CONDITION = re.compile(r"\s*(-\s*)?(els)?if\b", re.I)
+BUILDS = re.compile(r"\b(dotnet|msbuild|cargo|cmake|pyinstaller|nuitka|cx_freeze|electron-builder|electron-forge|tauri|devenv|ninja|nmake|vcvars\w*|DotNet(Core)?(Publish|Build)|ISCC|vswhere)\b", re.I)
+
+
+def build_lines(source, files, pattern) -> list[dict]:
+    """Script lines that really build something the pattern names, or list it for a build. Naming it is not enough."""
+    found, scripts = [], {}
+    for item in script_lines(source, files, pattern):
+        path = item["path"]
+        if path not in scripts:
+            text = source.read(path)
+            workflow = path.lower().endswith((".yml", ".yaml"))
+            scripts[path] = _excluded(text) if workflow else set() if BUILDS.search(text) or not path.lower().endswith((".cmd", ".bat", ".ps1")) else None
+        line = item["excerpt"]
+        if scripts[path] is not None and item["line"] not in scripts[path] and not NOT_A_BUILD.search(line) and not (CONDITION.match(line) and not BUILDS.search(line)):
+            found.append(item)
+    return found
+
+
+def _excluded(text) -> set[int]:
+    """Lines of a workflow that its build matrix leaves out, or that only run on another system."""
+    lines, depth, other = set(), None, False
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        if depth is not None and (indent < depth or indent == depth and not line.lstrip().startswith("-")):
+            depth = None
+        if indent <= 2 and re.match(r"\s*(-\s*job:|[\w-]+:\s*$)", line):
+            other = False
+        system = re.match(r"\s*(?:runs-on|vmImage)\s*:\s*(.*)", line, re.I)
+        if system:
+            other = bool(re.search(r"mac|ubuntu|linux", system[1], re.I)) and not re.search(r"win|matrix", system[1], re.I)
+        match = re.match(r"\s*(?:-\s*)?exclude\s*:\s*(.*)", line, re.I)
+        if match:
+            depth = indent if not match[1] else depth
+            lines.add(number)
+        elif depth is not None or other and not re.search(r"(?<!dar)win", line, re.I):
+            lines.add(number)
+    return lines
 
 
 def script_lines(source, files, pattern) -> list[dict]:
@@ -247,6 +306,28 @@ def bundled_finding(source, files) -> list[dict]:
                     where[:40], "dependency")]
 
 
+def _without_32_bit_branches(code):
+    """Blank the lines that only a 32-bit compiler sees. Arm64 defines _WIN64, as x64 does."""
+    if "_WIN64" not in code:
+        return code
+    lines, branches = [], []
+    for line in code.split("\n"):
+        match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b(.*)", line)
+        if not match:
+            lines.append("" if False in branches else line)
+            continue
+        word, test = match[1], re.sub(r"[\s()]|defined", "", match[2])
+        if word.startswith("if"):
+            branches.append({"_WIN64": word != "ifndef", "!_WIN64": False}.get(test))
+        elif branches and word == "endif":
+            branches.pop()
+        elif branches:
+            # What follows a 64-bit branch is 32-bit. An #elif after a 32-bit branch can be anything.
+            branches[-1] = False if branches[-1] else True if word == "else" and branches[-1] is False else None
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def cpu_specific_code(source, files) -> tuple[list[dict], str]:
     """Find code that only compiles for x86 or x64. When a repository is too large to download, only read files whose names suggest it."""
     if "x86_code" in source.__dict__:
@@ -263,7 +344,7 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
             continue
         # Comments and strings often mention these names. Keep the line numbers.
         code = NOT_CODE.sub(lambda match: match[1] or "\n" * match[0].count("\n") or " ", text)
-        match = X86_CODE.search(code)
+        match = X86_CODE.search(_without_32_bit_branches(code))
         if match:
             number = code.count("\n", 0, match.start()) + 1
             entry = evidence(path, number, text.split("\n")[number - 1])
@@ -322,7 +403,7 @@ def driver_findings(source, files) -> list[dict]:
             text = source.read(path)
             match = re.search(r"NTamd64", text, re.I)
             if match and not re.search(r"NTarm64", text, re.I):
-                named = {name.lower() for name in re.findall(r"([\w-]+)\.sys\b", text, re.I)}
+                named = {name.lower() for name in re.findall(r"(?<![\w-])([\w-]{1,64})\.sys\b", text, re.I)}
                 (own if named & projects else other).append(at(path, text, match[0]))
     result = []
     if own:

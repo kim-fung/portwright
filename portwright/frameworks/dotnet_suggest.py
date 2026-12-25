@@ -3,7 +3,7 @@
 import re
 
 from ..pe import manifest_opts_in
-from .dotnet import Project, applies_to_anycpu, manifest_path, pinned
+from .dotnet import Project, applies_to_anycpu, framework_state, manifest_path, pinned, publish_command
 
 SETTING = '<supportedArchitectures xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">amd64 arm64</supportedArchitectures>'
 
@@ -17,18 +17,21 @@ def _text(source, path):
         raise ValueError(f"{path}: expected UTF-8 text.") from error
 
 
+def _blank_comments(text):
+    """The same text, at the same offsets, without anything inside comments."""
+    return re.sub(r"<!--.*?(?:-->|\Z)", lambda match: " " * len(match[0]), text, flags=re.S)
+
+
 def _insert_after(text, match, lines):
     start = text.rfind("\n", 0, match.start()) + 1
     indent = re.match(r"[ \t]*", text[start:])[0]
-    end = text.find("\n", match.end())
-    end = len(text) if end < 0 else end + 1
     newline = "\r\n" if "\r\n" in text else "\n"
-    return text[:end] + "".join(f"{indent}{line}{newline}" for line in lines) + text[end:]
+    return text[:match.end()] + "".join(f"{newline}{indent}{line}" for line in lines) + text[match.end():]
 
 
 def _manifest(text, path):
     """Add the setting beside the app's existing Windows settings. This form works with every Visual Studio version."""
-    plain = re.sub(r"<!--.*?(?:-->|\Z)", lambda match: " " * len(match[0]), text, flags=re.S)
+    plain = _blank_comments(text)
     if "supportedArchitectures" in plain:
         raise ValueError(f"{path}: already names supportedArchitectures. Review it by hand.")
     newline = "\r\n" if "\r\n" in text else "\n"
@@ -50,69 +53,115 @@ def _manifest(text, path):
     raise ValueError(f"{path}: expected a plain application manifest. Add supportedArchitectures by hand.")
 
 
+def _others(project):
+    """Platforms beside AnyCPU. Their builds must stay as they are."""
+    return [name for name in project.platforms if name.lower().replace(" ", "") != "anycpu"]
+
+
+def _verify(source, files, project, texts):
+    """Refuse a change unless the finished project files show that it works and leaves the other builds alone."""
+    path = project.path
+
+    def read(name):
+        return texts.get(name) or source.read(name)
+
+    def last(name, value):
+        return next((where["path"] for item, _, where in reversed(project.all(name)) if item.lower() == value), path)
+
+    release, emulated = framework_state(project, files, project.build(None, "AnyCPU", texts), read), []
+    if release["processor"] and release["processor"].lower() != "anycpu":
+        raise ValueError(f"{path}: the {project.release} build sets PlatformTarget to {release['processor']}. Change it to AnyCPU first if the app has no x86 or x64 DLLs of its own.")
+    if release["narrow"]:
+        raise ValueError(f"{last('Prefer32Bit', 'true')}: turns on Prefer32Bit after the change. Turn it off there first.")
+    if not release["native"]:
+        names = [name for name in ("PlatformTarget", "Prefer32Bit", "PreferNativeArm64", "ApplicationManifest") if project.build(None, "AnyCPU", texts).value(name) is None]
+        if not names:
+            raise ValueError(f"{last('PreferNativeArm64', 'false')}: PreferNativeArm64 is turned off again after the change. Remove that first.")
+        raise ValueError(f"{path}: {' and '.join(names)} {'depend' if len(names) > 1 else 'depends'} on a condition or an imported file, "
+                         "so the result cannot be proven. Make the change by hand, then run `portwright inspect` on the build.")
+    for name in project.configurations:
+        state = framework_state(project, files, project.build(name, "AnyCPU", texts), read)
+        if state["setting"] and state["narrow"]:
+            raise ValueError(f"{path}: the {name} build would stop with MSB9902, because it turns on Prefer32Bit. Turn it off there first.")
+        if not state["native"]:
+            emulated.append(name if state["native"] is False else f"{name} (not certain)")
+        for platform in _others(project):
+            before = framework_state(project, files, project.build(name, platform), source.read)
+            after = framework_state(project, files, project.build(name, platform, texts), read)
+            if before["processor"] != after["processor"] or before["narrow"] != after["narrow"] and (after["processor"] or "anycpu").lower() == "anycpu" or after["setting"] and not before["setting"] or after["native"] and not before["native"]:
+                raise ValueError(f"{path}: the change would also affect the {platform} build. Make it by hand for AnyCPU only.")
+    return emulated
+
+
 def _framework(source, files, project, report):
     path, text = project.path, _text(source, project.path)
     if pinned(project)[1]:
         raise ValueError(f"{path}: PlatformTarget names a processor. Change it to AnyCPU first if the app has no x86 or x64 DLLs of its own.")
-    if project.on("NoWin32Manifest"):
-        raise ValueError(f"{path}: NoWin32Manifest stops the build from adding the native setting. Give the app a manifest first.")
-    if re.search(r"<Prefer32Bit\s", text):
+    for name in ("NoWin32Manifest", "Win32Resource"):
+        if project.all(name) and project.build().value(name) != "" and project.build().on(name) is not (False if name == "NoWin32Manifest" else None):
+            raise ValueError(f"{path}: {name} stops the build from adding the native setting. Give the app a manifest first.")
+    plain = _blank_comments(text)
+    if re.search(r"<Prefer32Bit\s", plain):
         raise ValueError(f"{path}: Prefer32Bit has its own condition. Turn it off by hand, then add PreferNativeArm64.")
-    inherited = [where["path"] for value, _, where in project.all("Prefer32Bit") if value.lower() == "true" and where["path"] != path]
-    if any(name.lower().endswith(".targets") for name in inherited):
-        raise ValueError(f"{inherited[0]}: turns on Prefer32Bit after the project is read. Turn it off there first.")
-    edits, settled = [], False
-
-    def turn_off(match):
-        nonlocal settled
-        group = text[text.rfind("<PropertyGroup", 0, match.start()):]
+    edits, settled, after = [], False, text
+    for match in reversed(list(re.finditer(r"<Prefer32Bit>\s*(true|false)\s*</Prefer32Bit>", plain, re.I))):
+        group = plain[plain.rfind("<PropertyGroup", 0, match.start()):]
         condition = group[:group.find(">")]
-        if not applies_to_anycpu(condition):
-            return match[0]
-        settled = settled or "Condition" not in condition
-        return f"{match[1]}false{match[3]}"
-
-    after = re.sub(r"(<Prefer32Bit>\s*)(true|false)(\s*</Prefer32Bit>)", turn_off, text, flags=re.I)
-    if project.text("ApplicationManifest"):
+        if applies_to_anycpu(condition):
+            settled = settled or "Condition" not in condition
+            after = after[:match.start(1)] + "false" + after[match.end(1):]
+    manifests = list(dict.fromkeys(filter(None, (project.build(name).value("ApplicationManifest") for name in [project.release, *project.configurations]))))
+    if manifests:
         # The manifest carries the setting from here on. Both together would add it twice.
-        after = re.sub(r"[ \t]*<PreferNativeArm64>[^<]*</PreferNativeArm64>[ \t]*\r?\n?", "", after)
-    output = re.search(r"<OutputType>[^<]*</OutputType>", after)
+        after = re.sub(r"(?<![ \t])[ \t]*<PreferNativeArm64>[^<]*</PreferNativeArm64>[ \t]*\r?\n?", "", after)
+    plain = _blank_comments(after)
+    output = re.search(r"<OutputType>[^<]*</OutputType>", plain)
     if not output:
         raise ValueError(f"{path}: OutputType is not set here. Add PreferNativeArm64 by hand.")
-    group = after.rfind("<PropertyGroup", 0, output.start())
-    if "Condition" in after[group:after.find(">", group)]:
+    group = plain.rfind("<PropertyGroup", 0, output.start())
+    if "Condition" in plain[group:plain.find(">", group)]:
         raise ValueError(f"{path}: OutputType is inside a conditional group. Add PreferNativeArm64 by hand.")
     lines = []
     # Classic projects default to 32-bit when the setting is missing. SDK-style projects do not.
+    inherited = any(value.lower() == "true" and where["path"] != path for value, _, where in project.all("Prefer32Bit"))
     if not settled and (not project.sdk or inherited):
         lines.append("<Prefer32Bit>false</Prefer32Bit>")
-    if project.text("ApplicationManifest"):
-        name = manifest_path(project, files)
+    for item in manifests:
+        name = manifest_path(project, files, item)
         if not name:
-            raise ValueError(f"{path}: cannot find its manifest, {project.text('ApplicationManifest')}. Add supportedArchitectures by hand.")
+            raise ValueError(f"{path}: cannot find its manifest, {item}. Add supportedArchitectures by hand.")
         before = _text(source, name)
-        edits.append((name, before, _manifest(before, name)))
-    elif not project.on("PreferNativeArm64"):
+        if not manifest_opts_in(before) and name not in [edit[0] for edit in edits]:
+            edits.append((name, before, _manifest(before, name)))
+    if not manifests and not project.build().on("PreferNativeArm64"):
         others = [name for name in ("PlatformTarget", "Prefer32Bit") for _, condition, _ in project.all(name) if not applies_to_anycpu(condition)]
-        if others and not project.sdk and not re.search(r"<Platform\s[^<]*</Platform>", after[:output.start()]):
-            raise ValueError(f"{path}: the default Platform is not set before OutputType. Add PreferNativeArm64 for AnyCPU by hand.")
         # Other builds must stay as they are. Visual Studio rejects this setting beside Prefer32Bit.
         only = " Condition=\"'$(Platform)' == 'AnyCPU'\"" if others else ""
         lines.append(f"<PreferNativeArm64{only}>true</PreferNativeArm64>")
+    # Prefer32Bit has no effect on a build that names its processor.
+    if lines and lines[0].startswith("<Prefer32Bit>") and not all(project.build(name, other).value("PlatformTarget") for name in project.configurations for other in _others(project)):
+        lines[0] = "<Prefer32Bit Condition=\"'$(Platform)' == 'AnyCPU'\">false</Prefer32Bit>"
+    if "Condition=" in "".join(lines) and not project.sdk and not re.search(r"<Platform\s[^<]*</Platform>", plain[:output.start()]):
+        raise ValueError(f"{path}: the default Platform is not set before OutputType. Add PreferNativeArm64 for AnyCPU by hand.")
     if lines:
         after = _insert_after(after, output, lines)
     if after != text:
         edits.insert(0, (path, text, after))
     if not edits:
         raise ValueError(f"{path}: the native setting is already on. `portwright check` lists what else the release needs.")
+    emulated = _verify(source, files, project, {name: changed for name, _, changed in edits})
     others = sorted({value for value, condition, _ in project.all("PlatformTarget") if not applies_to_anycpu(condition)})
     release = [f"Release the AnyCPU build. The {' and '.join(others)} build{'s' if len(others) > 1 else ''} will still run emulated."] if others else []
-    wider = "<Prefer32Bit>false" in after and after.count("<Prefer32Bit>false") != text.count("<Prefer32Bit>false")
-    elsewhere = "The app changes from 32-bit to 64-bit on x64 PCs." if wider else "x64 PCs run it as before."
+    wider = framework_state(project, files, project.build(), source.read)["narrow"]
+    elsewhere = "x64 PCs run it as before." if wider is False else f"The app {'changes' if wider else 'may change'} from 32-bit to 64-bit on x64 PCs."
     first = []
     if any(item["code"] == "solution-without-anycpu" for item in report["findings"]):
         first.append("Add Any CPU to the solution. It does not build the app that way today, so users would not get this change yet.")
-    if wider:
+    if any(item["code"] == "package-can-force-x86" for item in report["findings"]):
+        release.append("Check that the app is not x86. The .NET SDK builds it that way when a NuGet package brings native DLLs, and this change then has no effect.")
+    if emulated:
+        release.append(f"Test the {project.release} build. {' and '.join(emulated)} will still run emulated.")
+    if wider is not False:
         release.append("Test on an x64 PC as well. A 64-bit process cannot load 32-bit DLLs.")
     return {"path": ", ".join(item[0] for item in edits), "edits": edits,
             "effect": f"One AnyCPU build then runs natively on Arm64 PCs with Windows 11 24H2 or later. {elsewhere}",
@@ -124,16 +173,17 @@ def _framework(source, files, project, report):
 
 def _modern(source, project):
     path, text = project.path, _text(source, project.path)
-    steps = ["Publish it: dotnet publish -c Release -r win-arm64", "Run `portwright inspect` on the publish folder.",
+    if pinned(project)[1] or project.build().value("PlatformTarget") is None:
+        raise ValueError(f"{path}: PlatformTarget names a processor. Remove it, or add ARM64 to Platforms, then publish for win-arm64.")
+    options = " -c Release" + (" --self-contained" if project.family == "outdated" else "")
+    steps = [f"Publish it: {publish_command(project, options)}", "Run `portwright inspect` on the publish folder.",
              "Add the same publish step to the release workflow.", "Test the app on a Windows on Arm PC."]
-    match = re.search(r"<RuntimeIdentifiers>([^<$]*win[\d]*-x64[^<$]*)</RuntimeIdentifiers>", text)
+    match = re.search(r"<RuntimeIdentifiers>([^<$]*win[\d]*-x64[^<$]*)</RuntimeIdentifiers>", _blank_comments(text))
     if match:
         values = [value.strip() for value in match[1].split(";") if value.strip()]
         after = text[:match.start(1)] + ";".join([*values, "win-arm64"]) + text[match.end(1):]
         return {"path": path, "edits": [(path, text, after)], "effect": "This allows a win-arm64 build beside the existing ones.", "steps": steps}
-    if pinned(project)[1]:
-        raise ValueError(f"{path}: PlatformTarget names a processor. Remove it, or add ARM64 to Platforms, then publish for win-arm64.")
-    return {"path": path, "edits": [], "effect": "The project file needs no change. Publishing with -r win-arm64 is enough to try an Arm64 build.", "steps": steps}
+    return {"path": path, "edits": [], "effect": "The project file needs no change. Publishing for win-arm64 is enough to try an Arm64 build.", "steps": steps}
 
 
 def suggest(source, files, report):
@@ -143,6 +193,6 @@ def suggest(source, files, report):
     project = Project(source, report["app"]["app"], shared, files)
     if project.family == "framework":
         return _framework(source, set(files), project, report)
-    if project.family == "modern":
+    if project.family == "modern" or project.family == "outdated" and report["findings"] and report["route"] != "runtime":
         return _modern(source, project)
     raise ValueError(f"{project.path}: no automatic change for this kind of app. `portwright check` lists the steps.")

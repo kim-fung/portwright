@@ -2,7 +2,7 @@
 
 import re
 
-from .common import THIRD_PARTY, at, finding, script_lines, technology
+from .common import THIRD_PARTY, at, build_lines, finding, script_lines, technology
 
 PACKAGER = re.compile(r"(?<![\w-])(pyinstaller|nuitka|cx[_-]?freeze|py2exe|briefcase|pynsist)(?![\w-])", re.I)
 CHECKED = "24 December 2026"
@@ -37,7 +37,7 @@ def assess(source, files, repository_name=""):
         return technology("python", "Python", "preview", declared, app=None)
     packaged.sort(key=lambda item: item["path"] != getattr(source, "chosen", None))
     tool = next((match[1] for item in packaged if (match := PACKAGER.search(item["excerpt"]))), "PyInstaller")
-    targets = [item for item in script_lines(source, files, re.compile(r"windows-11(-vs\d+)?-arm\b|(?<![a-z])win(dows)?[-_]?arm64", re.I))]
+    targets = build_lines(source, files, re.compile(r"windows-11(-vs\d+)?-arm\b|(?<![a-z])win(dows)?[-_]?arm64", re.I))
     findings = []
     if not targets:
         findings.append(finding("build-on-arm", "action", "No Windows Arm64 build was found",

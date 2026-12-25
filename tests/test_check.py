@@ -142,7 +142,7 @@ class CheckTests(unittest.TestCase):
 
     def test_token_is_not_sent_to_another_host(self):
         request = sources.urllib.request.Request('https://api.github.com/a', headers={'Authorization': 'Bearer secret'})
-        for url, kept in (('https://api.github.com/b', True), ('https://example.com/b', False)):
+        for url, kept in (('https://api.github.com/b', True), ('https://example.com/b', False), ('http://api.github.com/b', False)):
             following = sources._SameHost().redirect_request(request, io.BytesIO(), 302, 'Found', {}, url)
             self.assertEqual(following.has_header('Authorization'), kept)
 

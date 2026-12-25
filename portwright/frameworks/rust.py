@@ -3,7 +3,7 @@
 import re
 import tomllib
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, at, choose, finding, script_lines, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, at, build_lines, choose, finding, script_lines, simple, technology
 
 ARM = re.compile(r"aarch64-pc-windows-(msvc|gnullvm)", re.I)
 INTEL = re.compile(r"x86_64-pc-windows-(msvc|gnu)", re.I)
@@ -53,7 +53,7 @@ def assess(source, files, repository_name=""):
 
     main = choose(source, programs, lambda path: path, score)
     tauri = main.rpartition("/")[0] in windows
-    targets, intel = script_lines(source, files, ARM), script_lines(source, files, INTEL)
+    targets, intel = build_lines(source, files, ARM), script_lines(source, files, INTEL)
     for path in [*manifests, *(path for path in files if re.search(r"(^|/)(dist-workspace|dist)\.toml$", path))]:
         manifest = parsed.get(path) or _toml(source.read(path))
         # Other target lists, such as the one for docs.rs, do not produce a release.

@@ -1,5 +1,6 @@
 """Work out the smallest change that would give a Windows app a native Arm64 build. Nothing is built or run."""
 
+import posixpath
 import re
 
 from .frameworks import cpp, dotnet, electron, python, rust
@@ -26,16 +27,24 @@ ROUTES = {
 
 def check(target: str, app: str | None = None) -> dict:
     source = open_source(target)
-    source.chosen = app.replace("\\", "/") if app else None
+    source.chosen = choice(source, app)
     return check_source(source)
+
+
+def choice(source, app):
+    """The app path as the repository spells it."""
+    if not app:
+        return None
+    path = posixpath.normpath(app.replace("\\", "/"))
+    return next((name for name in source.files if name.casefold() == path.casefold()), path)
 
 
 def _primary(technologies, files):
     """Choose the technology that builds the app, judged by how much of the code it owns."""
     def weight(item):
         share = sum(bool(re.search(LANGUAGES[item["id"]], path, re.I)) for path in files) / max(len(files), 1)
-        # A desktop shell is the app even when most of the code is its backend.
-        shell = item["id"] == "electron" or item["name"].startswith("Tauri")
+        # A desktop shell is the app even when most of the code is its backend or engine.
+        shell = 1.2 * (item["id"] == "electron" or item["name"].startswith("Tauri"))
         # Visual Studio and CMake files often describe the same C++ code. Prefer the one with detailed rules.
         return (share + shell + 0.2 * item["program"] + 0.1 * item["desktop"] + (0.05 if item["id"] == "msbuild" else 0)
                 - 0.05 * item["app"].count("/"))
@@ -71,6 +80,7 @@ def check_source(source) -> dict:
         # Nothing outside folders such as demo or examples. The app may be in one of them.
         files = source.files
         technologies = [item for item in (assess(source, files, name) for assess in FRAMEWORKS) if item]
+    source.checked = files
     primary = next((item for item in technologies if item["app"] == chosen), None) if chosen else _primary(technologies, files)
     if chosen and not primary:
         raise ValueError(f"{chosen} is not an app that Portwright recognizes. Use a project path from the report.")

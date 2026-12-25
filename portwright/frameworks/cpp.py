@@ -5,8 +5,9 @@ import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
 from ..discovery import _project
-from .common import (HELPER, NOT_AN_APP, THIRD_PARTY, at, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
+from .common import (HELPER, NOT_AN_APP, THIRD_PARTY, at, build_lines, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
                      node_at, read_xml, script_lines, simple, technology)
+from .msbuild import Build
 
 ARM_PLATFORMS = {"arm64", "arm64ec"}
 OLD_TOOLSET = re.compile(r"v(90|100|110|120|140)(_|$)|v141_xp$")
@@ -36,6 +37,13 @@ class Project:
         self.old_toolsets = {node.text.strip(): node for node in nodes if node.name == "PlatformToolset" and OLD_TOOLSET.match(node.text.strip())}
         self.names = {simple(PurePosixPath(path).stem), *(simple(node.text) for node in nodes if node.name in ("TargetName", "ProjectName", "RootNamespace"))}
         self.assembly = [node for node in nodes if node.name in ("MASM", "NASM", "YASM", "CustomBuild") and node.get("Include").lower().endswith((".asm", ".s"))]
+        if self.assembly and "x64" in self.platforms:
+            # Files left out of the x64 build are left out of an ARM64 copy of it as well.
+            release = next((name.rpartition("|")[0] for name in self.pairs if name.lower() == "release|x64"), next(name.rpartition("|")[0] for name in self.pairs if name.lower().endswith("|x64")))
+            build = Build(source, files, path, release.strip(), "x64")
+            self.assembly = [node for node in self.assembly if build.test(node.get("Condition")) is not False and not any(
+                item.name == "ExcludedFromBuild" and item.text.strip().lower() == "true" and build.test(item.get("Condition")) for item in node.children)]
+        self.managed = [node for node in nodes if node.name == "CLRSupport" and node.text.strip().lower() not in ("", "false", "netcore")]
         self.linked = [node for group in nodes if group.name in ("ItemDefinitionGroup", "PropertyGroup") and "x64" in group.get("Condition").lower()
                        for node in group.iter() if node.name in ("AdditionalDependencies", "AdditionalLibraryDirectories", "LibraryPath")
                        and any(X64_NAME.search(part) and "$(platform)" not in part.lower() for part in node.text.split(";"))]
@@ -94,6 +102,10 @@ def assess_msbuild(source, files, repository_name=""):
             findings.append(finding("old-toolset", "review", f"The project uses {' and '.join(sorted(main.old_toolsets))}, which cannot build Arm64 desktop apps",
                                     "Choose v143 or newer for the ARM64 configuration. x64 and x86 can keep the old toolset.",
                                     [node_at(source, main.path, node) for node in main.old_toolsets.values()], "target"))
+        if main.managed:
+            findings.append(finding("framework-cpp-cli", "review", "The project mixes C++ with .NET Framework (C++/CLI)",
+                                    "An Arm64 build needs the .NET Framework 4.8.1 SDK from the Visual Studio Installer, and .NET libraries built as AnyCPU.",
+                                    [node_at(source, main.path, node) for node in main.managed], "dependency"))
         if main.linked:
             findings.append(finding("x64-library-path", "review", f"{count(len(main.linked), 'library setting names', 'library settings name')} an x64 folder or file",
                                     "Build or download the Arm64 version of each library and point the ARM64 configuration at it.",
@@ -160,7 +172,7 @@ def assess_cmake(source, files, repository_name=""):
     main = choose(source, programs, lambda item: item[1]["path"], lambda item: (
         likeness(wanted, [simple(item[0])]) == 1, item[2], not HELPER.search(item[0]), likeness(wanted, [simple(item[0])]), -item[1]["path"].count("/")))[1]
     arm = re.compile(r"-A\s*\"?ARM64|GENERATOR_PLATFORM\S*ARM64|arm64-windows|(amd64|x64|x86)_arm64|vcvars\w*arm64|(?<![a-z])win(dows)?[-_]?arm64", re.I)
-    targets, x64 = script_lines(source, files, arm), []
+    targets, x64 = build_lines(source, files, arm), []
     for path in presets:
         for number, line in enumerate(source.read(path).splitlines(), 1):
             if re.search(r"\"(value|architecture|CMAKE_GENERATOR_PLATFORM|VCPKG_TARGET_TRIPLET|name)\"\s*:\s*\"[^\"]*arm64", line, re.I) and not re.search(r"mac|osx|darwin|linux|ios|android", line, re.I):

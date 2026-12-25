@@ -6,7 +6,7 @@ The page fetches whatever files each step asks for, then runs the step again. Th
 import json
 import re
 
-from .check import check_source
+from .check import check_source, choice
 from .frameworks.common import CPP, source_files
 from .inspection import describe, inspect_package, label
 from .sources import MAX_FILE, GitHubSource
@@ -68,15 +68,16 @@ class Check:
         if not self.repository:
             return json.dumps({"error": "Enter a public GitHub repository, such as owner/name."})
         try:
-            source = WebSource(self.repository, self.responses)
-            source.chosen = self.app
+            try:
+                source = WebSource(self.repository, self.responses)
+            except LookupError:
+                return json.dumps({"error": f"{self.repository} was not found. Private repositories need the command line."})
+            source.chosen = choice(source, self.app)
             return json.dumps({"report": check_source(source)})
         except Needed as needed:
             return json.dumps({"need": needed.args[0]})
-        except LookupError:
-            return json.dumps({"error": f"{self.repository} was not found. Private repositories need the command line."})
-        except (ValueError, RecursionError) as error:
-            return json.dumps({"error": str(error)})
+        except (ValueError, LookupError, RecursionError) as error:
+            return json.dumps({"error": f"The check stopped: {error}" if isinstance(error, LookupError) else str(error)})
 
 
 def inspect(path):

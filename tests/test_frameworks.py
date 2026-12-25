@@ -152,6 +152,54 @@ class FrameworkTests(unittest.TestCase):
             self.assertEqual(changed.count(value), 1, value)
         self.assertEqual(changed.count('<OutDir>$(SolutionDir)$(Platform)\\<'), 2)
 
+    def test_cpp_suggestion_never_shares_a_folder_silently(self):
+        for tag, value, expected in (('OutDir', '$(SolutionDir)', '$(SolutionDir)ARM64\\'), ('OutDir', '$(SolutionDir)$(Configuration)', '$(SolutionDir)ARM64\\$(Configuration)'),
+                                     ('OutDir', '$(Root)$(Configuration)\\', '$(Root)$(Configuration)\\ARM64\\'), ('OutDir', '$(Root)', '$(Root)\\ARM64\\'),
+                                     ('OutDir', 'bin\\$(PlatformToolset)\\', 'bin\\$(PlatformToolset)\\ARM64\\'), ('OutDir', '$(Configuration)', 'ARM64\\$(Configuration)')):
+            with self.subTest(value=value):
+                self.write('App.vcxproj', vcxproj('x64', body=f'  <PropertyGroup Condition="{PLATFORM.format("x64")}">\n    <{tag}>{value}</{tag}>\n  </PropertyGroup>\n'))
+                self.assertFalse([step for step in suggest(str(self.root))['steps'] if 'own output folder' in step])
+                self.apply()
+                self.assertIn(f'<{tag}>{expected}</{tag}>', (self.root / 'App.vcxproj').read_text())
+        self.write('App.vcxproj', vcxproj('x64', settings='<ClCompile>\n      <ObjectFileName>.\\Rel64/</ObjectFileName>\n    </ClCompile>'))
+        self.apply()
+        self.assertIn('<ObjectFileName>.\\Rel64/ARM64\\<', (self.root / 'App.vcxproj').read_text())
+
+        def warned():
+            return [step for step in suggest(str(self.root))['steps'] if 'own output folder' in step]
+        self.write('App.vcxproj', vcxproj('x64', body='  <PropertyGroup><OutDir>bin\\</OutDir></PropertyGroup>\n'))
+        self.assertIn('such as bin\\', warned()[0])
+        self.write('Out.props', '<Project><PropertyGroup><OutDir>..\\out\\</OutDir></PropertyGroup></Project>')
+        self.write('App.vcxproj', vcxproj('x64', body='  <Import Project="Out.props" />\n'))
+        self.assertIn('such as ..\\out\\', warned()[0])
+        self.write('Out.props', '<Project><PropertyGroup><OutDir>..\\out\\$(PlatformShortName)\\</OutDir></PropertyGroup></Project>')
+        self.assertEqual(warned(), [])
+
+    def test_cpp_suggestion_lists_what_it_did_not_copy(self):
+        def steps():
+            return ' '.join(suggest(str(self.root))['steps'])
+        self.write('Feature.props', '<Project><ItemDefinitionGroup Condition="\'$(Platform)\'==\'x64\'"><ClCompile><PreprocessorDefinitions>FAST</PreprocessorDefinitions></ClCompile></ItemDefinitionGroup></Project>')
+        self.write('App.vcxproj', vcxproj('x64', body='  <Import Project="Feature.props" />\n  <ItemDefinitionGroup><PostBuildEvent><Command>copy app.exe ..\\dist</Command></PostBuildEvent></ItemDefinitionGroup>\n'))
+        self.write('App.slnx', '<Solution><Configurations><Platform Name="x64" /></Configurations><Project Path="App.vcxproj" /></Solution>')
+        text = steps()
+        for expected in ('x64 settings in Feature.props', 'build events in App.vcxproj', 'ARM64 platform to App.slnx'):
+            self.assertIn(expected, text)
+        self.write('App.vcxproj', vcxproj('x64', body='  <PropertyGroup Condition="\'$(PlatformTarget)\'==\'x64\'"><A>1</A></PropertyGroup>\n'))
+        self.assertIn('x64 settings in App.vcxproj', steps())
+        self.assertNotIn('stay the same', suggest(str(self.root))['effect'])
+
+    def test_code_that_only_a_32_bit_or_excluded_build_uses(self):
+        body = '  <ItemGroup><MASM Include="hook.asm">{}</MASM></ItemGroup>\n'
+        self.write('App.vcxproj', vcxproj('Win32', 'x64', body=body.format(f'<ExcludedFromBuild Condition="{PLATFORM.format("x64")}">true</ExcludedFromBuild>')))
+        self.assertEqual(self.codes('blocker'), [])
+        self.write('App.vcxproj', vcxproj('Win32', 'x64', body=body.format(f'<ExcludedFromBuild Condition="{PLATFORM.format("Win32")}">true</ExcludedFromBuild>')))
+        self.assertEqual(self.codes('blocker'), ['x64-assembly'])
+        self.write('App.vcxproj', vcxproj('Win32', 'x64'))
+        for text, blocked in (('#ifndef _WIN64\n__asm nop\n#endif\n', False), ('#ifdef _WIN64\nf();\n#else\n__asm nop\n#endif\n', False), ('#if !defined(_WIN64)\n#if A\n__asm nop\n#endif\n#endif\n', False),
+                              ('#ifdef _WIN64\n__readgsqword(0x60);\n#endif\n', True), ('#ifndef _WIN64\n#else\n__readgsqword(0x60);\n#endif\n', True), ('#ifndef _WIN64\n#endif\n__asm nop\n', True)):
+            self.write('main.cpp', text)
+            self.assertEqual(self.codes('blocker'), ['x86-code'] if blocked else [], text)
+
     def test_cpp_suggestion_refuses_an_x64_build_step(self):
         # A second target with the same name would silently replace the x64 one.
         self.write('App.vcxproj', vcxproj('x64', body=f'  <Target Name="Sign" Condition="{PLATFORM.format("x64")}"><Message Text="a" /></Target>\n'))
@@ -202,9 +250,12 @@ class FrameworkTests(unittest.TestCase):
 
     def test_framework_app_is_only_native_when_windows_reads_the_setting(self):
         properties = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>']
-        # An ARM64 platform or identifier alone still gives an emulated .NET Framework app.
-        self.write('App.csproj', csproj([*properties, '<Platforms>x64;ARM64</Platforms>', '<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>']))
-        self.assertEqual(self.check()['route'], 'setting')
+        # The .NET SDK turns an ARM64 platform or identifier into a native app. A fixed PlatformTarget or an older project type does not.
+        for extra, sdk, route in ((['<Platforms>x64;ARM64</Platforms>'], True, 'publish'), (['<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>'], True, 'publish'),
+                                  (['<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>', '<PlatformTarget>AnyCPU</PlatformTarget>'], True, 'setting'),
+                                  (['<Platforms>x64;ARM64</Platforms>'], False, 'setting')):
+            self.write('App.csproj', csproj([*properties, *extra], sdk=sdk))
+            self.assertEqual(self.check()['route'], route, (extra, sdk))
         self.write('App.csproj', csproj([*properties, '<PlatformTarget>ARM64</PlatformTarget>']))
         self.assertEqual(self.check()['route'], 'publish')
         self.write('App.csproj', csproj([*properties, '<PreferNativeArm64>true</PreferNativeArm64>', '<Prefer32Bit>true</Prefer32Bit>']))
@@ -253,6 +304,113 @@ class FrameworkTests(unittest.TestCase):
         self.apply()
         self.assertIn('<Prefer32Bit>false</Prefer32Bit>', (self.root / 'App.csproj').read_text())
 
+    def refused(self, reason, properties, items='', sdk=True):
+        self.write('App.csproj', csproj(properties, items, sdk=sdk))
+        with self.assertRaisesRegex(ValueError, reason):
+            suggest(str(self.root))
+
+    def test_framework_suggestion_is_proven_on_the_finished_project(self):
+        app = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>']
+        group = "  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == '{}'\">\n    {}\n  </PropertyGroup>\n"
+        self.refused('Win32Resource', [*app, '<Win32Resource>app.res</Win32Resource>'])
+        # Only the debug build is AnyCPU.
+        self.refused('names a processor', app, group.format('Release|AnyCPU', '<PlatformTarget>x86</PlatformTarget>') + group.format('Debug|AnyCPU', '<PlatformTarget>AnyCPU</PlatformTarget>'))
+        self.refused('names a processor', app, '  <Choose><When Condition="true"><PropertyGroup><PlatformTarget>x64</PlatformTarget></PropertyGroup></When></Choose>\n')
+        self.refused('cannot be proven', app, "  <PropertyGroup Condition=\"'$(Vendor)' == 'x'\"><PlatformTarget>x64</PlatformTarget></PropertyGroup>\n")
+        self.refused('turned off again', app, '  <PropertyGroup><PreferNativeArm64>false</PreferNativeArm64></PropertyGroup>\n')
+        self.write('Late.props', '<Project><PropertyGroup><Prefer32Bit>true</Prefer32Bit></PropertyGroup></Project>')
+        self.refused('Late.props: turns on Prefer32Bit', app, '  <Import Project="Late.props" />\n')
+        self.write('Directory.Build.targets', '<Project><PropertyGroup><PlatformTarget>x86</PlatformTarget></PropertyGroup></Project>')
+        self.refused('names a processor', app)
+
+    def test_framework_suggestion_edits_the_right_place(self):
+        head = '<Project Sdk="Microsoft.NET.Sdk">\n  <!-- <OutputType>Exe</OutputType> -->\n'
+        self.write('App.csproj', head + '  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework></PropertyGroup>\n</Project>\n')
+        self.apply()
+        self.assertIn('<OutputType>Exe</OutputType>\n  <PreferNativeArm64>true</PreferNativeArm64><TargetFramework>', (self.root / 'App.csproj').read_text())
+        self.assertEqual(self.check()['route'], 'publish')
+        # Each configuration can have its own manifest.
+        manifest = '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">\n</assembly>\n'
+        group = "  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == '{0}|AnyCPU'\">\n    <ApplicationManifest>{0}.manifest</ApplicationManifest>\n  </PropertyGroup>\n"
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>'], group.format('Debug') + group.format('Release')))
+        for name in ('Debug', 'Release'):
+            self.write(f'{name}.manifest', manifest)
+        self.apply()
+        self.assertTrue(all('supportedArchitectures' in (self.root / f'{name}.manifest').read_text() for name in ('Debug', 'Release')))
+
+    def test_framework_settings_are_read_for_the_release(self):
+        app = ['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
+        group = "  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == '{}|AnyCPU'\">\n    {}\n  </PropertyGroup>\n"
+        self.write('App.csproj', csproj(app, group.format('Release', '') + group.format('Debug', '<PreferNativeArm64>true</PreferNativeArm64>'), sdk=False))
+        self.assertEqual(self.codes('action'), ['prefer-native-arm64'])
+        # Turning it off for debug builds says nothing about the release.
+        self.write('App.csproj', csproj(app, group.format('Release', '') + group.format('Debug', '<Prefer32Bit>false</Prefer32Bit>'), sdk=False))
+        self.assertIn('also becomes 64-bit on x64 PCs', render_check(self.check()))
+        self.assertIn('from 32-bit to 64-bit', suggest(str(self.root))['effect'])
+        # .NET Framework 4.0 has no Prefer32Bit, so those apps are 64-bit already.
+        self.write('App.csproj', csproj(app, sdk=False).replace('v4.8', 'v4.0'))
+        self.assertIn('x64 PCs run it as before', suggest(str(self.root))['effect'])
+        # The manifest opts in, but the app is still built as 32-bit.
+        self.write('app.manifest', '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>'
+                   '<supportedArchitectures xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">amd64 arm64</supportedArchitectures></windowsSettings></application></assembly>')
+        self.write('App.csproj', csproj([*app, '<ApplicationManifest>app.manifest</ApplicationManifest>'], sdk=False))
+        self.assertEqual(self.codes('action'), ['native-setting-conflict'])
+        self.apply()
+        self.assertEqual(self.check()['route'], 'publish')
+
+    def test_packages_that_turn_a_framework_app_into_x86(self):
+        app = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>']
+        items = '  <ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.3" /></ItemGroup>\n'
+        self.write('App.csproj', csproj(app, items))
+        self.assertEqual(self.codes('review'), ['package-can-force-x86'])
+        self.assertTrue(any('is not x86' in step for step in suggest(str(self.root))['steps']))
+        self.write('App.csproj', csproj([*app, '<PlatformTarget>AnyCPU</PlatformTarget>'], items))
+        self.assertEqual(self.codes('review'), [])
+
+    def test_modern_net_steps_that_would_fail(self):
+        app = ['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0-windows</TargetFramework>']
+        self.refused('names a processor', [*app, '<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>', '<PlatformTarget>x64</PlatformTarget>'])
+        self.write('App.csproj', csproj([app[0], '<TargetFrameworks>netstandard2.0;net8.0;net8.0-windows</TargetFrameworks>']))
+        self.assertIn('dotnet publish -c Release -f net8.0-windows -r win-arm64', suggest(str(self.root))['steps'][0])
+        self.assertIn('dotnet publish -f net8.0-windows -r win-arm64', render_check(self.check()))
+        for listed in ('<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>', '<Platforms>x64;ARM64</Platforms>'):
+            self.write('App.csproj', csproj([*app, listed, '<PlatformTarget>x64</PlatformTarget>']))
+            self.assertEqual((self.check()['route'], self.codes('action')), ('add-target', ['native-setting-conflict']), listed)
+
+    def test_old_console_apps_can_still_be_published(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>netcoreapp3.1</TargetFramework>']))
+        self.assertEqual((self.check()['route'], self.codes()), ('add-target', ['add-win-arm64', 'old-runtime']))
+        self.assertIn('--self-contained', suggest(str(self.root))['steps'][0])
+
+    def test_scripts_must_build_what_they_name(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0-windows</TargetFramework>']))
+        job = 'jobs:\n  a:\n    runs-on: windows-latest\n    strategy:\n      matrix:\n'
+        lines = {
+            job + '        rid: [win-x64, win-arm64]\n': 'publish', job + '        include:\n          - rid: win-x64\n          - rid: win-arm64\n': 'publish',
+            '      - run: dotnet publish -r win-arm64\n': 'publish', '      - run: if ($env:X) { dotnet publish -r win-arm64 }\n': 'publish',
+            job + '        exclude:\n          - rid: win-arm64\n        other: 1\n': 'add-target', job + '        exclude:\n        - os: a\n          rid: win-arm64\n': 'add-target',
+            "      - if: matrix.rid != 'win-arm64'\n        run: dotnet test\n": 'add-target', '      - run: Write-Host "win-arm64 is not supported yet"\n': 'add-target',
+            'jobs:\n  a:\n    runs-on: macos-14\n    steps:\n      - run: dotnet build -p:Platform=arm64\n': 'add-target',
+            'jobs:\n  a:\n    runs-on: macos-14\n    steps:\n      - run: dotnet build\n  b:\n    runs-on: windows-latest\n    steps:\n      - run: msbuild App.sln /p:Platform=ARM64\n': 'publish',
+        }
+        for text, route in lines.items():
+            self.write('.github/workflows/build.yml', text)
+            self.assertEqual(self.check()['route'], route, text)
+        (self.root / '.github/workflows/build.yml').unlink()
+        self.write('setup.ps1', '$tool = "win-arm64"\nInvoke-WebRequest "https://example.com/$tool.zip"\n')
+        self.assertEqual(self.check()['route'], 'add-target')
+
+    def test_packages_that_the_app_does_not_use(self):
+        old = '  <ItemGroup><PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.20" {}/></ItemGroup>\n'
+        app = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net8.0-windows</TargetFramework>']
+        self.write('App/App.csproj', csproj(app))
+        self.write('Media/Media.csproj', csproj(['<TargetFramework>net8.0-windows</TargetFramework>'], old.format('')))
+        self.assertEqual((self.check()['route'], self.codes('review')), ('add-target', ['package-too-old']))
+        self.write('App/App.csproj', csproj(app, '  <ItemGroup><ProjectReference Include="..\\Media\\Media.csproj" /></ItemGroup>\n'))
+        self.assertEqual((self.check()['route'], self.codes('blocker')), ('dependency', ['package-too-old']))
+        self.write('Media/Media.csproj', csproj(['<TargetFramework>net8.0-windows</TargetFramework>'], old.format("Condition=\"'$(RuntimeIdentifier)' != 'win-arm64'\" ")))
+        self.assertEqual(self.codes('blocker'), [])
+
     def test_odd_property_layouts(self):
         self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
         self.write('Core/Core.csproj', csproj(['<TargetFramework>net8.0</TargetFramework>', '<PlatformTarget\n      Condition="true">x64</PlatformTarget>']))
@@ -274,15 +432,15 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual(self.check()['route'], 'publish')
 
     def test_only_the_anycpu_configuration_changes(self):
-        group = ("  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == 'Release|{0}'\">\n    <PlatformTarget>{0}</PlatformTarget>\n"
-                 "    <Prefer32Bit>true</Prefer32Bit>\n  </PropertyGroup>\n")
+        group = ''.join(f"  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == '{name}|{{0}}'\">\n    <PlatformTarget>{{0}}</PlatformTarget>\n"
+                        "    <Prefer32Bit>true</Prefer32Bit>\n  </PropertyGroup>\n" for name in ('Debug', 'Release'))
         properties = ["<Platform Condition=\" '$(Platform)' == '' \">AnyCPU</Platform>", '<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
         self.write('App.csproj', csproj(properties, group.format('AnyCPU').replace('    <Prefer32Bit>true</Prefer32Bit>\n', '') + group.format('x86'), sdk=False))
         self.assertIn('Prefer32Bit to false, PreferNativeArm64 to true', render_check(self.check()))
         self.assertIn('Release the AnyCPU build. The x86 build will still run emulated.', suggest(str(self.root))['steps'])
         self.apply()
         text = (self.root / 'App.csproj').read_text()
-        self.assertEqual((text.count('<Prefer32Bit>false'), text.count('<Prefer32Bit>true')), (1, 1))
+        self.assertEqual((text.count('<Prefer32Bit>false'), text.count('<Prefer32Bit>true')), (1, 2))
         # MSBuild stops with MSB9902 if the x86 build gets both settings.
         self.assertIn("<PreferNativeArm64 Condition=\"'$(Platform)' == 'AnyCPU'\">true</PreferNativeArm64>", text)
         self.assertEqual(self.check()['route'], 'publish')
@@ -291,7 +449,7 @@ class FrameworkTests(unittest.TestCase):
         self.write('App.csproj', csproj(properties, group.format('AnyCPU') + group.format('x86'), sdk=False))
         self.apply()
         text = (self.root / 'App.csproj').read_text()
-        self.assertEqual((text.count('<Prefer32Bit>false'), text.count('<Prefer32Bit>true')), (2, 1))
+        self.assertEqual((text.count('<Prefer32Bit>false'), text.count('<Prefer32Bit>true')), (3, 2))
 
     def test_framework_app_with_its_own_manifest(self):
         self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>',
@@ -397,6 +555,30 @@ class FrameworkTests(unittest.TestCase):
             self.write(f'backend/File{number}.cs', '')
         self.assertEqual(self.check()['app']['id'], 'electron')
 
+    def test_electron_stays_the_app_beside_a_large_engine(self):
+        self.write('apps/desktop/package.json', '{"name": "demo", "devDependencies": {"electron": "45.0.0", "electron-builder": "26.0.0"}}')
+        self.write('Engine.vcxproj', vcxproj('x64'))
+        for number in range(80):
+            self.write(f'src/file{number}.cpp', '')
+        self.assertEqual(self.check()['app']['id'], 'electron')
+
+    def test_an_app_in_an_example_folder_can_be_changed(self):
+        self.write('docs/App.vcxproj', vcxproj('x64'))
+        self.assertIn('docs/App.vcxproj', suggest(str(self.root))['diff'])
+
+    def test_app_path_is_matched_like_windows_does(self):
+        for name in ('A/A.csproj', 'B/B.csproj'):
+            self.write(name, csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
+        for path in ('./B/B.csproj', 'b\\b.csproj', 'A/../B/B.csproj'):
+            self.assertEqual(check(str(self.root), path)['app']['app'], 'B/B.csproj', path)
+
+    def test_a_setup_program_is_not_the_app(self):
+        app = csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net8.0-windows</TargetFramework>'])
+        self.write('Player.App/Player.App.csproj', app)
+        self.write('PlayerInstaller/PlayerInstaller.csproj', app)
+        self.write('build.ps1', 'msbuild PlayerInstaller\\PlayerInstaller.csproj\n')
+        self.assertEqual(self.check()['app']['app'], 'Player.App/Player.App.csproj')
+
     # Rust, CMake and Python
 
     def test_rust_programs_and_documentation_targets(self):
@@ -482,6 +664,16 @@ class FrameworkTests(unittest.TestCase):
         started = time.monotonic()
         self.assertEqual(self.check()['route'], 'unknown')
         self.assertLess(time.monotonic() - started, 10)
+        for name in files:
+            (self.root / name).unlink()
+        space = ' ' * 200_000
+        self.write('driver.inf', 'NTamd64\n' + 'a' * 200_000)
+        self.write('App.vcxproj', vcxproj('x64', settings=f'<Link>{space}</Link>'))
+        self.write('App.sln', solution(('App.vcxproj', '{1}')) + space + 'x\n' + '\t\t{1}.Release|x64.Build.0 =' + space + 'x\n')
+        self.write('Bad.csproj', '<Project><PropertyGroup><A>1</A>' + '<A>$(A)$(A)$(A)$(A)</A>' * 30_000 + '</PropertyGroup></Project>')
+        started = time.monotonic()
+        suggest(str(self.root))
+        self.assertLess(time.monotonic() - started, 10)
         self.write('package.json', '[' * 200_000)
         with redirect_stderr(io.StringIO()) as error:
             self.assertEqual(main(['check', str(self.root)]), 1)
@@ -493,6 +685,10 @@ class FrameworkTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(['suggest', str(self.root)]), 0)
         self.assertNotIn('\x1b', output.getvalue())
+
+    def test_old_line_endings(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']).replace('\n', '\r'))
+        self.assertIn('<TargetFramework>', self.check()['findings'][0]['evidence'][0]['excerpt'])
 
     def test_unreadable_project_files_do_not_stop_the_check(self):
         self.write('App.csproj', '<Project><PropertyGroup>')

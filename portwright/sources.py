@@ -35,7 +35,7 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, request, response, code, message, headers, url):
         following = super().redirect_request(request, response, code, message, headers, url)
-        if following and urllib.parse.urlsplit(url).netloc != urllib.parse.urlsplit(request.full_url).netloc:
+        if following and urllib.parse.urlsplit(url)[:2] != urllib.parse.urlsplit(request.full_url)[:2]:
             following.remove_header("Authorization")
         return following
 

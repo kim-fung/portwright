@@ -5,9 +5,8 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from .check import check_source, render_check, visible
+from .check import check_source, choice, render_check, visible
 from .frameworks import cpp_suggest, dotnet_suggest, electron_builder
-from .frameworks.common import source_files
 from .sources import LocalSource
 
 MAKERS = {"electron": electron_builder.suggest, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
@@ -20,14 +19,14 @@ def _diff(path, before, after):
 
 def suggest(target: str, app: str | None = None) -> dict:
     source = LocalSource(Path(target))
-    source.chosen = app.replace("\\", "/") if app else None
+    source.chosen = choice(source, app)
     report = check_source(source)
     if not report["app"]:
         raise ValueError("No supported app was found. Run `portwright check` for details.")
     maker = MAKERS.get(report["app"]["id"])
     if maker is None:
         raise ValueError(f"No automatic change for {report['app']['name']} yet. `portwright check` lists the steps.")
-    result = {"combined_reason": None, "steps": [], **maker(source, source_files(source), report)}
+    result = {"combined_reason": None, "steps": [], **maker(source, source.checked, report)}
     for path, before, after in result.get("edits", ()):
         if path.lower().endswith(("proj", ".manifest", ".slnx")):
             try:

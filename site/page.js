@@ -5,6 +5,9 @@ const build = document.querySelector('#build');
 const command = form.querySelector('.primary');
 let worker;
 
+// The only addresses that Portwright's own advice links to.
+const known = ['https://devblogs.microsoft.com/', 'https://github.com/dotnet/msbuild/issues/', 'https://github.com/sindresorhus/ps-list/issues/', 'https://github.com/electron/'];
+
 // Results contain text from other people's projects. It is only ever added as text, never as HTML.
 function element(tag, text, properties = {}) {
   const node = document.createElement(tag);
@@ -19,7 +22,7 @@ function link(text, href) {
 function prose(text) {
   const node = element('p');
   for (const part of text.split(/(https:\/\/\S+|`[^`]+`)/)) {
-    if (part.startsWith('https://')) node.append(link(new URL(part).hostname.replace('www.', ''), part));
+    if (known.some((address) => part.startsWith(address))) node.append(link(new URL(part).hostname.replace('www.', ''), part));
     else if (part.startsWith('`')) node.append(element('code', part.slice(1, -1)));
     else node.append(part);
   }

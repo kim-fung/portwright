@@ -53,6 +53,8 @@ class WebTests(unittest.TestCase):
         self.assertIn('was not found', json.loads(check.step())['error'])
         check.add(f'{API}/commits/HEAD', 403, b'')
         self.assertIn('hourly limit', json.loads(check.step())['error'])
+        files = {'App.csproj': '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>'}
+        self.assertIn('App.csproj', self.finish('owner/app', files, missing=[f'{RAW}/App.csproj'])[0]['error'])
 
     def test_inspect(self):
         with tempfile.TemporaryDirectory() as folder:

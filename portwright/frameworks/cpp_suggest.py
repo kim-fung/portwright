@@ -3,15 +3,22 @@
 import posixpath
 import re
 
-from .common import NOT_AN_APP, THIRD_PARTY
-from .cpp import Project
+from .common import NOT_AN_APP, THIRD_PARTY, count, imported, read_xml
+from .cpp import Project, X64_NAME
+from .msbuild import Build
 
 TAG = re.compile(r"<(/?)([\w:.-]+)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
 X64 = re.compile(r"(\|\s*|==\s*['\"]\s*)x64(?=\s*['\"])", re.I)
 X64_WORD = re.compile(r"(?<![a-z0-9])_?(x64|x86_64|amd64|win64)_?(?![a-z0-9])", re.I)
-FOLDERS = re.compile(r"(<(OutDir|IntDir|OutputFile|ImportLibrary|ProgramDatabaseFile)(?:\s[^<>]*)?>)([^<]+)(</)")
+FOLDERS = re.compile(r"(<(OutDir|IntDir|OutputFile|ImportLibrary|ProgramDatabaseFile|ObjectFileName|ProgramDataBaseFileName|PrecompiledHeaderOutputFile"
+                     r"|AssemblerListingLocation|BrowseInformationFile)(?:\s[^<>]*)?>)([^<]+)(</)")
+# These already differ between x64 and ARM64, or follow the output folder.
+OWN_FOLDER = re.compile(r"\$\((Platform(ShortName|Target|Architecture)?|OutDir|IntDir|TargetPath|TargetDir)\)", re.I)
+OUTPUTS = ("OutDir", "IntDir", "Link.OutputFile", "Lib.OutputFile", "Link.ImportLibrary", "Link.ProgramDatabaseFile", "ClCompile.ObjectFileName",
+           "ClCompile.ProgramDataBaseFileName", "ClCompile.PrecompiledHeaderOutputFile")
+MAX_READ = 1_000_000
 # Values that only make sense for x64. Without them, Visual Studio uses the right default for ARM64.
-X64_ONLY = re.compile(r"[ \t]*<(EnableEnhancedInstructionSet|TargetEnvironment)>[^<]*</\1>\r?\n?")
+X64_ONLY = re.compile(r"(?<![ \t])[ \t]*<(EnableEnhancedInstructionSet|TargetEnvironment)>[^<]*</\1>\r?\n?")
 
 
 def _text(source, path):
@@ -57,12 +64,20 @@ def _spans(text):
 def _own_folder(match):
     """Keep ARM64 files out of the x64 output folder."""
     value = match[3]
-    if not value.strip() or re.search(r"\$\((Platform\w*|OutDir|IntDir|TargetPath)\)", value, re.I):
+    if not value.strip() or OWN_FOLDER.search(value):
         return match[0]
     changed = X64_WORD.sub("ARM64", value)
     if changed == value:
-        head, slash, tail = value.rstrip().rpartition("\\") if "\\" in value else value.rstrip().rpartition("/")
-        changed = f"{head}{slash}ARM64\\{tail}" if slash else f"ARM64\\{tail}"
+        value = value.strip()
+        cut = max(value.rfind("\\"), value.rfind("/")) + 1
+        root = re.match(r"\$\((?!Configuration|ProjectName|TargetName|RootNamespace)(\w+)\)", value, re.I)
+        if not cut and root:
+            # $(SolutionDir) and $(ProjectDir) end with a backslash. Other names may not.
+            cut = root.end()
+            if not root[1].lower().endswith(("solutiondir", "projectdir", "thisfiledirectory")):
+                value = value[:cut] + "\\" + value[cut:]
+                cut += 1
+        changed = f"{value[:cut]}ARM64\\{value[cut:]}"
     return match[1] + changed + match[4]
 
 
@@ -89,6 +104,11 @@ def add_arm64(text):
     return "".join(result) + text[last:], leftovers
 
 
+def _names(items):
+    items = list(items)
+    return ", ".join(items[:4]) + (" and others" if len(items) > 4 else "")
+
+
 def _solution(text, folder, ready):
     """Add ARM64 to a .sln file. Projects without an ARM64 configuration are not built for it."""
     entries = re.findall(r'^Project\("[^"]*"\)[ \t]*=[ \t]*"([^"]*)",[ \t]*"([^"]*)",[ \t]*"(\{[^"]*\})"', text, re.M)
@@ -96,19 +116,19 @@ def _solution(text, folder, ready):
     result, skipped = [], set()
     for line in text.splitlines(True):
         result.append(line)
-        match = re.match(r"\s*([^=|]+)\|x64[ \t]*=[ \t]*\1\|x64\s*$", line)
+        match = re.match(r"\s*([^=|\s][^=|]*)\|x64[ \t]*=[ \t]*\1\|x64\s*$", line)
         if match:
             result.append(line.replace("|x64", "|ARM64"))
             continue
-        match = re.match(r"\s*(\{[0-9A-F-]+\})\.[^|]+\|x64\.(ActiveCfg|Build\.0|Deploy\.0)[ \t]*=[ \t]*[^|]+\|(\S.*?)\s*$", line, re.I)
+        match = re.match(r"\s*(\{[0-9A-F-]+\})\.[^|]+\|x64\.(ActiveCfg|Build\.0|Deploy\.0)[ \t]*=[^|]+\|(.+)", line, re.I)
         if not match:
             continue
         name, path = paths.get(match[1].lower(), ("", ""))
         copy = line.replace("|x64.", "|ARM64.", 1)
-        if match[3].lower() != "x64":
+        if match[3].strip().lower() != "x64":
             result.append(copy)
         elif path in ready:
-            result.append(re.sub(r"(=[ \t]*[^|]+\|)x64", r"\1ARM64", copy))
+            result.append(re.sub(r"(=[^|]+\|)x64", r"\1ARM64", copy, count=1))
         else:
             skipped.add(name or match[1])
             if match[2].lower() == "activecfg":
@@ -116,18 +136,57 @@ def _solution(text, folder, ready):
     return "".join(result), skipped
 
 
+def _shared_output(source, files, item, texts):
+    """A place where the new ARM64 build and the x64 build would write the same files."""
+    configurations = {name.rpartition("|")[0].strip() for name in item.pairs if name.lower().endswith("|x64")}
+    for configuration in sorted(configurations, key=lambda name: name.lower() != "release")[:12]:
+        builds = [Build(source, files, item.path, configuration, platform, texts) for platform in ("x64", "ARM64")]
+        for name in OUTPUTS:
+            first, second = (build.text(name) for build in builds)
+            if second and first == second and not OWN_FOLDER.search(second):
+                if name == "OutDir" and builds[0].text("TargetName") != builds[1].text("TargetName"):
+                    continue
+                return second
+    return ""
+
+
+def _not_copied(source, files, item, after):
+    """x64 settings that the change leaves alone: in imported files, or behind something other than $(Platform)."""
+    found = []
+    for name in [item.path, *imported(source, files, item.path)]:
+        root = read_xml(source, name)
+        conditions = [node.get("Condition") for node in root.iter() if X64_NAME.search(node.get("Condition"))] if root else []
+        if name == item.path:
+            conditions = [text for text in conditions if "$(Platform)" not in text]
+        elif re.search(r"Condition\s*=[^<>]*arm64", source.read(name)[:MAX_READ], re.I):
+            continue
+        if conditions:
+            found.append(name)
+    return found
+
+
+def _copies_files(item):
+    """Whether a build event copies files. ARM64 runs the same event."""
+    for node in item.root.iter():
+        if node.name in ("PostBuildEvent", "PreBuildEvent", "PreLinkEvent", "CustomBuildStep") and re.search(r"copy|move", node.value("Command"), re.I) or node.name == "Copy":
+            return True
+    return False
+
+
 def suggest(source, files, report):
     if report["targets"]:
         raise ValueError("The project already has an ARM64 configuration. Build it and check the findings.")
     chosen = report["app"]["app"]
     projects = [Project(source, path, files) for path in files if path.lower().endswith(".vcxproj")]
-    main = next(item for item in projects if item.path == chosen)
+    main = next((item for item in projects if item.path == chosen), None)
+    if main is None:
+        raise ValueError(f"{chosen}: could not be read again. Run `portwright check` first.")
     if main.defined_in != main.path:
         raise ValueError(f"{chosen}: its platforms are defined in {main.defined_in}. Add ARM64 there by hand.")
     if "x64" not in main.platforms:
         raise ValueError(f"{chosen}: has no x64 configuration to copy. Add x64 first, then ARM64.")
     ready = {item.path.casefold() for item in projects if "arm64" in item.platforms}
-    edits, leftovers, toolsets, mfc = [], 0, set(), False
+    edits, changed, leftovers, toolsets, mfc = [], [], 0, set(), False
     for item in projects:
         if "x64" not in item.platforms or "arm64" in item.platforms or item.defined_in != item.path or item is not main and NOT_AN_APP.search(item.path):
             continue
@@ -139,11 +198,12 @@ def suggest(source, files, report):
                 raise ValueError(f"{item.path}: {error}. Use Configuration Manager in Visual Studio instead.") from error
             continue
         edits.append((item.path, before, after))
+        changed.append(item)
         ready.add(item.path.casefold())
         leftovers += names
         toolsets.update(item.old_toolsets)
         mfc = mfc or bool(re.search(r"<UseOfMfc>\s*(Dynamic|Static)", before))
-    count, build, skipped = len(edits), chosen, set()
+    build, skipped = chosen, set()
     for path in (path for path in files if path.lower().endswith(".sln") and not NOT_AN_APP.search(path)):
         before = _text(source, path)
         if main.path.rsplit("/", 1)[-1] not in before or "ARM64" in before:
@@ -153,20 +213,34 @@ def suggest(source, files, report):
             edits.append((path, before, after))
             skipped |= left_out
             build = path if build == chosen else build
+    texts = {path: after for path, _, after in edits}
+    shared = {item.path: place for item in changed if (place := _shared_output(source, files, item, texts))}
+    missed = list(dict.fromkeys(name for item in changed for name in _not_copied(source, files, item, texts)))
+    copying = [item.path for item in changed if _copies_files(item)]
+    modern = [path for path in files if path.lower().endswith(".slnx") and not NOT_AN_APP.search(path) and main.path.rsplit("/", 1)[-1] in source.read(path)
+              and not re.search("arm64", source.read(path), re.I)]
     steps = []
+    if shared:
+        path, place = next(iter(shared.items()))
+        steps.append(f"Give ARM64 its own output folder first. {_names(shared)} would write ARM64 and x64 files to the same place, such as {place}, so one build could replace or break the other.")
     if any(item["level"] == "blocker" for item in report["findings"]):
         steps.append("Sort out the blockers listed above. The build will stop on them.")
     if toolsets:
         steps.append(f"Choose a newer toolset for ARM64. {', '.join(sorted(toolsets))} cannot build ARM64 desktop apps.")
     steps += [f"Install the ARM64 build tools{' and ARM64 MFC libraries' if mfc else ''} in the Visual Studio Installer.",
               f"Build it: msbuild \"{build}\" /p:Configuration=Release /p:Platform=ARM64"]
+    if modern:
+        steps.insert(len(steps) - 1, f"Add the ARM64 platform to {_names(modern)} in Configuration Manager. This change does not edit .slnx files.")
+    if missed:
+        steps.append(f"Check the x64 settings in {_names(missed)}. They come from a shared file or another kind of condition, so they were not copied to ARM64.")
+    if copying:
+        steps.append(f"Check the build events in {_names(copying)}. They copy files, and the ARM64 build runs them too.")
     if leftovers:
         steps.append(f"Read the {leftovers} copied line(s) that still mention x64. Library folders, definitions and copy steps may need an Arm64 version.")
     if skipped:
-        names = sorted(skipped)
-        steps.append(f"The solution leaves out {', '.join(names[:4])}{' and others' if len(names) > 4 else ''} for ARM64. Add ARM64 to any that the app needs.")
+        steps.append(f"The solution leaves out {_names(sorted(skipped))} for ARM64. Add ARM64 to any that the app needs.")
     steps.append("Run `portwright inspect` on the output folder, then test on a Windows on Arm PC.")
-    solutions = len(edits) - count
-    return {"path": f"{len(edits)} file(s)", "edits": edits, "steps": steps,
-            "effect": f"This copies the x64 settings to ARM64 in {count} project(s)" + (f" and {solutions} solution(s)." if solutions else ".")
-            + " x64 and x86 builds stay the same."}
+    solutions = len(edits) - len(changed)
+    return {"path": count(len(edits), "file"), "edits": edits, "steps": steps,
+            "effect": f"This copies the x64 settings to ARM64 in {count(len(changed), 'project')}" + (f" and {count(solutions, 'solution')}." if solutions else ".")
+            + " The x64 and x86 settings are not changed."}

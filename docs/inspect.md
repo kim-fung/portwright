@@ -2,7 +2,7 @@
 
 `inspect` answers one question about files you already have: **will this app and its DLLs run natively together on Windows on Arm?** It reads headers and import tables. It never runs, loads or extracts anything.
 
-> Preview: this command is in 0.3.0rc1, not in the v0.2.0 release. From a source checkout, use `python -m portwright` in place of `portwright`.
+You can also [inspect a ZIP, EXE or DLL in your browser](https://kim-fung.github.io/portwright/).
 
 ```powershell
 portwright inspect C:\builds\MyApp

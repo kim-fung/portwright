@@ -34,6 +34,10 @@ Keep the values on one line, separated by spaces. In our tests, a tab or line br
 
 The same EXEs, including one targeting 4.5 and a small Windows Forms app, then ran as native Arm64. The single AnyCPU file still serves x64 PCs.
 
+Clearing **Prefer 32-bit** also turns a 32-bit app into a 64-bit one on x64 PCs. Test there as well, because a 64-bit process cannot load 32-bit DLLs. Leaving it on stops the build with `MSB9902`.
+
+This needs .NET Framework 4.x. A small app built for 3.5 failed to start as Arm64 with error `0x80131700`.
+
 ## Applicability
 
 IL-only .NET Framework executables built as AnyCPU, on Windows 11 24H2 or later. Older Windows versions keep running them emulated. An alternative is a separate build with `PlatformTarget` set to `ARM64`.

@@ -161,6 +161,23 @@ def _opt_in(text):
             'opt_in_ignored': not active and 'supportedArchitectures' in text and 'arm64' in text.lower()}
 
 
+def library_arch(data: bytes) -> str:
+    """The processor that a static or import library was built for, from its first object file."""
+    offset = 8 if data[:8] == b'!<arch>\n' else len(data)
+    while offset + 68 <= len(data):
+        name, size = data[offset:offset + 16], data[offset + 48:offset + 58].strip()
+        # Names such as '/ ' and '//' are symbol tables. '/123' is an object file with a long name.
+        if not name.startswith((b'/ ', b'//', b'/<')):
+            first, second = struct.unpack_from('<HH', data, offset + 60)
+            machine = struct.unpack_from('<H', data, offset + 66)[0] if (first, second) == (0, 0xFFFF) else first
+            if machine:
+                return MACHINES.get(machine, f'0x{machine:04X}')
+        if not size.isdigit():
+            break
+        offset += 60 + int(size) + int(size) % 2
+    raise ValueError('not a Windows library')
+
+
 def read_binary(stream) -> Binary:
     """Classify an EXE, DLL or addon. Raises ValueError when the headers cannot be trusted."""
     image = _Image(stream)

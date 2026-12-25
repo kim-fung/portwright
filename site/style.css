@@ -27,9 +27,7 @@ footer {
 header,
 nav,
 footer,
-.buttons,
-.wordmark,
-.bar {
+.wordmark {
   display: flex;
   align-items: center;
   gap: 26px;
@@ -81,7 +79,8 @@ nav a,
   position: relative;
 }
 .hero {
-  padding: clamp(64px, 8vw, 118px) 0 125px;
+  padding: clamp(56px, 7vw, 96px) 0 96px;
+  align-items: start;
   isolation: isolate;
 }
 .hero:before {
@@ -92,22 +91,6 @@ nav a,
   z-index: -1;
   opacity: 0.72;
   mask-image: linear-gradient(90deg, transparent 16%, black 32%, black 94%, transparent);
-}
-.release {
-  display: inline-flex;
-  gap: 12px;
-  align-items: center;
-  border: 1px solid #bbe4dd;
-  background: #effdf9;
-  border-radius: 24px;
-  padding: 4px 14px;
-  font: 600 14px/1.6 var(--mono);
-}
-.release span {
-  font:
-    500 14px 'Segoe UI',
-    system-ui,
-    sans-serif;
 }
 h1,
 h2 {
@@ -145,91 +128,282 @@ p {
   border-radius: 14px;
   padding: 13px 22px;
 }
-.primary span {
-  color: var(--mint);
-  font-size: 20px;
-}
 .primary:hover {
   background: #193352;
   text-decoration: none;
 }
-.terminal {
-  background: var(--ink);
-  border-radius: 26px;
-  box-shadow:
-    0 25px 55px -20px #122c555c,
-    0 0 0 8px #ffffffb3;
-  color: #f6faff;
-  min-width: 0;
+form {
+  max-width: 480px;
 }
-.bar {
-  padding: 18px 24px;
+form > label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.field {
+  display: flex;
   gap: 8px;
-  font-size: 14px;
-  border-bottom: 1px solid #273b55;
-  color: #bbcee5;
+  padding: 7px;
+  background: white;
+  border: 1px solid #b9c7d6;
+  border-radius: 18px;
+  box-shadow: 0 12px 30px -18px #122c5566;
 }
-#modes {
-  margin-left: auto;
-  background: #182940;
-  border-radius: 12px;
-  padding: 4px;
+.field:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #73efd180;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: 17px var(--mono);
+  padding: 8px 10px;
 }
 button {
   cursor: pointer;
   border: 0;
-  background: transparent;
-  font:
-    600 14px 'Segoe UI',
-    system-ui,
-    sans-serif;
+  font: 600 14px 'Segoe UI', system-ui, sans-serif;
   border-radius: 9px;
-  padding: 8px 13px;
-  color: #cbd9f2;
 }
-button[aria-pressed='true'] {
-  background: var(--mint);
-  color: var(--ink);
+button.primary {
+  font-size: 16px;
+  padding: 11px 24px;
+  border-radius: 12px;
 }
-.screen,
+button.plain {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.plain:hover {
+  text-decoration: none;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.choices button {
+  background: #eaf6f4;
+  color: var(--green);
+  border-radius: 20px;
+  padding: 5px 13px;
+}
+.choices button:hover {
+  background: #d3efea;
+}
+.build {
+  position: relative;
+  font-size: 15px;
+  color: var(--muted);
+}
+.build label {
+  color: var(--green);
+  font-weight: 600;
+  cursor: pointer;
+}
+.build label:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.build input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.build:focus-within label {
+  outline: 3px solid #437aff;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.intro .hint {
+  font-size: 14px;
+  margin: 14px 0 0;
+}
+.report {
+  background: var(--ink);
+  color: #dfe9f6;
+  border-radius: 26px;
+  box-shadow:
+    0 25px 55px -20px #122c555c,
+    0 0 0 8px #ffffffb3;
+  padding: 30px 32px;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 16px;
+}
+.report[aria-busy] .progress:after {
+  content: '…';
+}
+.report h2 {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: white;
+  margin: 14px 0 16px;
+}
+.report h3 {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  margin: 24px 0 8px;
+  color: #9db3cf;
+}
+.report p {
+  color: inherit;
+  margin: 12px 0;
+  max-width: none;
+}
+.report a {
+  color: var(--mint);
+}
+.report .app {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #9db3cf;
+}
+.report .target {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 14px;
+  color: #9db3cf;
+}
+.report ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.report li {
+  border-left: 3px solid #35506f;
+  padding: 2px 0 2px 14px;
+  margin: 0 0 14px;
+}
+.report .blocker li {
+  border-color: #ffb45e;
+}
+.report .action li {
+  border-color: var(--mint);
+}
+.report li strong {
+  color: white;
+}
+.report li p {
+  margin: 4px 0 0;
+}
+.report li > code {
+  display: block;
+  color: #9db3cf;
+}
+.report .where,
+.report li > a {
+  font: 13px var(--mono);
+}
+.report p code {
+  color: #c9f7ea;
+}
+.report pre {
+  background: #16263d;
+  border-radius: 14px;
+  padding: 16px 18px;
+  font-size: 13.5px;
+}
+.report ins {
+  color: var(--mint);
+  text-decoration: none;
+}
+.report table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 13px var(--mono);
+  margin: 18px 0;
+}
+.report td {
+  border-top: 1px solid #273b55;
+  padding: 7px 10px 7px 0;
+  vertical-align: top;
+}
+details {
+  margin-top: 18px;
+  color: #9db3cf;
+}
+summary {
+  cursor: pointer;
+}
+details ul {
+  padding-top: 10px !important;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  padding-bottom: 84px;
+}
+.steps > div {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px;
+}
+h3 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.steps p {
+  margin: 8px 0 16px;
+}
+.steps code {
+  color: var(--green);
+}
+.row table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.row th,
+.row td {
+  text-align: left;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.row th {
+  font-weight: 600;
+}
+.row td {
+  text-align: right;
+  color: var(--green);
+  font-weight: 600;
+  font-size: 15px;
+}
+.row td.preview {
+  color: var(--muted);
+  font-weight: 400;
+}
 pre,
 code {
   font-family: var(--mono);
   font-size: 0.91em;
 }
-.screen {
-  padding: 28px 32px;
-  min-height: 316px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.screen code,
 pre code {
   font-size: inherit;
-}
-.screen p {
-  color: inherit;
-  margin: 15px 0;
-}
-.screen p:last-child {
-  margin-bottom: 0;
-}
-.screen b,
-.diff,
-.demo {
-  color: var(--mint);
-}
-.warning {
-  color: #ffcf91;
-}
-.screen .comment {
-  color: #a6bbd5;
-}
-.demo {
-  display: block;
-  padding: 14px 32px 20px;
-  font-size: 14px;
-  border-top: 1px solid #273b55;
 }
 .row {
   padding: 76px 0;
@@ -238,13 +412,6 @@ pre code {
 }
 .row > * {
   min-width: 0;
-}
-.eyebrow {
-  text-transform: uppercase;
-  color: var(--green);
-  font: 600 13px var(--mono);
-  letter-spacing: 0.1em;
-  margin-bottom: 18px;
 }
 pre {
   margin: 0;
@@ -270,14 +437,12 @@ pre {
   background: white;
   color: var(--green);
   border: 1px solid var(--line);
+  padding: 8px 13px;
 }
 .hint,
 footer {
   font-size: 14px;
   color: var(--muted);
-}
-.hint {
-  margin: 12px 0 0 8px;
 }
 .yaml strong {
   color: #005846;
@@ -332,8 +497,9 @@ footer {
   h1 {
     font-size: clamp(40px, 8vw, 62px);
   }
-  .screen {
-    min-height: 285px;
+  .steps {
+    grid-template-columns: 100%;
+    padding-bottom: 52px;
   }
   aside:before {
     opacity: 0.22;
@@ -345,10 +511,6 @@ footer {
 @media (max-width: 560px) {
   body {
     font-size: 16px;
-  }
-  .guide,
-  .bar img {
-    display: none;
   }
   .wordmark {
     font-size: 20px;
@@ -372,32 +534,20 @@ footer {
   .intro p {
     font-size: 17px;
   }
-  .buttons,
   footer {
     gap: 16px;
     flex-wrap: wrap;
     font-size: 14px;
   }
-  .primary {
-    padding: 10px 15px;
-    gap: 9px;
+  .guide {
+    display: none;
   }
-  .bar,
-  .demo {
-    padding: 15px 17px;
-    font-size: 13px;
+  .report {
+    padding: 22px 20px;
+    border-radius: 22px;
   }
-  .bar {
-    flex-wrap: wrap;
-  }
-  .screen {
-    min-height: 325px;
-    padding: 22px 18px;
-    font-size: 14px;
-  }
-  button {
-    padding: 8px;
-    font-size: 13px;
+  .report h2 {
+    font-size: 24px;
   }
   .snippet,
   .yaml,

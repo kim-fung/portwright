@@ -1,15 +1,17 @@
 ---
-name: Incorrect or missing compatibility finding
-about: Help reproduce a check or suggest result
-title: '[Check] '
+name: Wrong or missing result
+about: Tell us where check, suggest or inspect got it wrong
+title: '[Result] '
 ---
 
-### Public repository and commit, or minimal anonymous fixture
+### Which app?
 
-### Portwright version and command
+A public repository and commit, or a small example that shows the problem.
 
-### Report excerpt (remove personal paths, tokens and private data)
+### What did Portwright say?
 
-### What you expected or verified
+Paste the command and the part of the report that is wrong. Remove personal paths and private data.
 
-Include host and target architecture, lockfile format and any build or device evidence you can share.
+### What is right?
+
+Tell us how you know, for example a build log or a test on a Windows on Arm PC.

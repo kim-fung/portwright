@@ -19,4 +19,5 @@ recipes/*.json
 htmlcov/
 build/
 dist/
+_site/
 *.log

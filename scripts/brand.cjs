@@ -44,7 +44,7 @@ png(
     330,
     38,
     `${wordmark}
-  <text x="94" y="242" font-size="36" fill="#ceddf0">Electron release checks for Windows on Arm</text>
+  <text x="94" y="242" font-size="36" fill="#ceddf0">Bring your Windows apps to Arm64</text>
   <g transform="translate(868 32) scale(.78 1.13)">${wave}</g>`,
   ),
   1920,
@@ -57,8 +57,8 @@ png(
     0,
     `<g transform="translate(785 177) scale(1.14 1.42)">${wave}</g>
   <g transform="translate(18 21) scale(.82)">${wordmark}</g>
-  <text x="92" y="301" font-size="72" font-weight="700" letter-spacing="-2.5">Check your Electron app</text>
-  <text x="92" y="389" font-size="72" font-weight="700" letter-spacing="-2.5">for <tspan fill="#73efd1">Windows on Arm.</tspan></text>
+  <text x="92" y="301" font-size="72" font-weight="700" letter-spacing="-2.5">Bring your Windows</text>
+  <text x="92" y="389" font-size="72" font-weight="700" letter-spacing="-2.5">apps to <tspan fill="#73efd1">Arm64.</tspan></text>
   <rect x="94" y="475" width="572" height="77" rx="19" fill="#15263e" stroke="#32485f"/>
   <text x="123" y="525" font-family="Cascadia Mono" font-size="30"><tspan fill="#73efd1">&gt;</tspan> portwright check owner/repo</text>`,
   ),

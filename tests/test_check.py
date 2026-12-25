@@ -7,10 +7,17 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from portwright import check as check_module
-from portwright.check import check, lockfile_findings, release_state, render_check, workflow_targets
+from portwright import check as check_module, sources
+from portwright.check import check, check_source, render_check
 from portwright.cli import main
+from portwright.frameworks.common import workflow_targets
+from portwright.frameworks.electron import lockfile_findings
+from portwright.sources import GitHubSource, LocalSource, release_state
 from portwright.suggest import suggest
+
+
+def codes(report: dict, level: str | None = None) -> list[str]:
+    return [item["code"] for item in report["findings"] if level in (None, item["level"])]
 
 
 def manifest(**extra) -> dict:
@@ -39,22 +46,23 @@ class CheckTests(unittest.TestCase):
     def test_clean_app_is_a_packaging_gap(self):
         self.write("package.json", manifest())
         self.lock({"left-pad": {"version": "1.0.0"}})
-        self.assertEqual(check(str(self.root))["verdict"], "packaging-gap")
+        report = check(str(self.root))
+        self.assertEqual((report["route"], codes(report)), ("add-target", ["add-electron-target"]))
 
     def test_local_source_cannot_claim_a_release_is_missing(self):
         self.write('package.json', manifest())
         output = render_check(check(str(self.root)))
-        self.assertIn('Release: not checked', output)
-        self.assertNotIn('not offered', output)
+        self.assertRegex(output, r'Release\s+not checked')
 
     def test_labelled_release_keeps_runtime_findings(self):
         self.write('package.json', manifest(dependencies={'ps-list': '9.0.0'}))
-        source = check_module.LocalSource(self.root)
+        source = LocalSource(self.root)
         source.release = {'tag_name': 'demo', 'assets': [{'name': 'demo-arm64.exe'}]}
-        output = render_check(check_module.check_source(source))
-        self.assertIn('contents unverified', output)
-        self.assertIn('ps-list', output)
-        self.assertNotIn('No change is needed', output)
+        report = check_source(source)
+        self.assertEqual(report['route'], 'already-shipping')
+        self.assertNotIn('add-electron-target', codes(report))
+        self.assertIn('A label can be wrong', render_check(report))
+        self.assertIn('ps-list', render_check(report))
 
     def test_partial_metadata_never_implies_a_clean_scan(self):
         self.write('package.json', manifest())
@@ -62,8 +70,8 @@ class CheckTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.write(name, '{}')
                 report = check(str(self.root))
-                self.assertEqual(report['coverage'], 'partial')
-                self.assertEqual(report['verdict'], 'check-native-code')
+                self.assertEqual(report['technologies'][0]['coverage'], 'partial')
+                self.assertIn('Partial dependency coverage', render_check(report))
                 (self.root / name).unlink()
 
     def test_pnpm_requires_build_is_scoped_to_package(self):
@@ -77,8 +85,7 @@ class CheckTests(unittest.TestCase):
         self.lock({'@cbor-extract/cbor-extract-win32-x64': {'optional': True},
                    'mac-helper': {'hasInstallScript': True, 'os': ['darwin']}})
         report = check(str(self.root))
-        self.assertEqual(report['verdict'], 'check-native-code')
-        self.assertEqual(report['needs_build_check'], [])
+        self.assertEqual((report['route'], codes(report, 'review')), ('add-target', ['x64-only-package']))
 
     def test_existing_installer_policy_always_requires_review(self):
         for name, content in {
@@ -122,26 +129,38 @@ class CheckTests(unittest.TestCase):
             subprocess.run(['git', 'apply', '--check', '-'], input=out.getvalue().encode(), cwd=self.root, check=True)
 
     def test_manifest_reads_use_one_commit_and_retry_transient_raw_failure(self):
-        source = check_module.GitHubSource.__new__(check_module.GitHubSource)
+        source = GitHubSource.__new__(GitHubSource)
         source.repository, source.revision = 'owner/repo', 'a' * 40
-        source.blobs, source.manifests = {'package.json': 'blob'}, {}
+        source.blobs, source.cache = {'package.json': 'blob'}, {}
         failure = ValueError('transient')
-        failure.__cause__ = check_module.urllib.error.HTTPError('url', 503, 'busy', {}, None)
+        failure.__cause__ = sources.urllib.error.HTTPError('url', 503, 'busy', {}, None)
         with patch.object(source, '_open', side_effect=failure) as raw, patch.object(source, '_api', return_value={'content': 'e30='}) as api:
             self.assertEqual(source.read('package.json'), '{}')
             self.assertEqual(source.read('package.json'), '{}')
             self.assertIn(source.revision, raw.call_args.args[0])
             api.assert_called_once_with('repos/owner/repo/git/blobs/blob')
 
+    def test_rate_limit_says_when_to_try_again(self):
+        for left, headers, wanted in ((590, {}, 'Try again in 10 minutes, or set GITHUB_TOKEN'), (-5, {'Authorization': 'Bearer secret'}, r'Try again in 1 minute\.$'), (None, {}, 'Try again later')):
+            limits = {} if left is None else {'X-RateLimit-Reset': str(int(sources.time.time()) + left)}
+            failure = sources.urllib.error.HTTPError('url', 403, 'limit', limits, io.BytesIO())
+            with patch.object(sources.OPENER, 'open', side_effect=failure), self.assertRaisesRegex(ValueError, wanted):
+                GitHubSource._open('https://api.github.com/a', headers)
+
+    def test_token_is_not_sent_to_another_host(self):
+        request = sources.urllib.request.Request('https://api.github.com/a', headers={'Authorization': 'Bearer secret'})
+        for url, kept in (('https://api.github.com/b', True), ('https://example.com/b', False), ('http://api.github.com/b', False)):
+            following = sources._SameHost().redirect_request(request, io.BytesIO(), 302, 'Found', {}, url)
+            self.assertEqual(following.has_header('Authorization'), kept)
+
     def test_missing_lockfile_is_not_reported_as_clean(self):
         self.write("package.json", manifest())
         report = check(str(self.root))
-        self.assertEqual(report["verdict"], "check-native-code")
         self.assertTrue(any("No JavaScript lockfile" in item for item in report["limits"]))
 
     def test_app_inside_a_packages_directory_is_found(self):
         self.write("packages/desktop/package.json", manifest())
-        self.assertIsNotNone(check(str(self.root))["stack"])
+        self.assertEqual(check(str(self.root))["app"]["app"], "packages/desktop/package.json")
 
     def test_x64_only_runtime_package_is_a_dependency_gap(self):
         self.write("package.json", manifest())
@@ -150,8 +169,8 @@ class CheckTests(unittest.TestCase):
             "@example/tool-win32-x64": {"version": "1.0.0", "dev": True, "optional": True},
         })
         report = check(str(self.root))
-        self.assertEqual(report["verdict"], "dependency-gap")
-        self.assertEqual([item["package"] for item in report["blockers"]], ["@example/addon-win32-x64-msvc"])
+        self.assertEqual((report["route"], codes(report, "blocker")), ("dependency", ["x64-only-package"]))
+        self.assertIn("@example/addon-win32-x64-msvc", report["findings"][0]["title"])
 
     def test_arm64_sibling_clears_the_blocker(self):
         text = "  '@example/addon-win32-x64-msvc@1.0.0':\n  '@example/addon-win32-arm64-msvc@1.0.0':\n"
@@ -163,28 +182,25 @@ class CheckTests(unittest.TestCase):
     def test_known_native_dependency_is_reported_without_npm_metadata(self):
         self.write("package.json", manifest(dependencies={"node-pty": "1.1.0"}))
         self.write("yarn.lock", "node-pty@1.1.0:\n")
-        report = check(str(self.root))
-        self.assertEqual(report["verdict"], "check-native-code")
-        self.assertEqual(report["needs_build_check"][0]["package"], "node-pty")
+        self.assertEqual(check(str(self.root))["technologies"][0]["native"], ["node-pty"])
 
     def test_indirect_native_dependency_is_found_in_pnpm_lockfile(self):
         self.write("package.json", manifest())
         self.write("pnpm-lock.yaml", "packages:\n  better-sqlite3@12.4.1:\n    resolution: {}\n")
-        self.assertEqual(check(str(self.root))["needs_build_check"][0]["package"], "better-sqlite3")
+        self.assertEqual(check(str(self.root))["technologies"][0]["native"], ["better-sqlite3"])
 
     def test_windows_target_counts_but_mac_target_and_exclusions_do_not(self):
         self.write("package.json", manifest())
         self.write("electron-builder.yml", "mac:\n  target:\n    - target: dmg\n      arch: [arm64]\n"
                    "win:\n  target: nsis\n  files:\n    - '!**/addon-win-arm64/**'\n")
-        self.assertEqual(check(str(self.root))["configured"], [])
+        self.assertEqual(check(str(self.root))["targets"], [])
         self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")
         report = check(str(self.root))
-        self.assertEqual(report["verdict"], "configured-not-labelled")
-        self.assertEqual(report["configured"][0]["line"], 4)
+        self.assertEqual((report["route"], report["targets"][0]["line"]), ("publish", 4))
 
     def test_build_script_flag_counts_as_configured(self):
         self.write("package.json", manifest(scripts={"dist:arm": "electron-builder --win --arm64"}))
-        self.assertEqual(check(str(self.root))["verdict"], "configured-not-labelled")
+        self.assertEqual(check(str(self.root))["route"], "publish")
 
     def test_workflow_requires_windows_and_arm64_in_one_leg(self):
         text = ("matrix:\n  include:\n    - os: windows-latest\n      arch: x64\n"
@@ -202,29 +218,27 @@ class CheckTests(unittest.TestCase):
 
     def test_unlabelled_release_states_its_limit(self):
         self.write("package.json", manifest())
-        source = check_module.LocalSource(self.root)
+        source = LocalSource(self.root)
         source.release = {"tag_name": "v1", "assets": [{"name": "Setup.exe"}]}
         with patch.object(check_module, "open_source", return_value=source):
             self.assertIn("can still contain Arm64 files", render_check(check("owner/repo")))
 
     def test_updater_warning(self):
         self.write("package.json", manifest(dependencies={"electron-updater": "6.0.0"}))
-        self.assertEqual(len(check(str(self.root))["notes"]), 1)
+        self.assertIn("updater", codes(check(str(self.root)), "review"))
 
     def test_extra_files_and_pinned_flags_are_visible(self):
         self.write('package.json', manifest(build={'extraResources': [{'from': 'build/backend'}]},
                                             scripts={'dist': 'electron-builder --win nsis --x64'}))
         self.lock({'sample': {'version': '1'}})
         report = check(str(self.root))
-        self.assertEqual(report['verdict'], 'check-native-code')
-        self.assertIn('bundled backends', render_check(report))
-        self.assertIn('pins --x64', render_check(report))
+        self.assertEqual(codes(report, 'review'), ['extra-files', 'pinned-x64-flag'])
 
     def test_package_that_refuses_arm64_is_not_reported_as_clean(self):
         self.write("package.json", manifest(dependencies={"ps-list": "^9.0.0"}))
         self.lock({"ps-list": {"version": "9.0.0"}})
         report = check(str(self.root))
-        self.assertEqual(report["verdict"], "check-native-code")
+        self.assertEqual((report["route"], codes(report, "blocker")), ("dependency", ["refuses-arm64"]))
         self.assertIn("throws on Windows Arm64", render_check(report))
 
     def test_check_does_not_write_and_control_characters_are_escaped(self):
@@ -240,7 +254,7 @@ class CheckTests(unittest.TestCase):
         self.write("package.json", manifest())
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(["check", str(self.root), "--json"]), 0)
-        self.assertEqual(json.loads(output.getvalue())["schema_version"], 1)
+        self.assertEqual(json.loads(output.getvalue())["schema_version"], 2)
         with redirect_stderr(io.StringIO()) as error:
             self.assertEqual(main(["check", "not a repository"]), 1)
         self.assertIn("owner/repository", error.getvalue())
@@ -304,7 +318,7 @@ class CheckTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.write("src/main/update.ts", f"fetch(releaseUrl);\n{line}\n")
                 report = check(str(self.root))
-                self.assertEqual(report["verdict"], "update-gap")
+                self.assertIn("custom-updater", codes(report, "action"))
                 self.assertIn("src/main/update.ts:2", render_check(report))
 
     def test_updaters_that_are_safe_or_unrelated_are_not_flagged(self):
@@ -319,7 +333,7 @@ class CheckTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.write("src/main/updater.ts", text)
-                self.assertEqual(check(str(self.root))["verdict"], "packaging-gap")
+                self.assertNotIn("custom-updater", codes(check(str(self.root))))
 
     def test_suggest_respects_a_custom_updater(self):
         self.write("package.json", manifest(build={"win": {"target": "nsis"}}))
@@ -370,6 +384,9 @@ class CheckTests(unittest.TestCase):
 
     def test_suggest_refuses_when_arm64_is_already_set(self):
         self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")
+        with self.assertRaisesRegex(ValueError, "No supported app"):
+            suggest(str(self.root))
+        self.write("package.json", manifest())
         with self.assertRaisesRegex(ValueError, "without Arm64"):
             suggest(str(self.root))
 

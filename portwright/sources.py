@@ -169,7 +169,7 @@ class GitHubSource:
         try:
             self.release = self._api(f"repos/{repository}/releases/latest")
         except LookupError:
-            self.release = None
+            self.release = {}
         if not self.release or release_state(self.release)["state"] == "no-windows-download":
             # Some projects only publish previews, or release other parts on their own.
             try:
@@ -322,8 +322,9 @@ def store_listing(source) -> dict | None:
 
 
 def release_state(release: dict | None) -> dict:
+    """What the latest release offers. None means that nobody looked, and an empty one that there are no releases."""
     if not release:
-        return {"state": "unknown", "tag": None, "arm64": [], "windows": []}
+        return {"state": "unknown" if release is None else "no-release", "tag": None, "arm64": [], "windows": []}
     names = [asset["name"] for asset in release.get("assets", [])]
     # A plain app-arm64.zip is a Windows download only when the release has nothing for other systems.
     only_windows = not any(OTHER_SYSTEM.search(name) for name in names)

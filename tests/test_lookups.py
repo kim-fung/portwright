@@ -324,7 +324,18 @@ class LookupTests(unittest.TestCase):
 
             with patch.object(source, '_api', side_effect=answer):
                 source._find_release()
-            self.assertEqual((source.release or {}).get('tag_name'), tag)
+            self.assertEqual(source.release.get('tag_name'), tag)
+
+    def test_project_without_releases(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>', '<RuntimeIdentifiers>win-arm64</RuntimeIdentifiers>']))
+        for release, state, line, change in ({}, 'no-release', 'none on GitHub', 'Publish the Arm64 build'), (None, 'unknown', 'not checked', 'None in the project'):
+            source = PublicSource(self.root)
+            source.release = release
+            with patch.object(check_module, 'open_source', return_value=source):
+                report = check('owner/sample')
+            self.assertEqual(report['release']['state'], state)
+            self.assertRegex(render_check(report), rf'Release\s+{line}')
+            self.assertIn(change, report['smallest_change'])
 
 
 if __name__ == '__main__':

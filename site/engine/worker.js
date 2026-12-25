@@ -14,13 +14,14 @@ async function start() {
   return { python, web: python.pyimport('portwright.web') };
 }
 
-// GitHub sometimes fails for a moment when a page asks for many files.
+// GitHub sometimes fails for a moment. The browser hides the status of some of its error pages, so those look like a lost connection.
 async function get(url) {
-  for (let wait = 400; ; wait *= 2) {
-    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (response.status < 500 || wait > 3200) return response;
-    await new Promise((resume) => setTimeout(resume, wait));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await new Promise((resume) => setTimeout(resume, 400 * 2 ** attempt));
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null);
+    if (response && response.status < 500) return response;
   }
+  throw new Error('GitHub did not answer. Check your connection, or try again in a few minutes.');
 }
 
 async function download(urls, check) {
@@ -76,7 +77,7 @@ onmessage = async ({ data }) => {
   } catch (error) {
     engine = undefined;
     postMessage({
-      error: error instanceof TypeError ? 'GitHub or this site could not be reached.' : String(error.message ?? error).split('\n').at(-2) || 'Something went wrong.',
+      error: error instanceof TypeError ? 'This site could not be reached.' : String(error.message ?? error).trim().split('\n').at(-1) || 'Something went wrong.',
     });
   }
 };

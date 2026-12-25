@@ -87,16 +87,25 @@
             <a href="https://github.com/Tichau/FileConverter">Tichau/FileConverter</a>
             <span>Example</span>
           </div>
-          <h2>Turn on one project setting</h2>
+          <h2>Add an Arm64 build target</h2>
+          <ul class="action">
+            <li>
+              <strong>Windows on Arm runs this .NET Framework app through emulation by default</strong>
+              <div class="where">FileConverter.csproj:21</div>
+            </li>
+            <li>
+              <strong>The solution builds this app only for x64</strong>
+              <div class="where">FileConverter.sln:25</div>
+            </li>
+          </ul>
+          <ul class="review">
+            <li>
+              <strong>The installer lists x64 files by name</strong>
+              <div class="where">Product.wxs:122</div>
+            </li>
+          </ul>
           <p>
-            Windows on Arm runs this .NET Framework app through emulation by default. Portwright
-            wrote the change:
-          </p>
-          <pre><code>  &lt;OutputType&gt;WinExe&lt;/OutputType&gt;
-<ins>+ &lt;Prefer32Bit&gt;false&lt;/Prefer32Bit&gt;
-+ &lt;PreferNativeArm64&gt;true&lt;/PreferNativeArm64&gt;</ins></code></pre>
-          <p>
-            We built it and ran it on a Windows on Arm PC. It opened as a native Arm64 app and
+            We changed three files and built the installer. The app inside ran as native Arm64 and
             converted an image.
           </p>
           <a

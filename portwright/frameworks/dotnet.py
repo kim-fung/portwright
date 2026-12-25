@@ -228,7 +228,7 @@ def _solution_without_anycpu(source, files, main):
     if not found:
         return []
     return [finding("solution-without-anycpu", "action", f"The solution builds this app only for {' and '.join(sorted(processors))}",
-                    "The native setting works in an AnyCPU build. Add Any CPU to the solution and release that build, "
+                    "The native setting needs an AnyCPU build. Build the app and its own .NET libraries as AnyCPU for the release, "
                     "or add an ARM64 platform with PlatformTarget set to ARM64.", found, "target")]
 
 

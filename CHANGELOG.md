@@ -8,7 +8,10 @@ Portwright is now for Windows apps in general, not only Electron.
 - `suggest` can add ARM64 to Visual Studio C++ projects and solutions, turn on native Arm64 for .NET Framework apps, and add `win-arm64` to .NET projects.
 - `suggest` works out the settings of the finished project before it offers a .NET Framework change. If it can't show that the app would become native and that other builds stay as they are, it says why and stops.
 - `check` and `suggest` accept `--app` to choose another app in the same repository. The browser version has a picker.
-- `check` reports releases that would never get a native build: a solution without Any CPU, or an installer that lists x64 files by name.
+- `suggest` also stops when the app uses a library or package that a native Arm64 app couldn't load.
+- `check` reports releases that would never get a native build: a solution that doesn't release Any CPU, or an installer that lists x64 files by name.
+- `check` finds x64 libraries kept in the repository, and x64 or x86 files that build scripts download.
+- `check` no longer treats a download with Arm64 in its name as proof. It asks you to inspect what it contains.
 - Added `inspect` for app folders, ZIPs and single EXE or DLL files. It recognizes AnyCPU .NET, Arm64EC and Arm64X files, and follows the DLLs that the app needs at startup. `--strict` fails a build when they don't fit.
 - `inspect` reports .NET Framework apps that ask for native Arm64 in a form that Windows ignores. Some Visual Studio versions build them that way.
 - Added a browser version of `check` and `inspect`. Files stay on your computer.

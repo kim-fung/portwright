@@ -435,6 +435,9 @@ def _framework(source, files, main):
         changes.append("Prefer32Bit to false")
     if manifest:
         fix = (f"Set {' and '.join(changes)}, then add" if changes else "Add") + " supportedArchitectures to the app's manifest."
+    elif bare and main.build().on("NoWin32Manifest") is not False:
+        fix = (f"Set {' and '.join(changes)}, then give" if changes else "Give") + (" the app a manifest that sets supportedArchitectures to amd64 arm64, and name it in ApplicationManifest. "
+               "PreferNativeArm64 stops this build with MSB9903, because NoWin32Manifest is on.")
     else:
         fix = f"Set {', '.join([*changes, 'PreferNativeArm64 to true'])}."
     where = pins or forced[:1] or [where for _, where in choices][:1] or [

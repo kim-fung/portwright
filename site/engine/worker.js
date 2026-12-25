@@ -14,19 +14,28 @@ async function start() {
   return { python, web: python.pyimport('portwright.web') };
 }
 
+// GitHub sometimes fails for a moment when a page asks for many files.
+async function get(url) {
+  for (let wait = 400; ; wait *= 2) {
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (response.status < 500 || wait > 3200) return response;
+    await new Promise((resume) => setTimeout(resume, wait));
+  }
+}
+
 async function download(urls, check) {
   let next = 0;
   let done = 0;
   const worker = async () => {
     while (next < urls.length) {
       const url = urls[next++];
-      const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+      const response = await get(url);
       check.add(url, response.status, new Uint8Array(await response.arrayBuffer()));
       done++;
       if (urls.length > 20 && done % 10 === 0) say(`Read ${done} of ${urls.length} files from GitHub`);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(16, urls.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(10, urls.length) }, worker));
 }
 
 async function check(repository, app) {

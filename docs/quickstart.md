@@ -13,12 +13,13 @@ The first line of the report is the answer:
 
 | Smallest likely change | What it means |
 | --- | --- |
-| None. A Windows Arm64 download is already published | You may only need to test it. |
+| Probably none. The latest release has a download labelled Arm64 | Inspect what it contains, because a label can be wrong. Then test it. |
 | Publish the Arm64 build. The source already targets it | The build exists but the latest release doesn't seem to include it. |
 | Turn on one project setting | A .NET Framework app that Windows runs through emulation by default. |
 | Add an Arm64 build target | No large obstacle was found. Add the target and see what the build says. |
 | Move to a newer .NET version first | The app targets a .NET version that never ran on Arm64, such as .NET Framework 3.5. |
 | Get Arm64 versions of the dependencies below first | A library or package has no Arm64 version, or refuses to run. |
+| Find out if the release uses the Arm64 setting it already has | The project decides with something Portwright can't read. Inspect the built app. |
 | Write an Arm64 path for processor-specific code | Some code uses x86 instructions, assembly or a kernel driver. |
 | Not assessed | No supported Windows app was found. |
 
@@ -47,7 +48,7 @@ portwright suggest . --format patch > arm64.diff
 git apply --check arm64.diff
 ```
 
-If a project is too unusual to change safely, `suggest` says why and stops. For .NET Framework apps it first works out the settings of the changed project, and only offers a change that turns on native Arm64 for the release build.
+If a project is too unusual to change safely, `suggest` says why and stops. For .NET Framework apps it first works out the settings of the changed project, and only offers a change that turns on native Arm64 for the release build. It also stops if the app uses a library or package that a native app couldn't load.
 
 For C++ projects, read the steps after the patch. They tell you if ARM64 and x64 would write to the same folder, and which x64 settings were not copied.
 
@@ -67,7 +68,7 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 
 | Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |
-| **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 library paths, x86-only code | Copies x64 settings to ARM64 in projects and `.sln` files |
+| **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | Copies x64 settings to ARM64 in projects and `.sln` files |
 | **.NET** | Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files | Adds `win-arm64` to the project's runtime identifiers |
 | **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | Turns on the native Arm64 setting, or edits the app's manifest |
 | **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, YAML and simple JavaScript files. No Forge changes. |
@@ -75,12 +76,13 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 | **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | |
 | **Packaged Python** (preview) | PyInstaller and similar scripts, direct requirements known to lack Arm64 wheels | |
 
-For every app, `check` also looks for Windows binaries kept in the repository, drivers without an Arm64 version, installers that list x64 files by name, and Inno Setup scripts that refuse to install on Arm.
+For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, drivers without an Arm64 version, installers that list x64 files by name, and Inno Setup scripts that refuse to install on Arm.
 
 ## Limits
 
 - Portwright doesn't run MSBuild, CMake or your scripts, so it can miss settings that are computed or that come from a package.
-- It doesn't look inside Git submodules on GitHub, or inside installers.
+- It doesn't look inside Git submodules on GitHub, or inside installers. For a release, it only reads the names of the downloads.
+- It often misses dependencies that need an Arm64 version first. In [our test on 20 apps](validation.md), it missed all four apps like that.
 - Package lists are a snapshot. The report shows when a package was checked.
 - Very large repositories are only partly read. The report says so.
 

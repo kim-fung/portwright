@@ -452,6 +452,7 @@ class FrameworkTests(unittest.TestCase):
             self.write('App.csproj', csproj([*properties, extra]))
             with self.assertRaisesRegex(ValueError, reason):
                 suggest(str(self.root))
+            self.assertEqual('give the app a manifest' in render_check(self.check()).lower(), reason == 'NoWin32Manifest')
         debug = "  <PropertyGroup Condition=\"'$(Configuration)' == 'Debug'\">\n    <NoWin32Manifest>true</NoWin32Manifest>\n  </PropertyGroup>\n"
         self.refused('MSB9903', properties, debug)
         self.write('App.csproj', csproj([*properties, '<PreferNativeArm64>true</PreferNativeArm64>'], debug))

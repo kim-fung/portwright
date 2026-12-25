@@ -1,0 +1,570 @@
+[
+  {
+    "repo": "AutoHotkey/AutoHotkey",
+    "technology": "C++ / MSBuild (.vcxproj)",
+    "revision": "f8ac9a2e1377c1bf30c7c6ecc08d569f2ee331e2",
+    "release": "v2.0.35",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "AutoHotkeyx.vcxproj:10-88 (only Win32 and x64 configurations)",
+      "AutoHotkeyx.vcxproj:351-375 (ml/ml64 assembles x86call.asm or x64call.asm + x64stub.asm)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "AutoHotkey_2.0.35.zip",
+    "main_exe_arch": "x64 (AutoHotkey64.exe)",
+    "other_arch_files": [
+      "AutoHotkey32.exe: x86 (deliberate separate 32-bit build)"
+    ],
+    "blockers": [
+      "source/libx64call/x64call.asm and x64stub.asm: hand-written x64 assembly behind DllCall/ComCall and CallbackCreate, no Arm64 version",
+      "source/lib/CCallback.cpp:45-48: x64 machine-code bytes written into callback thunks under _WIN64",
+      "source/lib/DllCall.cpp:216-246: argument passing assumes the x64 calling convention whenever _WIN64 is set"
+    ],
+    "smallest_change": "Write Arm64 versions of the DllCall and callback stubs (and the thunk bytes), then add an ARM64 platform to the .vcxproj files.",
+    "class": "code",
+    "confidence": "high",
+    "not_checked": [
+      "No Arm64 build attempted",
+      "Default branch is \"alpha\" (v2.1 line); the release is v2.0.35 from another branch, whose source was not read"
+    ]
+  },
+  {
+    "repo": "ConEmu/ConEmu",
+    "technology": "C++ / MSBuild (.vcxproj, also generated from premake5.lua)",
+    "revision": "c8cebb921e69d26fde43ba0a2af79115d1a07977",
+    "release": "v23.07.24",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "premake5.lua:7 (platforms { \"Win32\", \"x64\" })",
+      "src/ConEmu.vcxproj:4-24"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "ConEmuPack.230724.7z",
+    "main_exe_arch": "x64 (ConEmu64.exe)",
+    "other_arch_files": [
+      "ConEmu.exe, ConEmuC.exe, ConEmuHk.dll and 12 more: x86 (deliberate, to hook 32-bit consoles)"
+    ],
+    "blockers": [
+      "src/ConEmuHk/InjectsBootstrap.h:190-462: injects hand-encoded x64/x86 machine code and edits CONTEXT.Rip/Eip",
+      "src/modules/minhook (submodule, premake5.lua:475): x86/x64 only trampolines and HDE32/HDE64 disassembler",
+      "No Arm64 hook engine, so console injection cannot compile or work as is"
+    ],
+    "smallest_change": "Write an Arm64 injection bootstrap and use a hook engine with Arm64 support, then add an ARM64 platform.",
+    "class": "code",
+    "confidence": "high",
+    "not_checked": [
+      "No build attempted",
+      "Submodule contents were listed, not fully read",
+      "cygwin/msys connector and wslbridge would also remain x64"
+    ]
+  },
+  {
+    "repo": "windirstat/windirstat",
+    "technology": "C++ / MSBuild (.vcxproj)",
+    "revision": "e0078ef38a7d2561434b8803e628a12451d47085",
+    "release": "release/v2.9.3",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "windirstat/windirstat.vcxproj:4-18",
+      "windirstat.sln:10-25",
+      "build.cmd:48"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "WinDirStat-arm64.msi",
+      "WinDirStat_arm64.msix",
+      "WinDirStat_x86_x64_arm64.msixbundle",
+      "WinDirStat.zip (arm64 folder)"
+    ],
+    "inspected_file": "WinDirStat.zip",
+    "main_exe_arch": "ARM64 (arm64/WinDirStat.exe)",
+    "other_arch_files": [
+      "x64/WinDirStat.exe: x64 and x86/WinDirStat.exe: x86 (separate builds)"
+    ],
+    "blockers": [],
+    "smallest_change": "None: a native Arm64 build is already published.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "not_checked": [
+      "MSI/MSIX contents not opened"
+    ]
+  },
+  {
+    "repo": "mausimus/ShaderGlass",
+    "technology": "C++ / MSBuild (.vcxproj)",
+    "revision": "aac1d3722794a80b61c30e760e6924805c67ac3d",
+    "release": "v1.3.2",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "ShaderGlass/ShaderGlass.vcxproj:4-16 (Win32 and x64 only)",
+      "ShaderGlass.sln:34-61",
+      ".github/workflows/build.yml (platform: [x64])"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "ShaderGlass-1.3.2-win-x64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "lib/glslang*.lib and lib/spirv-cross-*.lib: prebuilt static libraries committed to the repo, x64 objects only (dumpbin); linked from ShaderGC/GLSL.cpp:19 and ShaderGC/SPIRV.cpp:16-21"
+    ],
+    "smallest_change": "Rebuild the glslang and SPIRV-Cross static libraries for Arm64 (both are open source and portable), then add an ARM64 platform.",
+    "class": "dependency",
+    "confidence": "high",
+    "not_checked": [
+      "No build attempted",
+      "External/*.exe (x64) are developer tools, not shipped"
+    ]
+  },
+  {
+    "repo": "derceg/explorerplusplus",
+    "technology": "C++ / MSBuild (.vcxproj)",
+    "revision": "2cf20378910f0dbfa429b0ead80ffacd03cbd091",
+    "release": "version-1.4.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "Explorer++/Explorer++/Explorer++.vcxproj:4-42",
+      "Explorer++/Explorer++.sln:83",
+      ".github/workflows/build.yml:122-124 (ARM64 on windows-11-arm)",
+      ".github/prepare_deployment.ps1:23"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "explorerpp_x64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "Publish the Arm64 package that CI already builds with the next release.",
+    "class": "publish",
+    "confidence": "high",
+    "not_checked": [
+      "Latest release is from January 2024 and predates current source",
+      "Development builds outside GitHub Releases were not downloaded"
+    ]
+  },
+  {
+    "repo": "itsfatduck/optimizerDuck",
+    "technology": ".NET 10 (net10.0-windows, WPF, C#)",
+    "revision": "c62df01eac92e0f29ace3bdb801fce5e6a697b6c",
+    "release": "v2.30.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/release.yml:50 (dotnet publish -r win-arm64)",
+      "publish.bat:104-105"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "optimizerDuck-Windows-arm64-2.30.0.exe"
+    ],
+    "inspected_file": "optimizerDuck-Windows-arm64-2.30.0.exe (x64 file also checked: x64)",
+    "main_exe_arch": "ARM64 (native self-contained single-file host)",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "None: a native Arm64 build is already published.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "not_checked": [
+      "Files packed inside the single-file EXE were not unpacked"
+    ]
+  },
+  {
+    "repo": "Tianyu199509/DeskBox",
+    "technology": ".NET 10 (net10.0-windows10.0.22621.0, WinUI 3, C#, Native AOT, plus Rust helpers)",
+    "revision": "b0adc5e4668f7beeb51de2b0c88ae8c3ec97c194",
+    "release": "v1.6.5",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "Directory.Build.props:6-7",
+      "DeskBox.sln:16-28",
+      "rust-toolchain.toml:5"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "DeskBox_Setup_1.6.5_arm64.exe"
+    ],
+    "inspected_file": "DeskBox_Setup_1.6.5_arm64.exe",
+    "main_exe_arch": "ARM64 (Native AOT, no .NET header)",
+    "other_arch_files": [
+      "Installer stub: x86 (Inno Setup)",
+      "28 Microsoft.UI.Xaml *.mui language files: x86 header, resources only"
+    ],
+    "blockers": [],
+    "smallest_change": "None: a native Arm64 build is already published.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "not_checked": [
+      "Read by decompressing the Inno Setup data and scanning PE headers, so some file names are unknown"
+    ]
+  },
+  {
+    "repo": "File-New-Project/EarTrumpet",
+    "technology": ".NET Framework 4.6.2 (WPF, C#)",
+    "revision": "3e76d9128c4d6279edcbcc421396dd8cd0097d85",
+    "release": "1.3.2.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "EarTrumpet/EarTrumpet.csproj:13 (v4.6.2)",
+      "EarTrumpet/EarTrumpet.csproj:15 (PlatformTarget x86)",
+      "EarTrumpet.vs15.sln:25-38 (x86 only)",
+      "EarTrumpet.Package/EarTrumpet.Package.wapproj:29 (AppxBundlePlatforms x86)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "GitHub release has no files; inspected the Chocolatey community package eartrumpet 2.3.0 instead",
+    "main_exe_arch": "x86 header, IL only, 32-bit required = yes, 32-bit preferred = no",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "Add an ARM64 (or AnyCPU plus PreferNativeArm64) platform to the app and its MSIX package, using .NET Framework 4.8.1; it is locked to x86 only by project setting, not by any native library.",
+    "class": "add-target",
+    "confidence": "medium",
+    "not_checked": [
+      "Latest GitHub \"release\" is 1.3.2.0 from 2016 with no assets; the app ships through the Microsoft Store, which was not downloaded",
+      "Arguably \"setting\", but the project is x86 and not AnyCPU",
+      "Non-X86 window-long code path (Interop/User32.cs:287) exists but was not tested"
+    ]
+  },
+  {
+    "repo": "chocolatey/choco",
+    "technology": ".NET Framework 4.8 (C#, console)",
+    "revision": "5ba11be947b8630929dbc49830c363e93a54a123",
+    "release": "2.8.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "src/chocolatey.console/chocolatey.console.csproj:3 (net48, no PlatformTarget so AnyCPU)",
+      "src/chocolatey.console/choco.exe.manifest (no supportedArchitectures)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "chocolatey.2.8.0.nupkg",
+    "main_exe_arch": "AnyCPU: x86 header, IL only, 32-bit required = no, 32-bit preferred = no",
+    "other_arch_files": [
+      "tools/7z.exe and 7z.dll: native x86 helper",
+      "tools/checksum.exe: IL only, 32-bit preferred"
+    ],
+    "blockers": [],
+    "smallest_change": "Set PreferNativeArm64 (or supportedArchitectures \"amd64 arm64\" in choco.exe.manifest) so the AnyCPU EXE starts as Arm64 on .NET Framework 4.8.1.",
+    "class": "setting",
+    "confidence": "medium",
+    "not_checked": [
+      "Behaviour as a native process not tested: Environment.cs:36-46 and Get-OSArchitectureWidth.ps1:60-64 deliberately treat ARM64 as 32-bit",
+      "Whether ILMerge keeps the setting",
+      "PowerShell hosting inside a native process"
+    ]
+  },
+  {
+    "repo": "mRemoteNG/mRemoteNG",
+    "technology": ".NET 11 (net11.0-windows10.0.26100.0, Windows Forms + WPF, C#); latest stable release is an older .NET Framework build",
+    "revision": "7621cfcee0194e4d353b3e6fe0a7d69eb1eb6a35",
+    "release": "v1.76.20",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "mRemoteNG/mRemoteNG.csproj:4-5",
+      "mRemoteNG/mRemoteNG.csproj:48-110",
+      "mRemoteNG.sln:22-26",
+      ".github/workflows/Build_mR-NB.yml:31-46"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "mRemoteNG-Portable-1.76.20.24669.zip",
+    "main_exe_arch": "x86 header, IL only, 32-bit required = yes, 32-bit preferred = no",
+    "other_arch_files": [
+      "Everything native is x86 (PuTTYNG.exe, Firefox/*.dll); 13 managed DLLs are AnyCPU"
+    ],
+    "blockers": [
+      "Not a blocker for the main app: the bundled PuTTYNG.exe is x64 only, so SSH sessions would still use an emulated helper"
+    ],
+    "smallest_change": "Include the Arm64 build that CI already makes in a stable release.",
+    "class": "publish",
+    "confidence": "high",
+    "not_checked": [
+      "Arm64 zips ARE published as nightly pre-releases (checked: 20261111-v1.78.2-NB-(3782), mRemoteNG.exe is ARM64), so counting pre-releases would make this already-shipping",
+      "Latest stable release is from 2019"
+    ]
+  },
+  {
+    "repo": "Zettlr/Zettlr",
+    "technology": "Electron 44 (TypeScript, electron-forge + electron-builder)",
+    "revision": "661e6292c85dc60fe6ad73b0b10a9d9fdf08d6aa",
+    "release": "v4.11.1",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "package.json:24 (package:win-arm)",
+      "package.json:30 (release:win-arm)",
+      ".github/workflows/build.yml:418 (win_arm64 job commented out)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "Zettlr-4.11.1-x64.exe",
+    "main_exe_arch": "x64 (Zettlr.exe)",
+    "other_arch_files": [
+      "Installer stub, NSIS plug-ins, uninstaller, resources/elevate.exe: x86",
+      "resources/pandoc.exe and Nodehun.node: x64 (same as app)"
+    ],
+    "blockers": [
+      "Not absolute: nodehun is a native addon compiled during the build; the maintainer switched Arm64 off because it would not compile (issue #4127)",
+      "Pandoc publishes no Windows Arm64 binary; forge.config.js:110 already skips bundling it"
+    ],
+    "smallest_change": "Re-enable the existing Windows Arm64 packaging job, ideally on a native Arm64 runner so the nodehun addon compiles, and publish the result.",
+    "class": "publish",
+    "confidence": "medium",
+    "not_checked": [
+      "Whether nodehun compiles today on an Arm64 runner; if not, the class would be \"dependency\""
+    ]
+  },
+  {
+    "repo": "RoutineMiku/apkstart",
+    "technology": "Electron 33 (JavaScript, electron-builder)",
+    "revision": "4d3dba4daeaa829159ce68f013f2791d4d6a89e3",
+    "release": "v0.6.7",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "electron-builder.yml:49-50 (arch: x64 only)",
+      "electron-builder.yml:19 (lzma-win32-x64-msvc packaged by name)",
+      "src/core/preflight.js:503-513 (warns on Arm64)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "ApkStart-v0.6.7-win64-portable.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "Google Android Emulator, the engine the app drives, has no Windows Arm64 package (repository2-3.xml lists Windows x64 only)",
+      "The bundled Android system image is x86_64"
+    ],
+    "smallest_change": "A Windows Arm64 Android Emulator and an arm64 system image are needed first; the Electron shell and the lzma addon (win32-arm64 package exists) could then be built for Arm64.",
+    "class": "dependency",
+    "confidence": "high",
+    "not_checked": [
+      "The 1.4 GB full installer was not downloaded",
+      "Preview emulator channels not fully checked",
+      "A native shell around an emulated engine would be possible but not useful"
+    ]
+  },
+  {
+    "repo": "aandrew-me/ytDownloader",
+    "technology": "Electron 45 (JavaScript, electron-builder)",
+    "revision": "4932526a2c5afeb1b72ca2b55fff1e1d7c20a58d",
+    "release": "v4.3.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "package.json:21 (gh-windows-arm64 script)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "YTDownloader_Win.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "Not a blocker: bundled ffmpeg is x64 today, but the same source (aandrew-me/FFmpeg-Builds-Custom) already publishes winarm64 builds"
+    ],
+    "smallest_change": "Add a Windows Arm64 job to the release workflow that runs the existing gh-windows-arm64 script with the winarm64 ffmpeg and Arm64 node.exe.",
+    "class": "publish",
+    "confidence": "high",
+    "not_checked": [
+      "Script not run",
+      "MSI target for Arm64 not verified",
+      "yt-dlp is downloaded at run time and which build is chosen on Arm64 was not traced"
+    ]
+  },
+  {
+    "repo": "webtorrent/webtorrent-desktop",
+    "technology": "Electron 27 (JavaScript, electron-packager)",
+    "revision": "6b671e8dfccf092ed49ae2a8cc2d171e1c6eec3b",
+    "release": "v0.24.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "bin/package.js:137-142 (win32 is x64 only)",
+      "bin/package.js:176 (arm64 is Linux only)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "WebTorrent-v0.24.0-win.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "Squirrel.exe: .NET, IL only, 32-bit preferred"
+    ],
+    "blockers": [
+      "None hard: utp-native, bufferutil and utf-8-validate are optional native addons (no .node file is in the current Windows release)"
+    ],
+    "smallest_change": "Add 'arm64' to the win32 arch in bin/package.js and handle the extra output in the Windows packaging step.",
+    "class": "add-target",
+    "confidence": "medium",
+    "not_checked": [
+      "Whether utp-native compiles for win32-arm64",
+      "Squirrel installer with an Arm64 app",
+      "Latest release is from 2020 and uses an older Electron than the source"
+    ]
+  },
+  {
+    "repo": "glzr-io/glazewm",
+    "technology": "Rust (Cargo, WiX installer)",
+    "revision": "5709ad0a3c7c386bbc3e38166a865ffc12937515",
+    "release": "v3.10.1",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "resources/scripts/package.ps1:75",
+      ".github/workflows/build.yaml:32",
+      "resources/wix/bundle.wxs:36-39"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "standalone-glazewm-v3.10.1-arm64.msi",
+      "glazewm-v3.10.1.exe (combined installer containing both)"
+    ],
+    "inspected_file": "standalone-glazewm-v3.10.1-arm64.msi",
+    "main_exe_arch": "ARM64",
+    "other_arch_files": [
+      "glazewm-v3.10.1.exe installer stub: x64"
+    ],
+    "blockers": [],
+    "smallest_change": "None: a native Arm64 build is already published.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "not_checked": [
+      "MSIs inside the combined installer were not opened"
+    ]
+  },
+  {
+    "repo": "crmne/spotifast",
+    "technology": "Rust (Cargo)",
+    "revision": "1ae9b885c04631aafaa3009867d90456f141658a",
+    "release": "v0.18.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/release.yml:38",
+      ".github/workflows/release.yml:189",
+      "packaging/windows/spotifast.iss:28-29"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "spotifast-v0.18.0-aarch64-pc-windows-msvc.msi",
+      "spotifast-v0.18.0-aarch64-pc-windows-msvc.zip"
+    ],
+    "inspected_file": "spotifast-v0.18.0-aarch64-pc-windows-msvc.zip",
+    "main_exe_arch": "ARM64",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "None: a native Arm64 build is already published.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "not_checked": [
+      "MSI not opened"
+    ]
+  },
+  {
+    "repo": "thtbee/nectarlink",
+    "technology": "Rust (Cargo) with a Qt 6 QML interface",
+    "revision": "e1fc5efe50dcde409e00c2835b284390368cbf62",
+    "release": "v0.1.7",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/build.yml:140-176",
+      "scripts/package.ps1:22-73"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "Nectarlink-0.1.7-arm64-setup.exe"
+    ],
+    "inspected_file": "Nectarlink-0.1.7-arm64-setup.exe",
+    "main_exe_arch": "ARM64 (nectarlink-desktop.exe)",
+    "other_arch_files": [
+      "Installer stub, uninstaller, NSIS plug-ins: x86",
+      "msvcp140*.dll, vcruntime140.dll: ARM64X (Microsoft runtime, normal)"
+    ],
+    "blockers": [],
+    "smallest_change": "None: a native Arm64 build is already published.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "not_checked": []
+  },
+  {
+    "repo": "ScottSloan/Bili23-Downloader",
+    "technology": "Python 3.13 + PySide6, with a small C++ (CMake) launcher EXE",
+    "revision": "e9e9442b267f034438537d3533e7d252746dcd2d",
+    "release": "v2.22.1",
+    "arm64_in_source": false,
+    "source_evidence": [
+      ".github/workflows/publish.yml:85-105 (Windows job is x64 only)",
+      ".github/workflows/publish.yml:157 (downloads windows_x64_runtime.zip)",
+      "assets/setup.iss:36-47"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "Bili23-Downloader_2.22.1_windows_x64_portable.zip",
+    "main_exe_arch": "x64 (Bili23.exe launcher and runtime/pythonw.exe)",
+    "other_arch_files": [],
+    "blockers": [
+      "windows_x64_runtime.zip: prebuilt Python + packages + ffmpeg from ScottSloan/Python-Static, which has no Windows Arm64 version (v0.2.2)"
+    ],
+    "smallest_change": "Make a Windows Arm64 version of the prebuilt runtime package, then build the launcher and installer for Arm64.",
+    "class": "dependency",
+    "confidence": "medium",
+    "not_checked": [
+      "Could be argued as \"add-target\": the runtime is the same author's, and Arm64 Python, PySide6, orjson, psutil, pywin32 and ffmpeg builds all exist; protobuf has only its pure-Python wheel on Arm64",
+      "verhub-sdk not checked",
+      "Installer uses x64compatible, so it installs on Arm but emulated"
+    ]
+  },
+  {
+    "repo": "bleachbit/bleachbit",
+    "technology": "Python 3.12 (32-bit) + GTK 3, packaged with py2exe",
+    "revision": "959d3409f7107af7b4a76e189737db71fcf7b57a",
+    "release": "v6.0.6",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "windows/python-gtk3-install.ps1:30",
+      "windows/python-gtk3-install.ps1:105 (gtk3.24-x86-windows.7z)",
+      "windows/setup.py:447-450 (build stops unless Python is 32-bit)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "BleachBit-6.0.6-portable.zip",
+    "main_exe_arch": "x86",
+    "other_arch_files": [],
+    "blockers": [
+      "Prebuilt Python/GTK 3 bundle and PyGObject wheel from bleachbit/pygtkwin exist only for x86 and x64",
+      "windows/setup.py:448 refuses non-32-bit Python"
+    ],
+    "smallest_change": "Build the pygtkwin Python + GTK 3 bundle and PyGObject for Arm64, then relax the 32-bit check in windows/setup.py.",
+    "class": "dependency",
+    "confidence": "high",
+    "not_checked": [
+      "Whether GTK 3 and PyGObject build cleanly for arm64-windows in vcpkg",
+      "Whether the packager (py2exe) supports Arm64: a possible second blocker"
+    ]
+  },
+  {
+    "repo": "persepolisdm/persepolis",
+    "technology": "Python 3.9 + PySide6, packaged with PyInstaller and Inno Setup (Windows build lives in persepolisdm/persepolis-auto-build)",
+    "revision": "109e95261fa2827bf7bf1b24173328d90235a53e",
+    "release": "5.2.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "No Windows build files in this repo",
+      "External: persepolis-auto-build windows_arm64_bundle.yml:5 (runs-on: windows-latest, which is x64) and :18-29 (plain PyInstaller, so output follows the x64 Python)",
+      "External: persepolis-windows-package-build setup_arm64.iss (ArchitecturesAllowed=arm64)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [
+      "persepolis_5.2.0.0_windows_arm64.exe is labelled Arm64 but its app EXE is x64"
+    ],
+    "inspected_file": "persepolis_5.2.0.0_windows_arm64.exe",
+    "main_exe_arch": "x64 (Persepolis Download Manager.exe; bundled Python DLLs also x64)",
+    "other_arch_files": [
+      "ffmpeg.exe: ARM64",
+      "PersepolisBI.exe: x64",
+      "Installer stub: x86 (Inno Setup)"
+    ],
+    "blockers": [],
+    "smallest_change": "Run the existing Arm64 packaging workflow on a native Arm64 runner with Arm64 Python so PyInstaller produces an Arm64 EXE.",
+    "class": "add-target",
+    "confidence": "medium",
+    "not_checked": [
+      "A tool that trusts file names would say already-shipping; the binaries say otherwise",
+      "setproctitle has no win_arm64 wheel, so it must compile from source (not tried)",
+      "Architecture read by decompressing the installer; 156 packed files could not be decompressed, the 64 that could were all x64"
+    ]
+  }
+]

@@ -114,9 +114,6 @@ class LocalSource:
         return decode(self.read_bytes(name))
 
 
-ARCHIVE = threading.Lock()
-
-
 class RateLimited(ValueError):
     pass
 
@@ -270,12 +267,13 @@ class GitHubSource:
 
     def _open_again(self, url: str) -> bytes:
         """GitHub's file server sometimes fails for a moment."""
-        try:
-            return self._open(url, {})
-        except ValueError as error:
-            if not _busy(error):
-                raise
-        time.sleep(0.5)
+        for wait in (0.5, 1, 2):
+            try:
+                return self._open(url, {})
+            except ValueError as error:
+                if not _busy(error):
+                    raise
+            time.sleep(wait)
         return self._open(url, {})
 
     def read_bytes(self, name: str) -> bytes:
@@ -288,7 +286,7 @@ class GitHubSource:
             if not _busy(error):
                 raise
             # One download for everything uses less of the hourly limit than one request for each file.
-            with ARCHIVE:
+            with self.__dict__.setdefault("lock", threading.Lock()):
                 if name not in self.cache:
                     self.load_all()
             if name in self.cache:

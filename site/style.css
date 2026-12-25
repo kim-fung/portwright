@@ -1,0 +1,419 @@
+:root {
+  --ink: #0b1526;
+  --muted: #45566c;
+  --green: #006f61;
+  --mint: #73efd1;
+  --line: #d9e2eb;
+  --mono: 'Cascadia Mono', Consolas, monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: linear-gradient(#f6faff, white 760px);
+  font:
+    17px/1.6 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+header,
+main,
+footer {
+  width: min(1160px, 90%);
+  margin: auto;
+}
+header,
+nav,
+footer,
+.buttons,
+.wordmark,
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+header,
+footer {
+  justify-content: space-between;
+  padding: 26px 0;
+}
+a {
+  color: var(--green);
+  font-weight: 600;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+button,
+a {
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 3px solid #437aff;
+  outline-offset: 4px;
+}
+nav a,
+.wordmark {
+  color: var(--ink);
+}
+.wordmark {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  gap: 9px;
+}
+.github {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  padding: 7px 16px;
+}
+.hero,
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6%;
+  position: relative;
+}
+.hero {
+  padding: clamp(64px, 8vw, 118px) 0 125px;
+  isolation: isolate;
+}
+.hero:before {
+  content: '';
+  position: absolute;
+  inset: 0 -5% 0 30%;
+  background: url(brand/wave.svg) no-repeat right center/100% auto;
+  z-index: -1;
+  opacity: 0.72;
+  mask-image: linear-gradient(90deg, transparent 16%, black 32%, black 94%, transparent);
+}
+.release {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid #bbe4dd;
+  background: #effdf9;
+  border-radius: 24px;
+  padding: 4px 14px;
+  font: 600 14px/1.6 var(--mono);
+}
+.release span {
+  font:
+    500 14px 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.06;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(43px, 4.8vw, 64px);
+  margin-top: 22px;
+}
+em {
+  font-style: normal;
+  color: var(--green);
+}
+h2 {
+  font-size: clamp(31px, 3vw, 42px);
+}
+p {
+  color: var(--muted);
+  max-width: 53ch;
+}
+.intro p {
+  font-size: 19px;
+  margin: 24px 0 30px;
+  max-width: 43ch;
+}
+.primary {
+  background: var(--ink);
+  color: white;
+  display: inline-flex;
+  gap: 20px;
+  align-items: center;
+  border-radius: 14px;
+  padding: 13px 22px;
+}
+.primary span {
+  color: var(--mint);
+  font-size: 20px;
+}
+.primary:hover {
+  background: #193352;
+  text-decoration: none;
+}
+.terminal {
+  background: var(--ink);
+  border-radius: 26px;
+  box-shadow:
+    0 25px 55px -20px #122c555c,
+    0 0 0 8px #ffffffb3;
+  color: #f6faff;
+  min-width: 0;
+}
+.bar {
+  padding: 18px 24px;
+  gap: 8px;
+  font-size: 14px;
+  border-bottom: 1px solid #273b55;
+  color: #bbcee5;
+}
+#modes {
+  margin-left: auto;
+  background: #182940;
+  border-radius: 12px;
+  padding: 4px;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  font:
+    600 14px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  border-radius: 9px;
+  padding: 8px 13px;
+  color: #cbd9f2;
+}
+button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--ink);
+}
+.screen,
+pre,
+code {
+  font-family: var(--mono);
+  font-size: 0.91em;
+}
+.screen {
+  padding: 28px 32px;
+  min-height: 316px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.screen code,
+pre code {
+  font-size: inherit;
+}
+.screen p {
+  color: inherit;
+  margin: 15px 0;
+}
+.screen p:last-child {
+  margin-bottom: 0;
+}
+.screen b,
+.diff,
+.demo {
+  color: var(--mint);
+}
+.warning {
+  color: #ffcf91;
+}
+.screen .comment {
+  color: #a6bbd5;
+}
+.demo {
+  display: block;
+  padding: 14px 32px 20px;
+  font-size: 14px;
+  border-top: 1px solid #273b55;
+}
+.row {
+  padding: 76px 0;
+  border-top: 1px solid var(--line);
+  grid-template-columns: 0.85fr 1.15fr;
+}
+.row > * {
+  min-width: 0;
+}
+.eyebrow {
+  text-transform: uppercase;
+  color: var(--green);
+  font: 600 13px var(--mono);
+  letter-spacing: 0.1em;
+  margin-bottom: 18px;
+}
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.snippet,
+.yaml {
+  background: #f4f7fb;
+  border-radius: 20px;
+  padding: 26px;
+  border: 1px solid var(--line);
+  position: relative;
+}
+.snippet pre {
+  font-size: 14px;
+  padding-top: 32px;
+}
+#copy {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: white;
+  color: var(--green);
+  border: 1px solid var(--line);
+}
+.hint,
+footer {
+  font-size: 14px;
+  color: var(--muted);
+}
+.hint {
+  margin: 12px 0 0 8px;
+}
+.yaml strong {
+  color: #005846;
+  background: #cef7e9;
+  border-radius: 6px;
+  margin: 0 -5px;
+  padding: 1px 5px;
+  box-decoration-break: clone;
+}
+aside {
+  background: var(--ink);
+  color: white;
+  border-radius: 24px;
+  padding: 48px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+aside:before {
+  content: '';
+  background: url(brand/wave.svg) right center/contain no-repeat;
+  position: absolute;
+  inset: 0 -6% 0 51%;
+  z-index: -1;
+}
+aside p {
+  color: #c3d2e6;
+  max-width: min(62%, 59ch);
+}
+aside a {
+  color: var(--mint);
+}
+footer {
+  padding: 36px 0;
+}
+@media (max-width: 930px) {
+  .hero,
+  .row {
+    grid-template-columns: 100%;
+    gap: 36px;
+    padding: 52px 0;
+  }
+  header,
+  main,
+  footer {
+    max-width: 680px;
+  }
+  .hero:before {
+    inset: 35% -5% -12%;
+    background-size: cover;
+  }
+  h1 {
+    font-size: clamp(40px, 8vw, 62px);
+  }
+  .screen {
+    min-height: 285px;
+  }
+  aside:before {
+    opacity: 0.22;
+  }
+  aside p {
+    max-width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  body {
+    font-size: 16px;
+  }
+  .guide,
+  .bar img {
+    display: none;
+  }
+  .wordmark {
+    font-size: 20px;
+    gap: 7px;
+  }
+  .wordmark img {
+    width: 32px;
+    height: 32px;
+  }
+  header,
+  nav {
+    gap: 12px;
+    font-size: 14px;
+  }
+  .github {
+    padding: 6px 10px;
+  }
+  .hero {
+    padding-top: 30px;
+  }
+  .intro p {
+    font-size: 17px;
+  }
+  .buttons,
+  footer {
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+  .primary {
+    padding: 10px 15px;
+    gap: 9px;
+  }
+  .bar,
+  .demo {
+    padding: 15px 17px;
+    font-size: 13px;
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  .screen {
+    min-height: 325px;
+    padding: 22px 18px;
+    font-size: 14px;
+  }
+  button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .snippet,
+  .yaml,
+  aside {
+    padding: 20px;
+  }
+  .snippet pre,
+  .yaml {
+    font-size: 13px;
+    padding-top: 0;
+  }
+  .yaml {
+    padding-top: 20px;
+  }
+  #copy {
+    position: static;
+    margin: 0 0 12px;
+  }
+}

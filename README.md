@@ -1,78 +1,77 @@
-# Portwright
+<h1 align="center"><img src="site/brand/banner.png" width="100%" alt="Portwright — Electron release checks for Windows on Arm"></h1>
 
-[![Windows x64 and Arm64 tests](https://github.com/kim-fung/portwright/actions/workflows/tests.yml/badge.svg)](https://github.com/kim-fung/portwright/actions/workflows/tests.yml) · [MIT](LICENSE) · [Release notes](docs/releases/v0.2.0.md)
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="https://kim-fung.github.io/portwright/">Website</a> ·
+  <a href="https://github.com/kim-fung/portwright/releases/latest">Download</a> ·
+  <a href="case-studies/github-stars-manager">Case study</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-**Find what could break when you ship an Electron app on Windows on Arm.**
+**Can your Electron app run natively on Windows on Arm?** A native build runs directly on the Arm processor instead of relying on x64 emulation. Portwright checks release downloads, build settings, dependencies and updater code for potential problems. It shows you where to look and can suggest a packaging change.
 
-Portwright checks a public GitHub repo or local folder for missing packaging targets, native dependencies and update paths that could send users the wrong installer. It points to the relevant files and can suggest an electron-builder patch.
+`check` and `suggest` read your project without running its code or changing its files. Local checks work offline.
 
-`check` and `suggest` read files without installing dependencies, running the target app or editing its source. No AI account required.
+## Quickstart
 
-**Shipped example:** GitHub Stars Manager [adopted the two settings proposed in #855](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and [released separate x64 and Arm64 installers](https://github.com/AmintaCCCP/GithubStarsManager/releases/tag/v0.9.5). [See the diff and what we verified](case-studies/github-stars-manager).
-
-## Try it
-
-On Windows with Python 3.11+ and Git, install from GitHub in a virtual environment:
+On Windows with **Python 3.11+**, paste these commands into PowerShell. They install Portwright in a virtual environment and check a public repository:
 
 ```powershell
 py -m venv .pw
-.\.pw\Scripts\python -m pip install git+https://github.com/kim-fung/portwright.git
-.\.pw\Scripts\portwright check hovancik/stretchly
+.\.pw\Scripts\python -m pip install --no-deps https://github.com/kim-fung/portwright/releases/download/v0.2.0/portwright-0.2.0-py3-none-any.whl
+$pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
+& $pw check hovancik/stretchly
 ```
 
-Or run the [offline demo](examples/desktop) directly from a checkout. No installation needed:
+Here's an excerpt from the Stretchly check. Line numbers and findings can change as the project evolves.
+
+```text
+Windows Arm64: review native dependencies
+- ps-list (package.json:169) throws on Windows Arm64 through version 9.0.0
+```
+
+Replace `hovancik/stretchly` with any public `owner/repo` or a local folder. Use the [GitHub release](https://github.com/kim-fung/portwright/releases/latest) for downloads. The package called `portwright` on PyPI is unrelated.
+
+## Check your app
+
+In the same PowerShell window, replace `C:\src\my-app` with your project folder:
 
 ```powershell
-git clone https://github.com/kim-fung/portwright
-cd portwright
-python -m portwright suggest examples/desktop
+& $pw check C:\src\my-app
+& $pw suggest C:\src\my-app
 ```
 
-![Terminal demo: ps-list raises a runtime warning before the proposed Windows NSIS diff](docs/demo.gif)
+**`check`** reports what it found, the file and line, and what to verify next. **`suggest`** previews changes for projects using electron-builder with NSIS, a Windows installer builder. Review the warnings first: a packaging change alone can't fix a runtime dependency.
 
-The `portwright` project on PyPI is unrelated. Use this repository or its [GitHub releases](https://github.com/kim-fung/portwright/releases).
+![Offline walkthrough: Portwright flags ps-list in package.json, previews an Arm64 NSIS change and recommends testing the affected feature.](site/brand/walkthrough.gif)
 
-## Use it on your app
+[Run this example offline](examples/desktop) · [Read the walkthrough](docs/quickstart.md) · [See supported configurations](docs/quickstart.md#coverage)
 
-With the installed `portwright` command on your PATH:
+## From two YAML lines to a release
 
-```powershell
-portwright check owner/repository --json
-portwright check C:\src\my-app
-portwright suggest C:\src\my-app
+We proposed these two settings to GitHub Stars Manager in [issue #855](https://github.com/AmintaCCCP/GithubStarsManager/issues/855). The maintainers adopted them, added a CI check for both installers and [shipped them in v0.9.5](https://github.com/AmintaCCCP/GithubStarsManager/releases/tag/v0.9.5). We verified the app architecture inside each package without running the released installers.
+
+```diff
+ win:
+   target:
+     - target: nsis
+       arch:
+         - x64
++        - arm64
+ nsis:
++  buildUniversalInstaller: false
 ```
 
-The first command reads GitHub's default branch at a specific commit and checks the latest release separately. `GITHUB_TOKEN` is optional for API rate limits. Local checks are offline.
+[See the full case study](case-studies/github-stars-manager). Before using these settings in another project, check how its updater chooses an installer.
 
-For a patch you can review with Git, run this inside your app's checkout in PowerShell 7.4+ or `cmd.exe`:
+## What still needs testing?
 
-```powershell
-portwright suggest . --format patch > arm64.diff
-git apply --check arm64.diff
-```
+A release label is a clue. One installer can include both architectures, and a native app can still have broken features. Verify the packaged executable, loaded addons, everyday tasks and upgrades on a Windows on Arm device.
 
-Warnings go to stderr. Inspect the patch and the actual release command before applying it. CI flags such as `--x64` can override a config change. Older Windows PowerShell versions may re-encode redirected output.
+- [Stretchly](case-studies/stretchly) launched and completed a break, but App Exclusions failed.
+- [Our 20-project trial](docs/trial.md) records the original predictions, the missed backend and a false alarm.
+- For more involved Windows ports, see the [experimental migration workflow](docs/workflow.md), [Ditto (C++)](case-studies/ditto) and [OxiPNG (Rust)](case-studies/oxipng).
 
-## What the results mean
+**Got a misleading result?** [Share a minimal example](https://github.com/kim-fung/portwright/issues/new?template=check-report.md) with the revision and sanitized output.
 
-| Input | Coverage | Still to verify |
-| --- | --- | --- |
-| GitHub releases | Windows filenames and architecture labels | Unlabelled installers can contain both architectures. A label alone does not prove the payload works. |
-| Electron manifests, build files, scripts, GitHub Actions | Possible Windows targets, common updaters, selected custom updater patterns | Confirm the workflow actually publishes the target. Test upgrades from an existing install. |
-| npm lockfiles with `packages` | Install scripts, known native packages and possible missing Arm64 siblings | Optional dependencies and helpers may be unused. Build downloads are invisible. |
-| pnpm, Yarn, Bun and legacy npm locks | Partial. Known names, platform hints and some pnpm build flags | Check transitive dependencies and which ones ship. |
-| `suggest` | NSIS in round-trippable `package.json`, simple YAML lists and literal JS/TS exports | Dynamic JS, existing installer policies and ambiguous configs may need manual edits. No Forge patch generation. |
-
-`check` returns 0 when it generates a report, including reports with findings. Errors and refused suggestions return 1. Use `--json` for `verdict`, `coverage`, `revision`, findings and limits. These are leads for investigation. Verify the packaged executable, loaded DLLs and addons, external helpers, real user tasks and updates on hardware.
-
-## What testing uncovered
-
-- [Stretchly](case-studies/stretchly): the native app launched and completed a break. App Exclusions still failed because `ps-list` rejected Windows Arm64.
-- [GitHub Stars Manager](case-studies/github-stars-manager): the released installers contain the expected app architectures. Real account sync and installer execution remain untested here.
-- [20-project trial](docs/trial.md): predictions, evidence and misses from a separate set of Electron repositories.
-
-For deeper Windows ports, the [experimental migration workflow](docs/workflow.md) records approvals, task handoffs and verification evidence. See [Ditto (C++)](case-studies/ditto) and [OxiPNG (Rust)](case-studies/oxipng). The CLI does not run an AI agent for you.
-
-**Found a misleading result?** [Tell us the repo, revision, output and what you observed](https://github.com/kim-fung/portwright/issues/new?template=check-report.md). Remove private paths and credentials first.
-
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[MIT license](LICENSE) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Brand assets](site/brand) · [Windows CI](https://github.com/kim-fung/portwright/actions/workflows/tests.yml)

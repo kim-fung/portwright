@@ -905,7 +905,7 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual(self.check()['route'], 'dependency')
         self.write('.github/workflows/release.yml', '    - target: aarch64-pc-windows-msvc\n')
         self.assertEqual(self.check()['route'], 'publish')
-        with self.assertRaisesRegex(ValueError, 'No automatic change for Rust'):
+        with self.assertRaisesRegex(ValueError, 'already builds for Windows Arm64'):
             suggest(str(self.root))
 
     def test_library_is_not_an_app(self):

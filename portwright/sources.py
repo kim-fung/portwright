@@ -64,6 +64,10 @@ class LocalSource:
         # MSBuild also uses these when they are in a parent folder.
         self.outside = {path.name.lower() for parent in self.root.parents for path in (parent / name for name in SHARED_SETTINGS) if path.is_file()}
         for directory, dirs, files in os.walk(self.root, followlinks=False):
+            if "CMakeCache.txt" in files and Path(directory) != self.root:
+                # A build folder. CMake writes Visual Studio projects there that are not part of the source.
+                dirs[:] = []
+                continue
             dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS
                              and not (Path(directory) / name).is_symlink())
             for name in sorted(files):

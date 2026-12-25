@@ -103,7 +103,9 @@ def check_source(source) -> dict:
         raise ValueError(f"{chosen} is not an app that Portwright recognizes. Use a project path from the report.")
     shared = []
     if primary:
-        shared = installer_findings(source, files) + driver_findings(source, files) + bundled_finding(source, files)
+        # An app that already ships Arm64 has solved its installer somehow.
+        shared = [item for item in installer_findings(source, files) if not (ships and item["code"] == "installer-x64-rules")]
+        shared += driver_findings(source, files) + bundled_finding(source, files)
         if primary["id"] in ("msbuild", "cmake", "cpp"):
             shared += vcpkg_findings(source, files)
         if not ships and not primary["targets"]:

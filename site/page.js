@@ -53,8 +53,8 @@ function findings(result, title, level) {
 }
 
 function choices(result) {
-  const node = element('p', '', { className: 'where' });
-  node.append('App: ', place(result, { path: result.app.app }));
+  const node = element('p', 'App: ', { className: 'app' });
+  node.append(place(result, { path: result.app.app }));
   if (!result.other_apps.length) return [node];
   node.append('. Not the right one? Check ');
   for (const [index, path] of result.other_apps.slice(0, 4).entries()) {

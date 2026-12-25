@@ -176,13 +176,15 @@ button.primary {
 }
 button.plain {
   background: none;
-  color: var(--green);
+  color: inherit;
   padding: 0;
   font: inherit;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 button.plain:hover {
-  text-decoration: underline;
+  text-decoration: none;
 }
 button:disabled {
   opacity: 0.6;
@@ -271,6 +273,11 @@ button:disabled {
 }
 .report a {
   color: var(--mint);
+}
+.report .app {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #9db3cf;
 }
 .report .target {
   display: flex;

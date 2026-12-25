@@ -2,7 +2,7 @@
 
 import re
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, finding, likeness, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, evidence, finding, is_comment, likeness, simple, technology
 
 ARM = re.compile(r"GOOS=[\"']?windows\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
 IGNORED_PAIR = re.compile(r"-\s*goos:\s*[\"']?windows[\"']?\s+goarch:\s*[\"']?arm64|-\s*goarch:\s*[\"']?arm64[\"']?\s+goos:\s*[\"']?windows", re.I)
@@ -18,6 +18,9 @@ def _goreleaser(text):
     """Whether GoReleaser builds for Windows Arm64. It does so by default."""
     text = re.sub(r"(^|\s)#.*", "", text)
     if IGNORED_PAIR.search(text) or not re.search(r"^builds:", text, re.M) and re.search(r"skip:\s*true", text):
+        return False
+    if re.search(r"^includes:", text, re.M) and not re.search(r"^builds:", text, re.M):
+        # The builds are in a file that could not be read.
         return False
     section = re.search(r"^builds:[^\n]*\n((?:[ \t-][^\n]*\n|\n)*)", text + "\n", re.M)
     if section:
@@ -83,13 +86,16 @@ def assess(source, files, repository_name=""):
     source.prefetch([*releasers, *makefiles])
     for path in releasers:
         text = source.read(path)
+        # A file can take its list of builds from another one. The full list decides, wherever that is.
+        shared = [name for name in re.findall(r"from_file:\s*path:\s*[\"']?(?:\./)?([^\s\"']+)", text) if name in files]
+        text = "\n".join([text, *map(source.read, shared[:5])])
         if _goreleaser(text):
             word = next((word for word in ("arm64", "goos:", "builds:", "version:") if word in text), text.split("\n")[0])
             targets.append(at(path, text, word))
     for path in makefiles:
-        match = ARM.search(source.read(path))
-        if match:
-            targets.append(at(path, source.read(path), match[0]))
+        number = next((number for number, line in enumerate(source.read(path).splitlines(), 1) if ARM.search(line) and not is_comment(line)), None)
+        if number:
+            targets.append(evidence(path, number, source.read(path).splitlines()[number - 1]))
     findings = []
     if not targets:
         command = "wails build -platform windows/arm64" if wails else "GOOS=windows GOARCH=arm64 go build"

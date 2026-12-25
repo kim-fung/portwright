@@ -30,7 +30,7 @@ KNOWN_PROBLEMS = {
 # Packages whose newest version only loads x64 or x86 files on Windows. Read from the packages themselves on 25 December 2026.
 KNOWN_X64 = {"steamworks.js", "greenworks", "ibm_db", "gl", "headless-gl", "naudiodon", "beamcoder", "@tensorflow/tfjs-node", "@nut-tree-fork/nut-js", "@nut-tree-fork/libnut-win32"}
 # Fixed in 26.15.6: https://github.com/electron-userland/electron-builder/pull/9988
-LOSES_FILES = re.compile(r"""(?:^\s*["']?/?electron-builder@|node_modules/electron-builder"\s*:\s*\{\s*"version"\s*:\s*")(26\.15\.[0-5])(?!\d)"""
+LOSES_FILES = re.compile(r"""(?:^[ \t]*["']?/?electron-builder@|\["electron-builder@|node_modules/electron-builder"\s*:\s*\{\s*"version"\s*:\s*")(26\.15\.[0-5])(?!\d)"""
                          r"""|^["']?electron-builder@[^\n]*:\r?\n\s+version:?\s+["']?(26\.15\.[0-5])(?!\d)""", re.M)
 UPDATER_FILE = re.compile(r"(^|/)[^/]*(updat|upgrad)[^/]*\.([cm]?js|[cm]?ts)$", re.I)
 # A versioned name or a filter by extension. Fixed names are usually helpers such as powershell.exe.

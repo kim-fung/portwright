@@ -252,6 +252,9 @@ def _with_flutter(block):
             notes.append(f"The job uses Flutter {version}, which has no Arm64 tools for Windows. Update it to {FLUTTER[0]}.{FLUTTER[1]} or later first.")
         depth = " " * _indent(step[0])
         condition = next((line.strip().removeprefix("- ") for line in _code(step) if re.match(r"\s*(-\s+)?if:", line)), None)
+        if condition and re.search(r"(?m)^\s*(?:-\s+)?if:.*\n( *)(?![\w-]+:(\s|$))\S", text):
+            # The condition goes on in the next line.
+            continue
         block[first:last] = [f"{depth}- name: Set up Flutter for Arm64", *([f"{depth}  {condition}"] if condition else []), f"{depth}  shell: pwsh", f"{depth}  run: |", *(f"{depth}    {line}" for line in (
             f'git clone --depth 1 --branch "{version}" https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\\flutter"',
             '"$env:RUNNER_TEMP\\flutter\\bin" >> $env:GITHUB_PATH',

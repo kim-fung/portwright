@@ -2,6 +2,7 @@
 
 import base64
 import concurrent.futures
+import http.client
 import io
 import json
 import math
@@ -18,7 +19,7 @@ from pathlib import Path
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
 ARM64 = re.compile(r"(?<![a-z0-9])(?:win(?:dows)?)?(arm[-_]?64|aarch64)(?![0-9])", re.I)
 # In the name of a download, "win64-arm" and "windows-arm" mean the same. In a build file, win-arm is the 32-bit one.
-ARM64_ASSET = re.compile(ARM64.pattern + r"|(?<![a-z0-9])win(64|dows)[-_]arm(?![a-z0-9])", re.I)
+ARM64_ASSET = re.compile(ARM64.pattern + r"|(?<![a-z0-9])win(64|dows)[-_]arm(?![a-z0-9]|[-_.]?(v?[5-7]|32)(?![.\d]*\d))", re.I)
 WINDOWS_ASSET = re.compile(r"\.(exe|msi|msix|msixbundle|appx|appxbundle)$", re.I)
 ARCHIVE_ASSET = re.compile(r"\.(zip|7z|tar\.gz|tgz|nupkg)$", re.I)
 WINDOWS_WORD = re.compile(r"(?<![a-z])(windows|win32|win64|win|msvc)(?![a-z])", re.I)
@@ -28,6 +29,7 @@ STORE_LINK = re.compile(r"(?:(?:www|apps|get)\.microsoft\.com/|ms-windows-store:
 SHARED_SETTINGS = ("Directory.Build.props", "Directory.Build.targets", "Directory.Build.rsp")
 MAX_FILE = 30_000_000
 MAX_REPOSITORY = 150_000_000
+MAX_SECONDS = 120
 
 
 def decode(data: bytes) -> str:
@@ -48,6 +50,17 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(_SameHost)
+
+
+def receive(response, size) -> bytes:
+    """Up to this many bytes. The timeout of a connection starts again with every piece, so a slow server needs a limit for the whole."""
+    pieces, end = [], time.monotonic() + MAX_SECONDS
+    while size > 0 and (piece := response.read1(size)):
+        pieces.append(piece)
+        size -= len(piece)
+        if time.monotonic() > end:
+            raise ValueError("The download took too long.")
+    return b"".join(pieces)
 
 
 class LocalSource:
@@ -202,7 +215,7 @@ class GitHubSource:
         request = urllib.request.Request(url, headers={"User-Agent": "portwright", **headers})
         try:
             with OPENER.open(request, timeout=30) as response:
-                data = response.read(limit + 1)
+                data = receive(response, limit + 1)
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 raise LookupError(f"Not found: {url}") from error
@@ -213,8 +226,8 @@ class GitHubSource:
                 more = "" if "Authorization" in headers else ", or set GITHUB_TOKEN for a higher limit"
                 raise RateLimited(f"GitHub's rate limit was reached. {wait}{more}.") from error
             raise ValueError(f"GitHub request failed with HTTP {error.code}: {url}") from error
-        except urllib.error.URLError as error:
-            raise ValueError(f"GitHub could not be reached: {error.reason}") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise ValueError(f"GitHub could not be reached: {getattr(error, 'reason', error)}") from error
         if len(data) > limit:
             raise ValueError(f"Response is too large to inspect: {url}")
         return data

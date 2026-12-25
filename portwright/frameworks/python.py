@@ -23,6 +23,9 @@ REQUIREMENTS = re.compile(r"(^|/)(requirements[^/]*\.(txt|in)|pyproject\.toml|se
 LOCKS = re.compile(r"(^|/)(uv|poetry|pdm)\.lock$")
 # Requirements of the project's own checks and documents, or of another system.
 NOT_SHIPPED = re.compile(r"(?<![a-z])(dev\w*|tests?|testing|docs?|documentation|(py)?lint\w*|flake8|mypy|sphinx|vulture|tox|check\w*|typing|types|ci|bench\w*|linux|mac(os)?|osx|darwin|unix|android|colab|docker|server)(?![a-z])", re.I)
+OTHER_FOLDER = re.compile(r"(^|/)(linux|mac(os)?|docker)/", re.I)
+# The name of a list in setup.py, or a section of a Pipfile or setup.cfg.
+HEADING = re.compile(r"^\s*\[+([\w. -]+)\]|([\w-]+)[\"']?\s*[=:]\s*(\[\s*)?(#.*)?$")
 EXTRAS = re.compile(r"\b(?:pip|uv|pipx)\b.{0,150}?(?:\.|\w)[\"']?\[([\w, -]+)\]|(?:--(?:extras?|group)|-E)[= ](?:[\"']([\w, -]+)[\"']|([\w,-]+))|--all-extras")
 MAX_LOOKUPS = 150
 CODE = re.compile(r"\.(pyw?|java|kt|[cm]?[jt]sx?|vue|svelte|c|cc|cpp|cxx|h|hpp|cs|vb|fs|go|rs|ahk|au3|lua|php|rb|swift|dart|pas|dpr|bas|ps1)$", re.I)
@@ -78,7 +81,7 @@ def _direct(source, declared, extras_used=()):
         match = re.match(r"\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text)
         if match:
             marker = text.partition(";")[2]
-            where = {"path": path, "line": line, "excerpt": text.strip()[:160]} if line else at(path, source.read(path), next(part for part in (text, f"{match[1]} =", match[1]) if part in source.read(path)))
+            where = {"path": path, "line": line, "excerpt": text.strip()[:160]} if line else at(path, source.read(path), next((part for part in (text, f"{match[1]} =", match[1]) if part in source.read(path)), ""))
             name = _plain(match[1])
             if not _outside(marker):
                 # One file can say what the app needs, and another which version is installed.
@@ -91,7 +94,7 @@ def _direct(source, declared, extras_used=()):
 
     for path in declared:
         name = path.rsplit("/", 1)[-1]
-        if NOT_SHIPPED.search(name):
+        if NOT_SHIPPED.search(name) or OTHER_FOLDER.search(path):
             continue
         if name.lower().endswith((".txt", ".in")):
             for number, line in enumerate(source.read(path).splitlines(), 1):
@@ -282,8 +285,12 @@ def assess(source, files, repository_name=""):
     findings += package_findings(source, files, declared)
     for path in declared:
         # Files that cannot be read as a list of packages.
-        text = "" if path.lower().endswith((".txt", ".in", "pyproject.toml")) else source.read(path)
+        text, heading = "" if path.lower().endswith((".txt", ".in", "pyproject.toml")) or OTHER_FOLDER.search(path) else source.read(path), ""
         for number, line in enumerate(text.splitlines(), 1):
+            if named := HEADING.search(line):
+                heading = named[1] or named[2]
+            if NOT_SHIPPED.search(heading):
+                continue
             match = re.match(r"""\s*(?:-\s*)?["']?([A-Za-z][\w.-]*)(\[[^\]]*\])?\s*(["',;#]|[=<>!~]=?|\^|$|\s*=\s*["'{])""", line)
             name = re.sub(r"[_.]+", "-", match[1]).lower() if match and not _elsewhere(line) else ""
             where = [{"path": path, "line": number, "excerpt": line.strip()[:160]}]

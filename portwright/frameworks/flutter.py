@@ -1,14 +1,16 @@
 """Flutter apps for Windows."""
 
+import gzip
 import io
-import json
+import itertools
 import posixpath
 import re
 import tarfile
+import zlib
 
 from ..pe import library_arch, read_binary
 from ..sources import ARM64
-from .common import DOWNLOADS, NOT_AN_APP, THIRD_PARTY, X64_FILE, arm_runner_jobs, at, choose, finding, likeness, script_lines, simple, technology
+from .common import DOWNLOADS, NOT_AN_APP, THIRD_PARTY, X64_FILE, _excluded, arm_runner_jobs, at, choose, count, evidence, finding, is_comment, likeness, script_lines, simple, technology
 
 # The first stable version with an Arm64 SDK and engine for Windows. Older ones build an x64 app without an error.
 FIRST = (3, 44)
@@ -16,9 +18,11 @@ BUILDS = re.compile(r"\b(flutter|fvm|fastforge|flutter_distributor|dart)(\.bat)?
 VERSION = re.compile(r"(?:flutter[-_]version|\"flutter\"|\"flutterSdkVersion\")[\"']?\s*[:=]\s*[\"']?v?(\d+)\.(\d+)[.\w]*", re.I)
 # A name such as ${ARCH} in the path would mean that the build picks a folder for each processor.
 X64_FOLDER = re.compile(r"[\\/](x64|x86_64|amd64|win64)(?:[\\/](?:[^\s\"'()]*?([\w.-]+\.(?:lib|dll)))?|(?=[\"'\s)]|$))", re.I)
-REFUSES = re.compile(r"message\s*\(\s*FATAL_ERROR[^)]*(x64|x86_64|64-bit|arm64)", re.I)
+REFUSES = re.compile(r"message\s*\(\s*FATAL_ERROR[^)]{0,300}(x64|x86_64|64-bit|arm64)", re.I)
+# pub.dev under its old name, and the copies of it that people in China use. A company's own server can hold other packages with the same names.
+PACKAGE_SITE = re.compile(r"https?://(pub\.dev|pub\.dartlang\.org|pub\.flutter-io\.cn|mirrors\.tuna\.tsinghua\.edu\.cn/dart-pub)/?$", re.I)
 CHECKED = "25 December 2026"
-MAX_PLUGINS, MAX_ARCHIVE = 40, 25_000_000
+MAX_PLUGINS, MAX_ARCHIVE, MAX_UNPACKED, MAX_ENTRIES = 40, 25_000_000, 150_000_000, 20_000
 # Plugins with files for x64 only on Windows, and the first version with Arm64 files, or None. Read from the packages themselves on the date above.
 X64_PLUGINS = {
     **dict.fromkeys(("agora_rtc_engine", "audio_tags_lofty", "firebase_core", "flutter_avif_windows", "flutter_js", "isar_community_flutter_libs", "isar_flutter_libs", "media_kit_libs_windows_audio",
@@ -72,14 +76,18 @@ def plugin_problem(files) -> str:
 
 
 def _archive(data) -> dict:
-    """The windows folder of a package from pub.dev."""
+    """The windows folder of a package from pub.dev. A small file can unpack to an enormous one, so there is a limit."""
     found = {}
     try:
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-            for item in archive:
-                if item.isfile() and item.name.startswith("windows/") and item.size <= MAX_ARCHIVE and len(found) < 400:
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
+            unpacked = packed.read(MAX_UNPACKED + 1)
+        if len(unpacked) > MAX_UNPACKED:
+            return {}
+        with tarfile.open(fileobj=io.BytesIO(unpacked), mode="r:") as archive:
+            for item in itertools.islice(archive, MAX_ENTRIES):
+                if item.isfile() and not item.issparse() and item.name.startswith("windows/") and item.size <= MAX_ARCHIVE and len(found) < 400:
                     found[item.name] = archive.extractfile(item).read()
-    except (tarfile.TarError, OSError, EOFError, ValueError):
+    except (tarfile.TarError, OSError, EOFError, ValueError, zlib.error):
         return {}
     return found
 
@@ -89,25 +97,35 @@ def _published(source, wanted) -> dict:
     if not getattr(source, "archives", False):
         return {}
     urls = {f"https://pub.dev/api/archives/{name}-{version}.tar.gz": (name, version) for name, version in wanted}
-    return {urls[url]: plugin_problem(files) for url, data in source.look_up(list(urls), raw=True).items() if (files := _archive(data))}
+    found, waiting = {}, list(urls)
+    while waiting:
+        # A few at a time, because each one can be large.
+        few, waiting = waiting[:8], waiting[8:]
+        found |= {urls[url]: plugin_problem(files) for url, data in source.look_up(few, raw=True).items() if (files := _archive(data))}
+    return found
 
 
-def _plugins(source, files, folder) -> list[dict]:
+def _plugins(source, files, folder) -> tuple[list[dict], list[str]]:
+    """What the Windows plugins of the app need, and the plugins that could not be checked."""
     listed = f"{folder}windows/flutter/generated_plugins.cmake"
     if listed not in source.files:
-        return []
+        return [], []
     text = source.read(listed)
     names = [name for block in re.findall(r"list\(APPEND FLUTTER_(?:FFI_)?PLUGIN_LIST\s+([^)]*)\)", text) for name in block.split()][:MAX_PLUGINS]
     lock = next((path for path in (f"{posixpath.join(parent, 'pubspec.lock')}" for parent in _parents(folder)) if path in source.files), None)
     locked = _locked(source.read(lock)) if lock else {}
-    hosted = {name: locked[name]["version"] for name in names if locked.get(name, {}).get("source") == "hosted" and "pub.dev" in locked[name].get("url", "pub.dev") and "version" in locked[name]}
+    hosted = {name: locked[name]["version"] for name in names if locked.get(name, {}).get("source") == "hosted" and PACKAGE_SITE.match(locked[name].get("url", "https://pub.dev"))
+              and re.fullmatch(r"\w+", name) and re.fullmatch(r"\d[\w.+-]*", locked[name].get("version", ""))}
     now = _published(source, hosted.items())
     result = []
 
-    def add(name, problem, version=None, first=None, checked=""):
+    def add(name, problem, version=None, first=None, checked="", instead=None):
         where = [at(lock, source.read(lock), f"  {name}:") if lock and name in locked else at(listed, text, name)]
         if first:
             result.append(finding("package-too-old", "action", f"The Flutter plugin {name} {version} has no Windows Arm64 files", f"{problem} Update it to {first} or later.", where, "dependency"))
+        elif instead:
+            result.append(finding("plugin-without-arm64", "action", f"The Flutter plugin {name} {version} has no Windows Arm64 files",
+                                  f"{problem} {instead}", where, "dependency"))
         elif name in SWAP:
             result.append(finding("plugin-without-arm64", "action", f"The Flutter plugin {name} has no Windows Arm64 files", f"{problem} {SWAP[name]}", where, "dependency"))
         else:
@@ -115,11 +133,20 @@ def _plugins(source, files, folder) -> list[dict]:
                                   f"{problem} {checked} ".replace("  ", " ") + WAITS.get(name, "Ask its maintainers for an Arm64 version, use a fork that has one, or leave out the feature that uses it."), where, "dependency"))
 
     bad = {name: problem for (name, _), problem in now.items() if problem}
-    latest = {name: data["latest"]["version"] for name in bad if isinstance(data := source.look_up([url := f"https://pub.dev/api/packages/{name}"]).get(url), dict) and isinstance(data.get("latest"), dict)}
+    answers = {url.rsplit("/", 1)[1]: data for url, data in source.look_up([f"https://pub.dev/api/packages/{name}" for name in bad]).items() if isinstance(data, dict)}
+    latest = {name: str(data["latest"].get("version")) for name, data in answers.items() if isinstance(data.get("latest"), dict)}
+    instead = {}
+    for name in latest:
+        other, now_has = str(answers[name].get("replacedBy") or ""), answers[name]["latest"].get("pubspec")
+        if re.fullmatch(r"\w+", other):
+            instead[name] = f"pub.dev says that {other} has replaced it. Check that {other} supports Windows Arm64, and move to it."
+        elif isinstance(now_has, dict) and "windows" not in str(now_has.get("flutter")):
+            # Dart can build C code itself now, so some packages no longer need a plugin for it.
+            instead[name] = f"Version {latest[name]} no longer brings Windows files of its own. Read in its changelog what takes their place, and move to that."
     newer = _published(source, [(name, version) for name, version in latest.items() if version != hosted[name]])
     for name, problem in sorted(bad.items()):
         fixed = newer.get((name, latest.get(name))) == ""
-        add(name, problem, hosted[name], latest[name] if fixed else None, "The newest version on pub.dev was checked just now." if name in latest else "")
+        add(name, problem, hosted[name], latest[name] if fixed else None, "The newest version on pub.dev was checked just now." if latest.get(name) == hosted[name] or (name, latest.get(name)) in newer else "", instead.get(name))
     for name, version in sorted(hosted.items()):
         first = X64_PLUGINS.get(name, "")
         if (name, version) not in now and first != "" and (first is None or _version(version) < _version(first)):
@@ -133,7 +160,7 @@ def _plugins(source, files, folder) -> list[dict]:
         problem = plugin_problem({item: source.read_bytes(item) for item in own})
         if problem:
             result.append(finding("plugin-without-arm64", "action", f"The project's own plugin {name} supports only x64", f"{problem} Add the Arm64 version there.", [{"path": own[0], "line": None, "excerpt": ""}], "dependency"))
-    return result
+    return result, [name for name in names if name not in hosted and locked.get(name, {}).get("source") in ("git", "hosted")]
 
 
 def _parents(folder):
@@ -148,7 +175,13 @@ def _too_old(source, files, folder) -> list[dict]:
     """The Flutter version that the project or its workflows pin, when it can only build x64 apps for Windows."""
     pinned = [path for path in (f"{folder}.fvmrc", ".fvmrc", f"{folder}.fvm/fvm_config.json", ".fvm/fvm_config.json") if path in source.files]
     pinned += [path for path in files if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path)]
-    found = [((int(match[1]), int(match[2])), at(path, text, match[0])) for path in pinned for text in [source.read(path)] for match in VERSION.finditer(text)]
+    found = []
+    for path in pinned:
+        text = source.read(path)
+        # Old versions in comments and in the jobs for other systems say nothing about the Windows app.
+        other = _excluded(text) if path.startswith(".github/") else ()
+        found += [((int(match[1]), int(match[2])), evidence(path, number, line)) for number, line in enumerate(text.splitlines(), 1)
+                  if number not in other and not is_comment(line) for match in VERSION.finditer(line)]
     if not found or max(version for version, _ in found) >= FIRST:
         return []
     version, where = max(found, key=lambda item: item[0])
@@ -177,7 +210,10 @@ def assess(source, files, repository_name=""):
         findings.append(finding("add-flutter-target", "action", "No Windows Arm64 build was found",
                                 f"Run `flutter build windows` with Flutter {FIRST[0]}.{FIRST[1]} or later on a Windows on Arm PC or a windows-11-arm GitHub runner. An x64 PC cannot build it. "
                                 "Flutter has no ready-made download for Windows Arm64, so clone it from GitHub.", builds[:3] or [at(main, source.read(main), "name:")], "target"))
-    findings += _too_old(source, files, folder) + _plugins(source, files, folder)
-    return technology("flutter", "Flutter", "preview", [main, *(path for path in apps if path != main)], targets, findings, app=main, desktop=True, program=True,
-                      # Deep inside a repository, it is usually one part of a larger program.
-                      shell=main.count("/") <= 2)
+    plugins, unknown = _plugins(source, files, folder)
+    result = technology("flutter", "Flutter", "preview", [main, *(path for path in apps if path != main)], targets, findings + _too_old(source, files, folder) + plugins, app=main, desktop=True, program=True,
+                        # Deep inside a repository, it is usually one part of a larger program.
+                        shell=main.count("/") <= 2)
+    if unknown:
+        result["limits"].append(f"{count(len(unknown), 'Windows plugin comes', 'Windows plugins come')} from Git or another server and {'was' if len(unknown) == 1 else 'were'} not checked: {', '.join(unknown[:3])}{f' and {len(unknown) - 3} more' if len(unknown) > 3 else ''}.")
+    return result

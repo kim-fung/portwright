@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 0.3.0rc1
+
+- Added `inspect` for app folders, ZIPs and single EXE or DLL files, with JSON and Markdown reports. Nothing is run or extracted.
+- Recognizes AnyCPU .NET, Arm64EC and Arm64X files. A processor field alone mislabels all three.
+- Follows import tables from the app's EXE, so a wrong DLL that it needs at startup is reported without extra options.
+- Reports .NET Framework AnyCPU apps that Windows on Arm runs as emulated x64, and the project setting that changes it.
+- Added `--strict` for builds. Helper programs and other architectures' copies remain advisory.
+
 ## 0.2.0 (release candidate)
 
 - Added `--version`, `suggest --format patch` and `init` for installed workflow resources.

@@ -116,5 +116,6 @@ Examiner reviews it. Coordinator requests approval before promoting it locally. 
 - [Native delivery needs target-matched dependencies and runtimes](../../../patterns/target-matched-native-delivery.md): observed-once.
 - [Windows native builds need a local path and explicit toolchain environment](../../../patterns/windows-native-build-environment.md): observed-once.
 - [A package can build for Windows Arm64 and still refuse to run](../../../patterns/runtime-architecture-refusal.md): observed-once.
+- [A .NET Framework AnyCPU app runs emulated until its manifest opts in](../../../patterns/net-framework-arm64-manifest.md): observed-once.
 
 Platform constraints and sources are in `references\windows-arm-notes.md`.

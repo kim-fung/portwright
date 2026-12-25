@@ -1,0 +1,15 @@
+# Example steps for a windows-latest job after your build produces an app folder.
+# The reviewed checkout must include the preview Portwright source in ./portwright-src.
+# Pin the tool checkout to a reviewed commit. No token or package install is needed.
+- name: Set up Python
+  uses: actions/setup-python@v6
+  with:
+    python-version: '3.12'
+- name: Inspect unpacked Windows Arm64 app
+  shell: pwsh
+  working-directory: portwright-src
+  run: |
+    $app = Join-Path $env:GITHUB_WORKSPACE 'dist/win-arm64-unpacked'
+    python -X utf8 -m portwright inspect $app --main 'My App.exe' --markdown >> $env:GITHUB_STEP_SUMMARY
+    exit $LASTEXITCODE
+# Add --strict to fail the job when the app, or a DLL it links to, has the wrong architecture.

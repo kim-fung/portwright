@@ -8,6 +8,7 @@ from pathlib import Path
 from . import __version__
 from .approval import approve, render_approval
 from .check import check, render_check
+from .inspection import ARCHES, inspect_package, render_inspection
 from .migration import migrate, render_migration
 from .planning import plan, render_plan
 from .staging import render_stage, stage_run
@@ -17,13 +18,22 @@ from .workflow import analyze, init_workspace, read_json, render, run_path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="portwright", description="Check Electron apps for Windows Arm64. Start with check or suggest. Other commands are experimental.")
+    parser = argparse.ArgumentParser(prog="portwright", description="Check Electron source, preview packaging changes or inspect an unpacked Windows app. The agent workflow is experimental.")
     parser.add_argument('--version', action='version', version=f'portwright {__version__}')
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check", help="Quickly check an Electron app for Windows Arm64 readiness.")
     checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
+    inspect = commands.add_parser('inspect', help='Check whether a built Windows app and its DLLs are native Arm64.')
+    inspect.add_argument('target', type=Path, help='App folder, ZIP, or one EXE or DLL. Nothing is run.')
+    inspect.add_argument('--main', help='App EXE inside the target. Needed only when there are several.')
+    inspect.add_argument('--expect', choices=ARCHES, default='arm64')
+    inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='A DLL, .node or .pyd the app loads itself. Repeatable.')
+    inspect.add_argument('--strict', action='store_true', help='Exit 3 if the app or a file it needs has the wrong architecture.')
+    formats = inspect.add_mutually_exclusive_group()
+    formats.add_argument('--json', action='store_true')
+    formats.add_argument('--markdown', action='store_true')
     suggestion = commands.add_parser("suggest", help="Print an electron-builder change that adds Windows Arm64.")
     suggestion.add_argument("target", help="Local directory. It is never modified.")
     suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')
@@ -47,9 +57,21 @@ def main(argv: list[str] | None = None) -> int:
     status = commands.add_parser("status", help="Read saved state and handoff results offline.")
     status.add_argument("run_id")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        # Redirected output on Windows may not be able to encode every file name.
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(errors='backslashreplace')
     try:
         workspace = args.workspace.resolve(strict=True)
-        if args.command == 'init':
+        if args.command == 'inspect':
+            report = inspect_package(args.target, args.main, args.expect, args.require)
+            print(json.dumps(report, indent=2) if args.json else render_inspection(report, args.markdown).rstrip())
+            if args.strict and report['required_mismatches']:
+                return 3
+            if args.strict and not any(item['role'] in ('main', 'required') for item in report['files']):
+                raise ValueError('Strict mode needs one app to check. ' + report['next'])
+            return 0
+        elif args.command == 'init':
             output = init_workspace(args.destination)
         elif args.command == "check":
             report = check(args.target)

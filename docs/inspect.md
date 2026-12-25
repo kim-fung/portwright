@@ -1,0 +1,78 @@
+# Inspect a built Windows app
+
+`inspect` answers one question about files you already have: **will this app and its DLLs run natively together on Windows on Arm?** It reads headers and import tables. It never runs, loads or extracts anything.
+
+> Preview: this command is in 0.3.0rc1, not in the v0.2.0 release. From a source checkout, use `python -m portwright` in place of `portwright`.
+
+```powershell
+portwright inspect C:\builds\MyApp
+portwright inspect .\MyApp-1.4-win-arm64.zip
+portwright inspect .\engine.dll
+```
+
+Pass an app folder, a ZIP, or one EXE, DLL, `.node` or `.pyd` file. For a setup program, install or unpack it first. An installer's own architecture doesn't describe the app inside, and Portwright tells you when it sees one.
+
+## Read the result
+
+```text
+PORTWRIGHT INSPECT
+MyApp.exe is a .NET Framework AnyCPU app; Windows on Arm runs it as emulated x64 by default
+
+Next: Set PreferNativeArm64 to true in the project and rebuild. ...
+
+  AnyCPU  main      emulated      MyApp.exe
+```
+
+| Result | Meaning |
+| --- | --- |
+| `ok` | This file fits the process it belongs to. |
+| `emulated` | The app runs through emulation on an Arm PC. |
+| `mismatch` | The app's architecture isn't the one you passed to `--expect`. |
+| `cannot load` | The app needs this file, and this copy has the wrong architecture. |
+| `review` | The architecture differs, but Portwright can't tell whether the app loads it. A separate helper EXE can run emulated. |
+| `has another copy` | Another architecture's copy sits in its own folder, next to one that fits. Shown only in `--json`. |
+| `uses Windows copy` | Windows skips this copy and uses its own, for example `version.dll`. Shown only in `--json`. |
+
+Portwright follows the import tables from the app's EXE through the DLLs beside it. Windows skips a DLL built for another processor and keeps searching, so the app starts only if a matching copy is installed somewhere else. Don't rely on that: ship the right one. Anything the app loads by name while running, such as a Node addon or plug-in, needs `--require`:
+
+```powershell
+portwright inspect .\dist\win-arm64-unpacked --require 'resources\addon.node' --strict
+```
+
+## Why the processor field isn't enough
+
+Windows files have a processor field, but it can mislead. These rules were tested on a Windows 11 Arm64 PC by building each kind of file and loading it by path:
+
+| File | Processor field says | In an Arm64 app | In an Arm64EC app |
+| --- | --- | --- | --- |
+| Arm64 | Arm64 | loads | fails |
+| Arm64X | Arm64 | loads | loads |
+| Arm64EC | x64 | fails | loads |
+| x64 | x64 | fails | loads, emulated |
+| .NET library, AnyCPU | x86 | loads | not tested |
+| .NET library built for x64 | x64 | fails | not tested |
+
+A **.NET Framework AnyCPU EXE** is a special case. It runs as emulated x64 unless the project sets [`PreferNativeArm64`](https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/), which adds an entry to its manifest and needs Windows 11 24H2 or later. We saw the same code switch from x64 to Arm64 with that change alone. [See the pattern](../patterns/net-framework-arm64-manifest.md).
+
+Check the result even after you turn the setting on. Some Visual Studio versions [write it in the wrong place](https://github.com/dotnet/msbuild/issues/15543) when the app has its own manifest. The build succeeds and the app stays emulated. `inspect` reports that case.
+
+We also compared the classifier with Microsoft's `dumpbin` on 366 files from Windows, .NET, PowerShell, Git and 7-Zip. All 366 agreed. [Run the comparison](../scripts/compare_dumpbin.py) on your own PC.
+
+## Use it in a build
+
+Add `--strict` to fail a job when the app or a file it needs is wrong. [Copy the GitHub Actions step](../examples/inspect-step.yml).
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Report completed. Without `--strict`, this includes reports with problems. |
+| 1 | The input couldn't be checked, or `--strict` had no single app to check. |
+| 2 | Invalid command options. |
+| 3 | `--strict` found the wrong architecture in the app or a file it needs. |
+
+- `--main 'My App.exe'` picks the app when a folder holds several.
+- `--expect` accepts `arm64` (default), `arm64ec`, `x64` or `x86`. The x64 and x86 rules describe Intel PCs.
+- `--json` prints every file. `--markdown` prints a table for a job summary.
+
+## Limits
+
+A clean report doesn't prove that the app works. Portwright doesn't check signatures, .NET assembly references, delay-loaded DLLs, nested archives, ASAR contents or features. Links and junctions inside the folder are skipped. ZIP members over 512 MB are skipped. Finish by running the app's main tasks on a Windows on Arm device.

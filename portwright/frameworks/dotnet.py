@@ -48,7 +48,7 @@ NATIVE_PACKAGES = {
 # The Arm64 files are in a package of their own.
 SEPARATE = {"opencvsharp4.runtime.win": "OpenCvSharp4.runtime.win-arm64", "opencvsharp4.windows": "OpenCvSharp4.runtime.win-arm64"}
 CAN_WRITE = " `portwright suggest` can write this."
-NOTES = {"system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3."}
+NOTES = {"system.data.sqlite.core": " System.Data.SQLite 2 with SourceGear.sqlite3 has them.", "system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3."}
 
 
 def _runtime(name):
@@ -282,7 +282,7 @@ def _package_findings(packages, used):
             first, current = NATIVE_PACKAGES[key], _version(version)
             if first is None:
                 result.append(finding("package-without-arm64", level, f"{package} has no Windows Arm64 files",
-                                      f"The newest version had none when checked on {CHECKED}. Find a replacement, build it yourself, or ask its maintainers.{note}",
+                                      f"The newest version had none when checked on {CHECKED}. Find a replacement, build it yourself, or ask its maintainers.{NOTES.get(key, '')}{note}",
                                       [where], "dependency"))
             elif current and current < _version(first):
                 result.append(finding("package-too-old", level, f"{package} {version} has no Windows Arm64 files",
@@ -297,6 +297,40 @@ LOADS = re.compile(r"\b(DllImport|LibraryImport|LoadLibrary(Ex)?[AW]?|NativeLibr
 LOADER_FILE = re.compile(r"native|interop|invoke|import|api|wrapper|bindings?|sdk|win32|\.g\.", re.I)
 
 
+def _code(source, files, used, chosen):
+    """The C# and VB files of the app and its own libraries. When they are not all downloaded, up to 60 of those that `chosen` accepts."""
+    folders = tuple(f"{folder}/" if folder else "" for folder in {posixpath.dirname(item.path) for item in used})
+    code = [path for path in files if path.lower().endswith((".cs", ".vb")) and path.startswith(folders) and source.sizes.get(path, 0) < 2_000_000]
+    if source.remote and not all(path in getattr(source, "cache", ()) for path in code):
+        code = [path for path in code if chosen(path.rsplit("/", 1)[-1])][:60]
+        source.prefetch(code)
+    return code
+
+
+X64_ONLY = re.compile(r"ProcessArchitecture\s*(?:!=|is\s+not)\s*Architecture\.X64\s*\)\s*\{?\s*throw\b")
+CPU_SENSORS = re.compile(r"\bIsCpuEnabled\s*=\s*true\b")
+
+
+def _processor_findings(source, files, used, packages):
+    """Machine code for x64 that a .NET app runs, itself or through a library."""
+    result = []
+    for path in _code(source, files, used, re.compile(r"native|cpu|jit|emit|recompil|execut", re.I).search):
+        text = source.read(path)
+        if match := X64_ONLY.search(text):
+            result.append(finding("x64-process-only", "blocker", "The app stops with an error when it is not an x64 process",
+                                  "It probably runs x64 machine code. Write an Arm64 version of that part first.", [at(path, text, match[0].split("\n")[0].strip())], "code"))
+            break
+    if "librehardwaremonitorlib" in packages:
+        # Tried on an Arm64 PC with version 0.9.6: it crashes with CPU sensors on, and works with them off.
+        source.load_all()
+        sensors = [at(path, text, match[0]) for path in _code(source, files, used, re.compile(r"hardware|sensor|monitor|computer|cpu|temperature", re.I).search)
+                   if (match := CPU_SENSORS.search(text := source.read(path)))]
+        result.append(finding("sensor-library", "blocker" if sensors else "review", "LibreHardwareMonitorLib crashes a native Arm64 app when CPU sensors are on",
+                              f"It runs x64 machine code to identify the processor. Version 0.9.6 was tried on {CHECKED}. Turn CPU sensors off in the Arm64 build, or wait for a version with Arm64 support.",
+                              [packages["librehardwaremonitorlib"][3], *sensors[:3]], "dependency"))
+    return result
+
+
 def _native_library_findings(source, files, used):
     """DLLs in the repository that the app's own code loads, or references, and that exist only for x64 or x86."""
     folders = tuple(f"{folder}/" if folder else "" for folder in {posixpath.dirname(item.path) for item in used})
@@ -308,11 +342,7 @@ def _native_library_findings(source, files, used):
     wanted = {path: item.path for item in used for path in item.libraries if plain_name(path) not in ready}
     if libraries:
         source.load_all()
-        code = [path for path in files if path.lower().endswith((".cs", ".vb")) and path.startswith(folders) and source.sizes.get(path, 0) < 2_000_000]
-        if source.remote and not all(path in getattr(source, "cache", ()) for path in code):
-            code = [path for path in code if LOADER_FILE.search(path.rsplit("/", 1)[-1]) or any(name in simple(path) for name in map(simple, libraries))][:60]
-            source.prefetch(code)
-        for path in code:
+        for path in _code(source, files, used, lambda name: LOADER_FILE.search(name) or any(library in simple(name) for library in map(simple, libraries))):
             text = re.sub(r"^[ \t]*//.*", "", source.read(path), flags=re.M)
             if not LOADS.search(text):
                 continue
@@ -691,9 +721,10 @@ def assess(source, files, repository_name=""):
         findings.append(finding("package-can-force-x86", "review", "A NuGet package with native DLLs can turn this app into an x86 build",
                                 "The .NET SDK can do that when PlatformTarget is not set. Run `portwright inspect` on the built app. If it says x86, set PlatformTarget to AnyCPU and ship the DLLs the app needs.",
                                 [next(where for item in used for _, _, _, where in item.packages)], "dependency"))
-    findings += _package_findings(_packages(source, files, own), _packages(source, files, used, {posixpath.dirname(item.path) for item in used}))
+    packages = _packages(source, files, used, {posixpath.dirname(item.path) for item in used})
+    findings += _package_findings(_packages(source, files, own), packages)
     if not targets and main.family != "outdated":
-        findings += _native_library_findings(source, files, used)
+        findings += _native_library_findings(source, files, used) + _processor_findings(source, files, used, packages)
     for item in findings:
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")

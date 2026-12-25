@@ -173,6 +173,17 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(report['route'], 'dependency')
         self.assertNotIn(address('purejava'), self.source.asked)
 
+    def test_general_wheel_without_the_windows_library(self):
+        for names, code in ((['py3-none-any', 'py3-none-win_amd64'], 'wheel-without-library'), (['py3-none-any', 'py3-none-win_amd64', 'py3-none-win_arm64'], None),
+                            # The compiled part only makes this one faster.
+                            (['py3-none-any', 'cp313-cp313-win_amd64'], None)):
+            self.write('build.bat', 'pyinstaller app.py\n')
+            self.write('app.py', '')
+            self.write('requirements.txt', 'speller\n')
+            files = [{'filename': f'speller-1.0-{name}.whl'} for name in names]
+            report = self.public({'https://pypi.org/pypi/speller/json': {'info': {'version': '1.0'}, 'urls': files, 'releases': {'1.0': files}}})
+            self.assertEqual((report['route'], [item for item in self.levels(report) if item.startswith('wheel')]), ('add-target', [code] if code else []))
+
     def test_optional_python_packages(self):
         self.write('app.py', '')
         self.write('pyproject.toml', '[project]\nname = "sample"\ndependencies = ["ready"]\n[project.optional-dependencies]\ngpu = ["alone"]\n')

@@ -1,0 +1,946 @@
+[
+  {
+    "repo": "KytyPS5/KytyPS5",
+    "technology": "C++ (CMake, clang), PS5 emulator that runs guest x64 code directly",
+    "revision": "d3e325159e5ce6cdb580c6f6b360430489fd0cda",
+    "commit": "d3e325159e5ce6cdb580c6f6b360430489fd0cda",
+    "release": "KytyPS5-2026-12-04-d3e3251",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "src/loader/runtimeLinker.cpp:135 (x64 machine code written as bytes)",
+      "src/loader/runtimeLinker.cpp:202-402 (x64 inline assembly)",
+      "src/kernel/pthread.cpp:794-861 (x64 inline assembly)",
+      "src/loader/x64InstructionEmulator.cpp",
+      "src/utils.cmake:84 (-march=x86-64-v3)",
+      "3rdparty/winpthread/bin/libwinpthread-1.dll (prebuilt, x64)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "KytyPS5-2026-12-04-d3e3251-Windows-x64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "Guest x64 code runs directly on the CPU, so Arm64 needs a translator or recompiler",
+      "x64 inline assembly and emitted x64 machine code in the loader and thread code",
+      "Prebuilt winpthread DLL is x64 only"
+    ],
+    "smallest_change": "Write an Arm64 execution engine for the guest x64 code and replace the x64 assembly; no build setting can do this.",
+    "class": "code",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers"
+    ]
+  },
+  {
+    "repo": "zealdocs/zeal",
+    "technology": "C++ (Qt 6, CMake)",
+    "revision": "f02072f80b8f63f006313b25f952a7a9beb16a46",
+    "commit": "f02072f80b8f63f006313b25f952a7a9beb16a46",
+    "release": "v0.9.2",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/release.yaml:46-55 (Windows 11 ARM64 installer and portable jobs)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "zeal-0.9.2-windows-arm64.msi",
+      "zeal-0.9.2-portable-windows-arm64.7z",
+      "zeal-0.9.2-portable-windows-arm64.zip"
+    ],
+    "inspected_file": "zeal-0.9.2-portable-windows-arm64.zip",
+    "main_exe_arch": "Arm64",
+    "other_arch_files": [
+      "Microsoft runtime DLLs are ARM64X, which is normal"
+    ],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 build.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "The MSI was not opened"
+    ]
+  },
+  {
+    "repo": "vicinaehq/vicinae",
+    "technology": "C++ (Qt 6, CMake)",
+    "revision": "2180e79e01ad017a2590c7a1063bc846ccd25e11",
+    "commit": "2180e79e01ad017a2590c7a1063bc846ccd25e11",
+    "release": "v0.31.2",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/release.yml:200-210 (build-windows-arm64 job, needed by the release job)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "vicinae-arm64-portable.zip",
+      "vicinae-arm64-setup.exe"
+    ],
+    "inspected_file": "vicinae-arm64-portable.zip",
+    "main_exe_arch": "Arm64 (vicinae.exe and vicinae-server.exe)",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 build.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "The setup EXE was not opened"
+    ]
+  },
+  {
+    "repo": "openscad/openscad",
+    "technology": "C++ (Qt, CMake, cross-built with MXE)",
+    "revision": "737235573b8d8b0adfb6144ebce3eab2b188abfb",
+    "commit": "737235573b8d8b0adfb6144ebce3eab2b188abfb",
+    "release": "openscad-2021.01",
+    "arm64_in_source": false,
+    "source_evidence": [
+      ".circleci/config.yml:9 (openscad/mxe-x86_64-gui image)",
+      ".circleci/config.yml:91-132 (Windows build, 64-bit MXE x86_64 only)",
+      ".github/workflows/windows.yml:42 (msystem UCRT64)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "OpenSCAD-2021.01-x86-64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "Add an Arm64 Windows build, for example in MSYS2 CLANGARM64, next to the x86_64 one. MSYS2 already builds this app for clangarm64, so its libraries exist for Arm64.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "The newer snapshot builds outside GitHub Releases were only checked by name (x86-64 only)"
+    ]
+  },
+  {
+    "repo": "canonical/multipass",
+    "technology": "C++ (Qt 6, CMake, vcpkg) plus a Flutter desktop GUI",
+    "revision": "e6a92256e83ec60630c16733c6114e73dc693fe3",
+    "commit": "e6a92256e83ec60630c16733c6114e73dc693fe3",
+    "release": "v1.17.2",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "CMakeLists.txt:38-39 (knows arm64 hosts, but compares in lower case; Windows reports ARM64)",
+      "3rd-party/vcpkg-ports/qemu/portfile.cmake:94-95 (\"Windows QEMU build currently only supports x64\")",
+      "3rd-party/vcpkg-ports/ubuntu-insights/portfile.cmake:13-14 (x64 only, optional)",
+      "packaging/windows/wix/multipass.wixproj:6 (x64)",
+      "src/client/gui/windows/flutter/CMakeLists.txt:15 (windows-x64 as the default Flutter platform)",
+      "only x64-windows triplets are used"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "multipass-1.17.2+win-win64.msi",
+    "main_exe_arch": "x64 (GUI, command line and service)",
+    "other_arch_files": [],
+    "blockers": [
+      "The project's own QEMU recipe stops for anything but x64 on Windows"
+    ],
+    "smallest_change": "Add an arm64-windows build of the service, command line, GUI and installer, and let the QEMU recipe build for Arm64. QEMU can be built for Windows on Arm (MSYS2 clangarm64 has it), Flutter has windows-arm64 files, and Hyper-V exists on Arm64.",
+    "class": "add-target",
+    "confidence": "medium",
+    "also_acceptable": [
+      "dependency"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the QEMU recipe builds with only its x64 check removed",
+      "Whether Arm64 Ubuntu images start under Hyper-V with this version"
+    ]
+  },
+  {
+    "repo": "mumble-voip/mumble",
+    "technology": "C++ (Qt, CMake, vcpkg)",
+    "revision": "445b97d26f64ef16ec36d3f298397d4eb1cc8e3b",
+    "commit": "445b97d26f64ef16ec36d3f298397d4eb1cc8e3b",
+    "release": "v1.5.939",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "src/OSInfo.cpp:344-352 (__cpuid for all Windows builds)",
+      "src/murmur/main.cpp:251 (__cpuid and an SSE check at server start)",
+      "src/mumble/os_win.cpp:192 (__cpuid)",
+      "overlay/lib.cpp:600 (#error Unsupported architecture)",
+      "overlay/HardHook_x86.cpp:117 and 207 (x86/x64 function hooking)",
+      "overlay/overlay_exe/overlay_exe.h:9-13 (x86 and x64 only)",
+      "installer/ClientInstaller.cs:224 (accepts only x64 and x86)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "mumble_client-1.5.939.x64.exe and mumble_server-1.5.939.x64.exe",
+    "main_exe_arch": "x64 (mumble.exe and the server)",
+    "other_arch_files": [
+      "mumble_ol.dll and mumble_ol_helper.exe: x86, on purpose, for overlays in 32-bit games",
+      "Installer start program: x86"
+    ],
+    "blockers": [
+      "__cpuid is an x86/x64 compiler function without a guard for the processor type",
+      "Overlay hooking supports only x86 and x64 (the overlay can be switched off with -Doverlay=OFF)",
+      "The project's ready-made Windows library bundle has no Arm64 version (vcpkg can build one)"
+    ],
+    "smallest_change": "Guard or replace the __cpuid checks for Arm64 and build without the overlay, then add an arm64-windows build and installer.",
+    "class": "code",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether all bundled audio libraries compile for Arm64"
+    ]
+  },
+  {
+    "repo": "Lymphatus/caesium-image-compressor",
+    "technology": "C++ (Qt 6, CMake, MinGW) plus the Rust library libcaesium",
+    "revision": "586552c9ec7566928ffdf05b2e58ebdabbbcc8c0",
+    "commit": "586552c9ec7566928ffdf05b2e58ebdabbbcc8c0",
+    "release": "v2.8.5",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "CMakeLists.txt:209-210 (Rust target fixed to x86_64-pc-windows-gnu)",
+      "CMakeLists.txt:52 (WinSparkle x64/Release folder)",
+      "CMakeLists.txt:265 (WinSparkle 0.7.0)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "caesium-image-compressor-2.8.5-win-portable.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "WinSparkle 0.7.0 has no Arm64 files, but 0.9.4 does (ARM64/Release)"
+    ],
+    "smallest_change": "Choose the Rust target and the WinSparkle folder by architecture, move to a WinSparkle version with Arm64 files, and add an Arm64 build. Qt 6 and libcaesium (built from source) can both target Arm64.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the MinGW build would move to MSVC or to clangarm64"
+    ]
+  },
+  {
+    "repo": "Slackadays/Clipboard",
+    "technology": "C++ (CMake)",
+    "revision": "da607a6736605fe1e1b2aff629b913f4f342d5d8",
+    "commit": "da607a6736605fe1e1b2aff629b913f4f342d5d8",
+    "release": "0.10.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/build-clipboard.yml:168-184 (windows-arm64 job, uploads clipboard-windows-arm64)",
+      ".github/workflows/build-clipboard.yml:176-179 (installs OpenSSL for arm64-windows, then calls CMake without the vcpkg toolchain)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [
+      "0.9.0.1 and earlier releases had clipboard-windows-arm64.zip"
+    ],
+    "inspected_file": "clipboard-windows-amd64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "The windows-arm64 job fails at the moment: CMake picks the x64 OpenSSL (run 48312783641, LNK2001 SHA512)"
+    ],
+    "smallest_change": "Point CMake to the Arm64 OpenSSL that the job already installs, then add the clipboard-windows-arm64 file to the release again.",
+    "class": "publish",
+    "confidence": "medium",
+    "also_acceptable": [
+      "add-target"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers"
+    ]
+  },
+  {
+    "repo": "Kareadita/Kavita",
+    "technology": ".NET (ASP.NET Core server) plus an Angular web UI",
+    "revision": "40032ff080376b316b4f21ad019b046e1f7efad4",
+    "commit": "40032ff080376b316b4f21ad019b046e1f7efad4",
+    "release": "v0.9.2",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "local-release.yml:23 (build list without win-arm64)",
+      "local-release.yml:36 (kepubify-windows-64bit.exe for win-x64)",
+      "Kavita.Services/Kavita.Services.csproj:24 (Docnet.Core 2.6.0)",
+      "Kavita.Common/Kavita.Common.csproj:23 (NetVips.Native 8.18.8)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "kavita-win-x64.tar.gz",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "x64: pdfium.dll, libvips-42.dll, e_sqlite3.dll and kepubify.exe"
+    ],
+    "blockers": [
+      "Docnet.Core (PDF reading) has pdfium.dll only for win-x64 and win-x86, in every version; its Arm64 issue 103 is open"
+    ],
+    "smallest_change": "Get an Arm64 pdfium.dll for Docnet.Core (a fixed Docnet, or the win-arm64 file from bblanchon.PDFium.Win32), then add win-arm64 to the build list. NetVips, SQLite and kepubify v5.0.0 already have Windows Arm64 files.",
+    "class": "dependency",
+    "confidence": "medium",
+    "also_acceptable": [
+      "add-target"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether Docnet.Core works with the newer pdfium.dll from another package"
+    ]
+  },
+  {
+    "repo": "MathewSachin/Captura",
+    "technology": ".NET Framework 4.7.2 (WPF, C#)",
+    "revision": "3fdf41529bf4d50cd7a85aedd856f30e34279a47",
+    "commit": "3fdf41529bf4d50cd7a85aedd856f30e34279a47",
+    "release": "v8.0.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "src/Captura/Captura.csproj:6 (net472, no PlatformTarget so AnyCPU)",
+      "src/Captura/Captura.csproj:12 (Prefer32Bit false)",
+      "src/Captura.Console/Captura.Console.csproj:6 and 11 (the same)",
+      "no app manifest, supportedArchitectures or PreferNativeArm64 in the repository"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "Captura-Portable.zip (v8.0.0, 2018)",
+    "main_exe_arch": "x86 header, IL only, prefers 32-bit (old release; the current source no longer does)",
+    "other_arch_files": [
+      "bass.dll and related files: native x86, only in the 2018 release; the current source uses NAudio"
+    ],
+    "blockers": [],
+    "smallest_change": "Set PreferNativeArm64 (or a manifest with supportedArchitectures \"amd64 arm64\") so the AnyCPU EXE starts as Arm64 on .NET Framework 4.8.1, then publish a new release. NAudio, SharpDX, SharpAvi and the other packages are managed code.",
+    "class": "setting",
+    "confidence": "medium",
+    "also_acceptable": [
+      "add-target"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "FFmpeg is a separate program that the user downloads",
+      "Behaviour of the DirectShow and Media Foundation wrappers in an Arm64 process"
+    ]
+  },
+  {
+    "repo": "0x7c13/Notepads",
+    "technology": "UWP (C#, .NET Native)",
+    "revision": "6ec270c134b115d6bff38bc3966784e8893a419c",
+    "commit": "6ec270c134b115d6bff38bc3966784e8893a419c",
+    "release": "v1.5.6.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "src/Notepads/Notepads.csproj:26 and 66-99 (ARM64 configurations)",
+      "azure-pipelines.yml:19 (x86, x64 and ARM64)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "Notepads_1.5.6.0_x86_x64_arm64.msixbundle"
+    ],
+    "inspected_file": "Notepads_1.5.6.0_x86_x64_arm64.msixbundle",
+    "main_exe_arch": "Arm64 (Arm64 package in the bundle)",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "None. The bundle already contains a native Arm64 package.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "The Microsoft Store version was not checked"
+    ]
+  },
+  {
+    "repo": "AutoDarkMode/Windows-Auto-Night-Mode",
+    "technology": ".NET (WinUI 3 and WPF, C#)",
+    "revision": "56466638b1019eb74016b13ba19ee7d810a70ba2",
+    "commit": "56466638b1019eb74016b13ba19ee7d810a70ba2",
+    "release": "11.1.1.1",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "publish.bat:7-24 (builds win-arm64 next to win-x64)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "AutoDarkMode_11.1.1.1_ARM64.zip",
+      "AutoDarkMode_Setup_11.1.1.1_ARM64.exe"
+    ],
+    "inspected_file": "AutoDarkMode_11.1.1.1_ARM64.zip",
+    "main_exe_arch": "Arm64 (AutoDarkModeSvc, App, Shell and Updater)",
+    "other_arch_files": [
+      "170 .mui files with an x86 header hold only text resources"
+    ],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 build.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "The setup EXE was not opened"
+    ]
+  },
+  {
+    "repo": "Diorser/LiteMonitor",
+    "technology": ".NET 8 (Windows Forms, C#)",
+    "revision": "3b91b5ca6d70a9056b8fdd01c9acddc985721240",
+    "commit": "3b91b5ca6d70a9056b8fdd01c9acddc985721240",
+    "release": "v1.3.6",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "LiteMonitor.csproj:9 (PlatformTarget x64)",
+      "LiteMonitor.csproj:22 (LibreHardwareMonitorLib 0.9.6)",
+      "LiteMonitor.Updater/LiteMonitor.Updater.csproj:12 (win-x64)",
+      "src/System/HardwareMonitor.cs:63-76 (always turns on CPU sensors)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "LiteMonitor_v1.3.6-win-x64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "resources/assets/LiteMonitorFPS.exe: separate x64 helper",
+      "resources/assets/PawnIO_setup.exe: x64 installer; version 2.2.0 also contains Arm64 drivers"
+    ],
+    "blockers": [
+      "LibreHardwareMonitorLib 0.9.6 writes x86/x64 machine code (CPUID, RDTSC) to memory and runs it when CPU sensors are on (Hardware/OpCode.cs, Hardware/Computer.cs:516, Hardware/Cpu/CpuId.cs:41). On Arm64 that would crash. Its Arm64 fix (pull request 1945) was closed without merging, so no released version handles Arm64"
+    ],
+    "smallest_change": "LibreHardwareMonitorLib first needs Arm64 support for CPU detection. Then build LiteMonitor and its updater for win-arm64. Turning off the CPU part of the library on Arm64 is another way.",
+    "class": "dependency",
+    "confidence": "medium",
+    "also_acceptable": [
+      "code"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Which sensors would give values on an Arm64 PC",
+      "Source of the FPS helper is not in the repository"
+    ]
+  },
+  {
+    "repo": "sharpemu/sharpemu",
+    "technology": ".NET (C#), PS5 emulator that runs guest x64 code directly",
+    "revision": "4bec27bac0e991831c6804dfab76cb90a07ff832",
+    "commit": "4bec27bac0e991831c6804dfab76cb90a07ff832",
+    "release": "v0.0.10-release.2",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "src/SharpEmu.CLI/Program.cs:250 and 292-294 (stops unless the process is x64)",
+      "src/SharpEmu.CLI/SharpEmu.CLI.csproj:21 (win-x64;linux-x64)",
+      "src/SharpEmu.CLI/SharpEmu.CLI.csproj:116 (FFmpeg for win-x64 only)",
+      "src/SharpEmu.Core/Cpu/Native/DirectExecutionBackend*.cs (runs guest code directly)",
+      "src/SharpEmu.Core/Loader/TscTrapRegistry.cs:131-143 (x64 machine code as bytes)",
+      "README.md:44-46 (Windows on Arm only through x64 emulation)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "sharpemu-0.0.10-release.2-win-x64.zip",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "FFmpeg DLLs: x64"
+    ],
+    "blockers": [
+      "Guest x64 code runs directly on the CPU",
+      "x64 machine code is written and called at run time",
+      "The program refuses to start in a process that is not x64"
+    ],
+    "smallest_change": "Write an Arm64 execution engine for the guest x64 code; no build setting can do this.",
+    "class": "code",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers"
+    ]
+  },
+  {
+    "repo": "1Remote/1Remote",
+    "technology": ".NET (WPF, C#)",
+    "revision": "30fd11dfc4fce3ea05a456ac7d4ef1bb7d2f57c8",
+    "commit": "30fd11dfc4fce3ea05a456ac7d4ef1bb7d2f57c8",
+    "release": "1.3.2",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "Ui/Ui.csproj:23-24 (AnyCPU)",
+      "Ui/Ui.csproj:71 and 137 (win-x64 only)",
+      "Ui/Ui.csproj:212 (System.Data.SQLite.Core 1.0.117)",
+      "Ui/Ui.csproj:387 (KiTTY included as a resource)",
+      ".github/workflows/build-manual.yml:104-115 (x64 publish profiles only)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "1Remote-1.3.2-net10-x64.zip",
+    "main_exe_arch": "x64 (single file)",
+    "other_arch_files": [
+      "kitty_portable.exe: separate x86 helper, would keep running emulated"
+    ],
+    "blockers": [
+      "System.Data.SQLite.Core has SQLite.Interop.dll only for win-x64 and win-x86, up to its last version 1.0.119. The newer System.Data.SQLite 2.0.x is managed and can use SourceGear.sqlite3, which has win-arm64"
+    ],
+    "smallest_change": "Add a win-arm64 publish profile and move from System.Data.SQLite.Core 1.0.117 to System.Data.SQLite 2.0.x with SourceGear.sqlite3. Remote Desktop uses the control that is part of Windows.",
+    "class": "add-target",
+    "confidence": "medium",
+    "also_acceptable": [
+      "dependency"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the database code works unchanged with System.Data.SQLite 2.0.x"
+    ]
+  },
+  {
+    "repo": "rayenghanmi/RyTuneX",
+    "technology": ".NET 10 (WinUI 3, C#, MSIX)",
+    "revision": "8461531c5a11e0a800bd462733f5529f2ca3ca1d",
+    "commit": "8461531c5a11e0a800bd462733f5529f2ca3ca1d",
+    "release": "v1.8.1",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "RyTuneX.csproj:10-11 (x86;x64 and win-x86;win-x64)",
+      "RyTuneX.csproj:31 (AppxBundlePlatforms x86|x64)",
+      "RyTuneX.csproj:93-95 (fixed path to the x64 linker, used only if that file exists)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "v1.8.1 has no files on GitHub (Microsoft Store only); inspected RyTuneXSetup.exe from v1.6.0",
+    "main_exe_arch": "x86 (package inside the v1.6.0 setup, version 1.6.0.0)",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "Add ARM64 and win-arm64 to the platforms, runtime identifiers and bundle platforms, plus a publish profile. Windows App SDK and Win2D have Arm64 files; the other packages are managed code.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "The current Microsoft Store package was not downloaded"
+    ]
+  },
+  {
+    "repo": "keeweb/keeweb",
+    "technology": "Electron (JavaScript, Grunt)",
+    "revision": "ad7891de92cf666400a6b4c859eeb731b0f68761",
+    "commit": "ad7891de92cf666400a6b4c859eeb731b0f68761",
+    "release": "v1.18.7",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "grunt.tasks.js:62-70 (electron:win32-arm64 and its native modules)",
+      "Gruntfile.js:201-202 (win32-arm64 native modules)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "KeeWeb-1.18.7.win.arm64.zip",
+      "KeeWeb-1.18.7.win.arm64.exe"
+    ],
+    "inspected_file": "KeeWeb-1.18.7.win.arm64.zip",
+    "main_exe_arch": "Arm64",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 build, including its native modules.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "The setup EXE was not opened"
+    ]
+  },
+  {
+    "repo": "elie222/rakazo",
+    "technology": "Electron (TypeScript, electron-builder)",
+    "revision": "2c227f8dc1eaece30907607c56cb33d59cf97087",
+    "commit": "2c227f8dc1eaece30907607c56cb33d59cf97087",
+    "release": "v0.43.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      ".github/workflows/release-desktop.yml:361 (--win --x64)",
+      "apps/desktop/package.json:155-165 (win target nsis, no arch)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "Rakazo-Setup-0.43.0.exe",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "Setup parts, elevate.exe: x86, normal for electron-builder",
+      "The x64 app also contains the Arm64 versions of koffi and oxc-parser"
+    ],
+    "blockers": [],
+    "smallest_change": "Add --arm64 to the Windows step of the release workflow, with a file name per architecture. The native modules koffi and oxc-parser already have win32-arm64 versions, and they are already in the package.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers"
+    ]
+  },
+  {
+    "repo": "makecindy/cindy",
+    "technology": "Electron (TypeScript, Electron Forge) plus Rust helpers",
+    "revision": "bd8b00d3972e6b6c7f1c5452fd8f69343b3ae3d3",
+    "commit": "bd8b00d3972e6b6c7f1c5452fd8f69343b3ae3d3",
+    "release": "v0.1.204",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "apps/desktop/scripts/desktop-package-ci.mts:14 (win32-arm64 is a package target)",
+      "apps/desktop/scripts/ci/package-lib.mjs:22 (win32: x64, arm64)",
+      "apps/desktop/forge.config.ts:312, 1112, 1182, 1220, 1252, 1295 and 1374 (aarch64-pc-windows-msvc for each helper)",
+      "apps/desktop/native/sqlite-vec/win32-arm64/vec0.dll",
+      "apps/desktop/native/cindy-updater-runtime/arm64",
+      "apps/desktop/package.json:60 (sherpa-onnx-win-arm64)",
+      ".github/workflows/windows-package-qualification.yml:27-34 (tests a win32-arm64 package on windows-11-arm)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "cindy-0.1.204-win32-x64-global.exe",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "adb.exe and its DLLs: x86 helper from Google",
+      "elevate.exe and setup parts: x86"
+    ],
+    "blockers": [],
+    "smallest_change": "Run the existing package command for win32-arm64 and add the installer to the release. The source already handles this target for the app, helpers, updater and native modules.",
+    "class": "publish",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "The pipeline that makes the public installers is not in the repository",
+      ".github/workflows/host-release.yml:10 lists only win32-x64 for the separate host package"
+    ]
+  },
+  {
+    "repo": "nexmoe/VidBee",
+    "technology": "Electron (TypeScript, electron-builder)",
+    "revision": "11d7515ecf28e5eabdf9959a8ddfe17a4df93191",
+    "commit": "11d7515ecf28e5eabdf9959a8ddfe17a4df93191",
+    "release": "v2.6.1",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "apps/desktop/electron-builder.yml:173 (win: nsis and portable, no arch)",
+      "apps/desktop/scripts/setup-dev-binaries.js:39-47 (FFmpeg win64 file)",
+      "apps/desktop/scripts/ytdlp-assets.js:5-8 (yt-dlp.exe, x64)",
+      "apps/desktop/scripts/quickjs-runtime-lock.json (no win32-arm64 entry)",
+      ".github/workflows/build.yml:40-41 (windows-latest only)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "vidbee-2.6.1-setup.exe",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "x64 helpers: yt-dlp.exe, ffmpeg.exe, ffprobe.exe and qjs.exe",
+      "elevate.exe and setup parts: x86"
+    ],
+    "blockers": [
+      "QuickJS-ng has no Windows Arm64 download (v0.18.0 and v0.19.0). It is a separate fallback program, so its x64 version can keep running emulated"
+    ],
+    "smallest_change": "Add a Windows Arm64 build and choose the helper downloads by architecture. yt-dlp (yt-dlp_arm64.exe) and FFmpeg (winarm64) have Arm64 files; use the x64 QuickJS file as the fallback. better-sqlite3 and sherpa-onnx have win-arm64 versions.",
+    "class": "add-target",
+    "confidence": "medium",
+    "also_acceptable": [
+      "dependency"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers"
+    ]
+  },
+  {
+    "repo": "rubickCenter/rubick",
+    "technology": "Electron 26 (Vue, vue-cli-plugin-electron-builder)",
+    "revision": "d2f3f347af9a1104fd92d19c78b849c710dc275f",
+    "commit": "d2f3f347af9a1104fd92d19c78b849c710dc275f",
+    "release": "v4.3.8",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "vue.config.js:94 (win nsis arch x64 and ia32)",
+      "vue.config.js:75 (mac has arm64)",
+      ".github/workflows/main.yml (windows-2022 only)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "rubick-Setup-4.3.8-x64.exe",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "public/ScreenCapture.exe: separate x64 helper",
+      "term-size.exe, elevate.exe and setup parts: x86",
+      "app.asar holds win32-x64 and win32-ia32 files of leveldown, uiohook-napi and electron-clipboard-ex"
+    ],
+    "blockers": [
+      "leveldown 6.0.3, uiohook-napi 1.5.4 and electron-clipboard-ex 1.3.3 have no ready-made win32-arm64 files, but all contain their source and binding.gyp, so the install step can compile them; uiohook-napi 1.5.5 has a win32-arm64 file"
+    ],
+    "smallest_change": "Add arm64 to the Windows arch list and compile the native modules for Arm64 on an Arm64 or cross-compiling runner.",
+    "class": "add-target",
+    "confidence": "medium",
+    "also_acceptable": [
+      "dependency"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the old leveldown source compiles for Arm64 without changes",
+      "extract-file-icon was not in the inspected release"
+    ]
+  },
+  {
+    "repo": "getopenscreen/openscreen",
+    "technology": "Electron (TypeScript, electron-builder) plus native C++ and Rust helpers",
+    "revision": "26104910bf0b6975deed1b387ffe05508525369b",
+    "commit": "26104910bf0b6975deed1b387ffe05508525369b",
+    "release": "v2.5.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      "electron-builder.json5:208 (x64 and arm64)",
+      ".github/workflows/build.yml:28 and 52 (arm64 on windows-11-arm)",
+      "package.json:59 (build:win:arm64)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "Openscreen.Setup.2.5.0-arm64.exe"
+    ],
+    "inspected_file": "Openscreen.Setup.2.5.0-arm64.exe",
+    "main_exe_arch": "Arm64",
+    "other_arch_files": [
+      "whisper-stt-server.exe and its DLLs: x64 helper on purpose (.github/workflows/build.yml:103-106)",
+      "elevate.exe and setup parts: x86"
+    ],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 app. Only the speech-to-text helper still runs emulated.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": []
+  },
+  {
+    "repo": "browseros-ai/BrowserOS",
+    "technology": "Chromium-based browser (C++) with a Rust and TypeScript server",
+    "revision": "66bed561739b30874ee60d9f58a05c1ef4f982c4",
+    "commit": "66bed561739b30874ee60d9f58a05c1ef4f982c4",
+    "release": "BrowserOS neo from the website, Chromium 155.0.8318.26",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "tools/build/bos_build/config/gn/flags.windows.release.gn:24 (target_cpu=\"x64\")",
+      "tools/build/bos_build/release/lane.py:26-37 (only windows-x64)",
+      "tools/build/bos_build/release/server_resources.py:49-53 (windows-x64, x86_64-pc-windows-msvc)",
+      "tools/vendor_uploads/vendor_uploads/main.py:93, 127 and 146 (Bun, Codex and Claude Code for windows-x64)",
+      ".github/workflows/release-windows.yml:272 (windows-x64)",
+      "tools/build/bos_build/steps/setup/windows_sdk.py:133-138 (already knows the arm64 SDK files)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "BrowserOS_neo_installer.exe from cdn.browseros.com",
+    "main_exe_arch": "x64 (chrome.exe, chrome.dll and browseros-claw-server.exe)",
+    "other_arch_files": [
+      "WinSparkle.dll: x64"
+    ],
+    "blockers": [],
+    "smallest_change": "Add a windows-arm64 lane: target_cpu=\"arm64\", the server for aarch64-pc-windows-msvc, and the Arm64 files of Bun and WinSparkle, which both exist. Chromium itself supports Windows on Arm.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "The GitHub releases were not used; the website download was",
+      "Whether all project patches to Chromium compile for Arm64",
+      "Windows Arm64 files of Codex and Claude Code were not opened"
+    ]
+  },
+  {
+    "repo": "tonyantony300/dashbeam",
+    "technology": "Rust (Tauri)",
+    "revision": "be34eb0e9d3adf64b735a4a26e9731df9dd31e2c",
+    "commit": "be34eb0e9d3adf64b735a4a26e9731df9dd31e2c",
+    "release": "v0.7.4",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/publish.yml:130-134 (windows-arm64, aarch64-pc-windows-msvc)",
+      ".github/workflows/cli-build.yml:50 (command line tool)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "DashBeam_0.7.4_arm64-portable.zip",
+      "DashBeam_0.7.4_arm64-setup.exe",
+      "dashbeam-cli_0.7.4_aarch64-pc-windows-msvc.zip"
+    ],
+    "inspected_file": "DashBeam_0.7.4_arm64-portable.zip",
+    "main_exe_arch": "Arm64",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 build.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "The Arm64 setup EXE was not opened"
+    ]
+  },
+  {
+    "repo": "qingjian-team/qingjian",
+    "technology": "Rust (Chinese input method: TSF DLL, server and settings apps)",
+    "revision": "95834f7d939e4b5128e0505953721813a982a37a",
+    "commit": "95834f7d939e4b5128e0505953721813a982a37a",
+    "release": "v0.4.1",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "apps/windows/installer/build.ps1:77-79 (cargo build for the host and for i686-pc-windows-msvc only)",
+      "apps/windows/installer/qingjian.iss:46-54 (ArchitecturesAllowed=x64compatible, file name windows-x86_64)",
+      "apps/windows/installer/fetch-onnxruntime.ps1:20 (runtimes/win-x64/native/onnxruntime.dll)",
+      "crates/qingjian-update/src/target.rs:10 and 21 (Windows always gets the x86_64 package)",
+      "crates/qingjian-neural/src/zhiyi/cpu_fast/q8_row/mod.rs:51 (aarch64 version of the fast code exists)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "qingjian-0.4.1-windows-x86_64-setup.exe",
+    "main_exe_arch": "x64 (all 4 programs)",
+    "other_arch_files": [
+      "x86 text service DLL, on purpose, for 32-bit apps"
+    ],
+    "blockers": [],
+    "smallest_change": "Build the programs and the text service DLL for aarch64-pc-windows-msvc, take the win-arm64 ONNX Runtime file from the same NuGet package (1.24.4 has it), and add an Arm64 installer and update entry. Emulated x64 apps also need the x64 DLL or an ARM64X DLL.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the windows-reactor-setup crate picks the Arm64 Windows App Runtime by itself"
+    ]
+  },
+  {
+    "repo": "cross-rs/cross",
+    "technology": "Rust (command line)",
+    "revision": "17db83221de3a263e30ffadd82f8f87ba80fd25b",
+    "commit": "17db83221de3a263e30ffadd82f8f87ba80fd25b",
+    "release": "v0.2.5",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "src/lib.rs:98 (only X86_64PcWindowsMsvc as a named Windows host)",
+      "src/lib.rs:204 (current rules accept any host)",
+      ".github/workflows/ci.yml:84 and 104 (windows-latest, x64)",
+      ".github/actions/cargo-install-upload-artifacts/action.yml:34-37 (cargo install --target)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "cross-x86_64-pc-windows-msvc.tar.gz",
+    "main_exe_arch": "x64 (cross.exe and cross-util.exe)",
+    "other_arch_files": [],
+    "blockers": [],
+    "smallest_change": "Build and upload one more target, aarch64-pc-windows-msvc. The code has no processor-specific parts and its Windows libraries (winapi, dunce) support Arm64.",
+    "class": "add-target",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "How well the Linux build images run in Docker on an Arm64 PC"
+    ]
+  },
+  {
+    "repo": "Pennyw0rth/NetExec",
+    "technology": "Python 3.14, packaged with PyInstaller",
+    "revision": "5440264acd5df2bcdb400df230657533206b954a",
+    "commit": "5440264acd5df2bcdb400df230657533206b954a",
+    "release": "v1.6.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      ".github/workflows/build-binaries.yml (windows-latest only)",
+      "pyproject.toml (aardwolf, netifaces, psycopg[binary], cryptography)",
+      "uv.lock (no win_arm64 wheel for psycopg-binary, aardwolf and arc4)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "v1.6.0 and v1.5.1 have no files; inspected nxc-windows-latest.zip from v1.5.0",
+    "main_exe_arch": "x64",
+    "other_arch_files": [],
+    "blockers": [
+      "psycopg-binary (PostgreSQL) has no win_arm64 wheel in any version up to 3.3.10 and no source package, so pip install fails on Arm64",
+      "aardwolf 0.2.17 (Rust), arc4 (C) and netifaces (C) have no win_arm64 wheels but can be built from source"
+    ],
+    "smallest_change": "Get an Arm64 version of psycopg-binary, or use psycopg with a separate Arm64 libpq.dll, and build aardwolf, arc4 and netifaces from source. Then add a windows-11-arm job. Newer cryptography and pycryptodome versions have win_arm64 wheels.",
+    "class": "dependency",
+    "confidence": "medium",
+    "also_acceptable": [
+      "add-target"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether aardwolf, arc4 and netifaces compile for Arm64 without changes"
+    ]
+  },
+  {
+    "repo": "amnweb/yasb",
+    "technology": "Python 3.14 (PyQt6), packaged with cx_Freeze",
+    "revision": "e01ca820f74fd8efc70150141b37e8f3f53c2818",
+    "commit": "e01ca820f74fd8efc70150141b37e8f3f53c2818",
+    "release": "v2.1.0",
+    "arm64_in_source": true,
+    "source_evidence": [
+      ".github/workflows/windows.yaml:27-34 (arm64 build)",
+      "src/build.py:27-28 (Arm64 DLL names)"
+    ],
+    "arm64_in_release": true,
+    "release_files": [
+      "yasb-2.1.0-aarch64.msi"
+    ],
+    "inspected_file": "yasb-2.1.0-aarch64.msi",
+    "main_exe_arch": "Arm64 (yasb.exe, yasbc.exe, yasb_cloud.exe and yasb_themes.exe)",
+    "other_arch_files": [
+      "mfcm140.dll and mfcm140u.dll: x64, unused Microsoft files next to their Arm64 versions"
+    ],
+    "blockers": [],
+    "smallest_change": "None. The latest release already has a native Arm64 build.",
+    "class": "already-shipping",
+    "confidence": "high",
+    "also_acceptable": [],
+    "not_checked": []
+  },
+  {
+    "repo": "saga-soft/novelWriter",
+    "technology": "Python 3.14 (PyQt6), packaged with embeddable Python and Inno Setup",
+    "revision": "9e6c7716ed875fdf4e397d1c21b913dd0974bf1e",
+    "commit": "9e6c7716ed875fdf4e397d1c21b913dd0974bf1e",
+    "release": "v26.3",
+    "arm64_in_source": false,
+    "source_evidence": [
+      "utils/build_windows.py:79 (python-<version>-embed-amd64.zip)",
+      ".github/workflows/part_win_x64.yml:16 (architecture x64)",
+      "setup/windows/novelWriter.exe (prebuilt start program, x64)",
+      "setup/win_setup_embed.iss (amd64 in the file name, x64compatible)",
+      "pyproject.toml:29-30 (pyqt6, pyenchant>=3.3.0)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "novelwriter-26.3-amd64-setup.exe",
+    "main_exe_arch": "x64 (start program and Python)",
+    "other_arch_files": [],
+    "blockers": [
+      "pyenchant (spell checking) has the Enchant library only in its Windows wheels for x64 and x86, in every version up to 3.3.0. Its general wheel installs on Arm64 but has no library"
+    ],
+    "smallest_change": "Provide an Arm64 Enchant library for pyenchant (MSYS2 clangarm64 has one). Then use the Arm64 embeddable Python, rebuild the small start program for Arm64 and add an Arm64 job. PyQt6 has win_arm64 wheels.",
+    "class": "dependency",
+    "confidence": "medium",
+    "also_acceptable": [
+      "add-target"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the app starts normally when pyenchant finds no library"
+    ]
+  },
+  {
+    "repo": "Taiko2k/Tauon",
+    "technology": "Python (SDL3, GTK libraries) with C parts, built in MSYS2",
+    "revision": "aaf9e398cc4b90bad16f21d246fb86328ca33eda",
+    "commit": "aaf9e398cc4b90bad16f21d246fb86328ca33eda",
+    "release": "v15.2.0",
+    "arm64_in_source": false,
+    "source_evidence": [
+      ".github/workflows/build_and_release.yaml:351-381 (Windows x64, MSYS2 clang64)",
+      ".github/workflows/build_and_release.yaml:433-435 (lrclib-solver and FFmpeg for windows-x64)",
+      "extra/msyspac.txt (clang-x86_64 packages)"
+    ],
+    "arm64_in_release": false,
+    "release_files": [],
+    "inspected_file": "TauonMusicBox-windows.7z",
+    "main_exe_arch": "x64",
+    "other_arch_files": [
+      "x64 helpers: ffmpeg.exe and lrclib-solver.exe"
+    ],
+    "blockers": [
+      "lrclib-solver has no Windows Arm64 file in the project's Extras release. It is optional (t_main.py:66934-66938) and a separate program"
+    ],
+    "smallest_change": "Add a build in the MSYS2 CLANGARM64 environment. All 27 packages in extra/msyspac.txt exist for clangarm64, and FFmpeg has Windows Arm64 builds. lrclib-solver can stay x64 or be built for Arm64.",
+    "class": "add-target",
+    "confidence": "medium",
+    "also_acceptable": [
+      "dependency"
+    ],
+    "not_checked": [
+      "Nothing was built or run; the answer comes from reading source and file headers",
+      "Whether the Python packages without MSYS2 versions, such as jxlpy, compile for Arm64"
+    ]
+  }
+]

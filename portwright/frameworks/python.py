@@ -56,8 +56,11 @@ def _toml(source, path):
 
 
 def _wheels(files):
-    """What a set of release files means for Windows Arm64: ready, source (only x64 wheels, but it can be built) or none."""
+    """What a set of release files means for Windows Arm64: ready, library (installs without its DLL), source (only x64 wheels, but it can be built) or none."""
     wheels = [name.lower() for name in files if name.lower().endswith(".whl")]
+    # A Windows wheel for every Python version holds a ready-made DLL or program, and the general wheel does not.
+    if any(re.search(r"-none-(win_amd64|win32)\.whl$", name) for name in wheels) and any(name.endswith("-any.whl") for name in wheels) and not any("win_arm64" in name for name in wheels):
+        return "library"
     if not any(re.search(r"win_amd64|win32", name) for name in wheels) or any("win_arm64" in name or name.endswith("-any.whl") for name in wheels):
         return "ready"
     return "source" if any(name.lower().endswith((".tar.gz", ".zip", ".tar.bz2")) for name in files) else "none"
@@ -188,6 +191,9 @@ def package_findings(source, files, declared) -> list[dict]:
             elif PACKAGER.fullmatch(name):
                 fix = f"{checked} It cannot package an Arm64 app. Use a tool that can, such as PyInstaller."
             findings.append(finding("wheel-without-arm64", level, f"{spelling} has no Windows Arm64 wheel on PyPI", fix, [where], "dependency"))
+        elif (latest or used) == "library":
+            findings.append(finding("wheel-without-library", "review", f"{spelling} installs on Arm64 without the Windows library it needs",
+                                    "Only its x64 and x86 wheels contain that library. Get an Arm64 build of it, or check that the app works without it.", [where], "dependency"))
         elif (latest or used) == "source":
             build.append((spelling, where))
     if build:

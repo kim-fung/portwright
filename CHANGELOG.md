@@ -6,6 +6,8 @@
 - `check` finds Arm64 packages in the Microsoft Store through the link in the README.
 - `check` is much better at finding what an app needs from other projects first: DLLs that .NET code loads, ready-made libraries that the build downloads, vcpkg libraries, and about 80 more NuGet and npm packages.
 - For packaged Python apps, `check` reads lock files and looks up packages on PyPI. It says when a newer version has an Arm64 wheel.
+- `check` warns about LibreHardwareMonitorLib, which crashes native Arm64 apps when CPU sensors are on, and about .NET apps that only run as an x64 process.
+- In a [new test](docs/validation.md), `check` was right for 22 of 26 apps it had never been tried on. Version 0.3.0 was right for 20 of them.
 - Added checks in preview for Go and Wails apps, and for C++ apps with qmake, Meson, Premake, xmake, SCons or Make.
 - `check` counts build jobs that run on a Windows Arm64 machine, such as `windows-11-arm`.
 - `check` keeps working when GitHub's hourly limit is reached, and finds the right release when the newest one has no Windows files.

@@ -1065,6 +1065,24 @@ class FrameworkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'an imported file'):
             suggest(str(self.root))
 
+    def test_app_that_only_runs_as_an_x64_process(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']))
+        for code, route in (('if (RuntimeInformation.ProcessArchitecture != Architecture.X64)\n{\n    throw new PlatformNotSupportedException();\n}', 'code'),
+                            ('if (RuntimeInformation.ProcessArchitecture is not Architecture.X64) throw new Exception();', 'code'),
+                            ('if (RuntimeInformation.ProcessArchitecture != Architecture.X64) return "arm64";', 'add-target'),
+                            ('if (RuntimeInformation.ProcessArchitecture != Architecture.X64 && !arm) throw new Exception();', 'add-target')):
+            self.write('NativeRunner.cs', code)
+            self.assertEqual(self.check()['route'], route, code)
+
+    def test_sensor_library(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'],
+                                        '  <ItemGroup>\n    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />\n  </ItemGroup>\n'))
+        for code, route in (('new Computer { IsGpuEnabled = true };', 'add-target'), ('new Computer { IsCpuEnabled = true };', 'dependency')):
+            self.write('Sensors.cs', code)
+            report = self.check()
+            self.assertEqual((report['route'], self.codes().count('sensor-library')), (route, 1))
+        self.assertEqual([item['path'] for item in report['findings'][0]['evidence']], ['App.csproj', 'Sensors.cs'])
+
     def test_package_with_separate_arm64_files(self):
         items = '  <ItemGroup>\n    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0" />\n%s  </ItemGroup>\n'
         app = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']

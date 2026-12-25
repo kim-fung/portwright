@@ -119,7 +119,7 @@ def _needs(source, files, project, report):
         away = next((name for name in current.missing if name.startswith("../")), None)
         if away:
             raise ValueError(f"{current.path}: it uses {away.rsplit('/', 1)[-1]}, which is outside this folder. Run this on the folder that holds both.")
-        missing += current.missing
+        missing += current.missing + current.unread
         for name in dict.fromkeys([*current.libraries, *current.copied]):
             if name not in current.libraries and plain_name(name) in arm:
                 continue

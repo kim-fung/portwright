@@ -57,8 +57,8 @@ class Project:
         self.values = {}
         self.packages = []
         self.references = set()
-        # References that are not in this folder, and DLLs that are.
-        self.missing, self.libraries, self.copied = [], [], []
+        # Projects that are not here, DLLs that are, and files that nobody can check from here.
+        self.missing, self.libraries, self.copied, self.unread = [], [], [], []
         self.builds = {}
         self.sdk = ""
         folder = path.rpartition("/")[0]
@@ -96,23 +96,29 @@ class Project:
                         if found:
                             self.references.add(found)
                         else:
-                            self.missing.append(posixpath.normpath(posixpath.join(posixpath.dirname(name), part.replace("\\", "/"))))
+                            optional = "exists(" in f"{group.get('Condition')} {item.get('Condition')}".lower()
+                            (self.unread if optional else self.missing).append(posixpath.normpath(posixpath.join(posixpath.dirname(self.path), part.replace("\\", "/"))))
                 elif group.name == "ItemGroup" and item.name == "Reference":
-                    file = item.value("HintPath") or item.get("Include")
-                    found = imported_file(source, self.files, file.strip(), name, self.path) if file.strip().lower().endswith((".dll", ".exe")) else ""
-                    if found:
-                        self.libraries.append(found)
+                    file = (item.value("HintPath") or item.get("HintPath") or item.get("Include")).strip().replace("\\", "/")
+                    # Interop types are copied into the app, so it never loads the file.
+                    if file.lower().endswith((".dll", ".exe")) and (item.value("EmbedInteropTypes") or item.get("EmbedInteropTypes")).lower() != "true":
+                        found = imported_file(source, self.files, file, name, self.path)
+                        if found:
+                            self.libraries.append(found)
+                        elif not re.search(r"packages/|nuget|program files|reference assemblies", file, re.I):
+                            self.unread.append(file)
                 elif group.name == "ItemGroup" and (item.get("CopyToOutputDirectory") or item.value("CopyToOutputDirectory") or "never").lower() != "never":
-                    for part in filter(lambda part: part.lower().endswith(".dll"), map(str.strip, (item.get("Include") or item.get("Update")).split(";"))):
+                    for part in filter(lambda part: part.lower().endswith((".dll", "*")), map(str.strip, (item.get("Include") or item.get("Update")).split(";"))):
                         self.copied += self._matching(source, name, part)
 
     def _matching(self, source, name, part):
         """Repository files that an item names, with or without wildcards."""
         if "*" not in part:
             return list(filter(None, [imported_file(source, self.files, part, name, self.path)]))
-        whole = posixpath.normpath(posixpath.join(posixpath.dirname(name), part.replace("\\", "/")))
+        part, here = re.subn(r"^\$\(MSBuildThisFileDirectory\)/?", "", part.replace("\\", "/"), flags=re.I)
+        whole = posixpath.normpath(posixpath.join(posixpath.dirname(name if here else self.path), part))
         pattern = re.escape(re.sub(r"\*{2,}(/\*+)*/?", "\0", whole)).replace("\\*", "[^/]*").replace("\0", ".*")
-        return [path for path in self.files if re.fullmatch(pattern, path, re.I)] if pattern.count("*") <= 6 else []
+        return [path for path in self.files if path.lower().endswith(".dll") and re.fullmatch(pattern, path, re.I)] if pattern.count("*") <= 3 else []
 
     def build(self, configuration=None, platform="AnyCPU", texts=None):
         """The settings of one configuration, the release unless told otherwise."""
@@ -297,11 +303,23 @@ def breaks_native_setting(manifest):
     return bool(re.search(r"<windowsSettings\s*>", re.sub(r"<!--.*?(-->|\Z)", "", manifest, flags=re.S)))
 
 
+def _solution_rows(source, path):
+    """What a .sln file builds, as {project: matches with configuration, platform and platform of the project}."""
+    cache = source.__dict__.setdefault("solution_rows", {})
+    if path not in cache:
+        text, folder, rows = source.read(path), posixpath.dirname(path), {}
+        for match in re.finditer(r"^[ \t]*(\{[^{}\n]*\})\.([^|=\n]+)\|([^=\n]+)\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.M | re.I):
+            rows.setdefault(match[1].lower(), []).append(match)
+        entries = re.findall(r'^Project\("[^"\n]*"\)[ \t]*=[ \t]*"[^"\n]*",[ \t]*"([^"\n]*)",[ \t]*"(\{[^"\n]*\})"', text, re.M)
+        cache[path] = {posixpath.normpath(posixpath.join(folder, name.replace("\\", "/"))).casefold(): rows.get(identifier.lower(), []) for name, identifier in reversed(entries)}
+    return cache[path]
+
+
 def _solution_builds(source, files, main):
     """What each solution builds for a release of this project, as (evidence, {platform of the solution: platform of the project})."""
     found = []
     for path in (path for path in files if path.lower().endswith((".sln", ".slnx")) and not NOT_AN_APP.search(path)):
-        text, folder = source.read(path), posixpath.dirname(path)
+        folder = posixpath.dirname(path)
 
         def same_project(name):
             return posixpath.normpath(posixpath.join(folder, name.replace("\\", "/"))).casefold() == main.path.casefold()
@@ -327,12 +345,10 @@ def _solution_builds(source, files, main):
                 if built:
                     builds.append((platform, chosen, node_at(source, path, line)))
         else:
-            entries = re.findall(r'^Project\("[^"\n]*"\)[ \t]*=[ \t]*"[^"\n]*",[ \t]*"([^"\n]*)",[ \t]*"(\{[^"\n]*\})"', text, re.M)
-            identifier = next((name for item, name in entries if same_project(item)), None)
-            lines = [] if not identifier else list(re.finditer(re.escape(identifier) + r"\.([^|=\n]+)\|([^=\n]+)\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.I))
+            lines = _solution_rows(source, path).get(main.path.casefold(), [])
             # Only the release matters. A Debug build for Any CPU does not help the people who download the app.
-            lines = [match for match in lines if match[1].strip().lower() == main.release.lower()] or lines
-            builds = [(match[2].strip(), match[3].strip(), at(path, text, match[0])) for match in lines]
+            lines = [match for match in lines if match[2].strip().lower() == main.release.lower()] or lines
+            builds = [(match[3].strip(), match[4].strip(), at(path, match.string, match[0])) for match in lines]
         if builds:
             found.append((builds[-1][2], {platform: chosen for platform, chosen, _ in builds}))
     return found

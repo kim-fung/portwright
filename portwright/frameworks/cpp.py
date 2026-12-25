@@ -70,30 +70,38 @@ def _library_folders(source, files, main):
             for part in node.text.split(";"):
                 part = part.strip().strip('"').replace("\\", "/")
                 start = re.match(r"\$\(\w+\)/?", part)
-                part = part[start.end():] if start else posixpath.normpath(posixpath.join(posixpath.dirname(path), part)) if "/" in part else ""
+                part = part[start.end():] if start else posixpath.normpath(posixpath.join(posixpath.dirname(path), part)) if "/" in part or part and node.name != "AdditionalDependencies" else ""
                 if part.strip("/") and "%(" not in part and part.count("$(") <= 3:
                     plain = "[^/]*".join(map(re.escape, re.split(r"(?:\$\(\w+\))+", part.strip("/"))))
                     yield re.compile(("(.*/)?" if start else "") + plain, re.I)
 
 
-def _linked_names(source, files):
-    """Names of the libraries that project settings or source files give to the linker."""
-    named = []
-    for path in files:
-        root = read_xml(source, path) if path.lower().endswith((".vcxproj", ".props")) else None
-        named += [part for node in root.iter() if node.name == "AdditionalDependencies" for part in node.text.split(";")] if root else []
-    cpu_specific_code(source, files)
-    for path in source.code_files:
-        if source.sizes.get(path, 0) <= 2_000_000:
-            named += re.findall(r'#[ \t]*pragma[ \t]+comment[ \t]*\([ \t]*lib[ \t]*,[ \t]*"([^"\n]+)"', source.read(path))
-    return {plain_name(re.sub(r"\$\(Platform(Target)?\)", "x64", name.strip().strip('"'), flags=re.I)) for name in named}
+def _links(source, files, path):
+    """Whether project settings or source files give a library of this name to the linker."""
+    if "linked" not in source.__dict__:
+        named = []
+        for item in files:
+            root = read_xml(source, item) if item.lower().endswith((".vcxproj", ".props")) else None
+            for node in root.iter() if root else ():
+                named += node.text.split(";") if node.name == "AdditionalDependencies" else [node.get("Include")] if node.name == "Library" else []
+        cpu_specific_code(source, files)
+        for item in source.code_files:
+            if source.sizes.get(item, 0) <= 2_000_000:
+                named += re.findall(r'#[ \t]*pragma[ \t]+comment[ \t]*\([ \t]*lib[ \t]*,[ \t]*"([^"\n]+)"', source.read(item))
+        names = {name.strip().strip('"').replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".lib") for name in named}
+        # Settings such as $(Configuration) can be anything. A name with nothing else says too little.
+        parts = [re.split(r"(?:\$\(\w+\))+", name) for name in names if name.count("$(") <= 3]
+        source.linked = [re.compile("[^/]*".join(map(re.escape, item)) + r"\.lib") for item in parts if "".join(item)]
+    return any(name.fullmatch(path.rsplit("/", 1)[-1].lower()) for name in source.linked)
 
 
 def _libraries(source, files, main=None):
     """Libraries kept in the repository. The Arm64 linker rejects an x64 one."""
     names = [path for path in files if path.lower().endswith(".lib") and not BUILD_OUTPUT.search(path)]
-    arm = {plain_name(path) for path in names if ARM64.search(path)}
-    names = [path for path in names if plain_name(path) not in arm]
+    arm = {plain_name(path): path for path in names if ARM64.search(path)}
+    # An Arm64 copy settles it, unless the build only names the x64 file.
+    names = [path for path in names if plain_name(path) not in arm or main and not ARM64.search(path)
+             and _links(source, files, path) and not _links(source, files, arm[plain_name(path)])]
     readable = [path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)][:12 if source.remote else 200]
     source.prefetch(readable)
     wanted, found, unread = "x64" if not main or "x64" in main.platforms else "x86", [], len(names) - len(readable)
@@ -111,8 +119,7 @@ def _libraries(source, files, main=None):
     used = [item for item in found if any(folder.fullmatch(item["path"]) or folder.fullmatch(item["path"].rpartition("/")[0]) for folder in folders)]
     if used:
         # A folder can also hold libraries that nothing links.
-        linked = _linked_names(source, files)
-        used = [item for item in used if plain_name(item["path"]) in linked]
+        used = [item for item in used if _links(source, files, item["path"])]
     if used:
         return [finding("x64-library", "blocker", f"{count(len(used), 'library', 'libraries')} that the build links {'is' if len(used) == 1 else 'are'} {wanted} only",
                         "Build or download the Arm64 version of each one. The Arm64 linker rejects the others.", used, "dependency")]

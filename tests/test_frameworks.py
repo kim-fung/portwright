@@ -219,6 +219,21 @@ class FrameworkTests(unittest.TestCase):
         self.library('libs/core_arm64.lib', 0xAA64)
         self.assertEqual(self.check()['route'], 'add-target')
 
+    def test_ways_to_link_a_library(self):
+        self.library('lib/core_x64.lib', 0x8664)
+        settings = '<Link><AdditionalDependencies>$(CoreLibraryDependencies);{};%(AdditionalDependencies)</AdditionalDependencies><AdditionalLibraryDirectories>lib;$(OutDir)</AdditionalLibraryDirectories></Link>'
+        for name, body, code, linked in (('', '', '', False), ('core_x64.lib', '', '', True), ('lib\\core_$(Platform).lib', '', '', True), ('$(Prefix)_x64.lib', '', '', True),
+                                         ('', '  <ItemGroup>\n    <Library Include="lib\\core_x64.lib" />\n  </ItemGroup>\n', '', True), ('', '', '#pragma comment(lib, "core_x64")\n', True)):
+            self.write('App.vcxproj', vcxproj('x64', settings=settings.format(name), body=body))
+            self.write('main.cpp', code)
+            self.assertEqual('x64-library' in self.codes('blocker'), linked, (name, body, code))
+        # An Arm64 copy only helps a build that asks for it.
+        self.library('lib/core_arm64.lib', 0xAA64)
+        for name, linked in (('core_x64.lib', True), ('core_$(Platform).lib', False)):
+            self.write('App.vcxproj', vcxproj('x64', settings=settings.format(name)))
+            self.write('main.cpp', '')
+            self.assertEqual('x64-library' in self.codes('blocker'), linked, name)
+
     def test_x64_files_that_the_build_downloads(self):
         self.write('App.vcxproj', vcxproj('x64'))
         host = 'https://example.com'
@@ -321,6 +336,17 @@ class FrameworkTests(unittest.TestCase):
                 refused(f'libs/Codec.dll: .*only for {arch}')
             self.write('libs/Codec.dll', make_pe('x86', clr=1))
             self.assertIn('diff', suggest(str(self.root)))
+        # Files that cannot be read from here. NuGet restores its own.
+        for tag, step in (('<HintPath>..\\..\\shared\\Core.dll</HintPath>', '../../shared/Core.dll'), ('<HintPath>..\\Core\\bin\\Release\\Core.dll</HintPath>', '../Core/bin/Release/Core.dll'),
+                          ('<HintPath>..\\packages\\Core.1.0\\lib\\net48\\Core.dll</HintPath>', None), ('<HintPath>..\\libs\\Old.dll</HintPath>\n      <EmbedInteropTypes>True</EmbedInteropTypes>', None)):
+            self.write('libs/Old.dll', make_pe('x86'))
+            self.write('App/App.csproj', csproj(app, f'  <ItemGroup>\n    <Reference Include="Core">\n      {tag}\n    </Reference>\n  </ItemGroup>\n'))
+            checks = [text for text in suggest(str(self.root))['steps'] if text.startswith('Check that ') and 'can run on Arm64' in text]
+            self.assertEqual([step in text for text in checks], [True] if step else [], tag)
+        (self.root / 'libs/Old.dll').unlink()
+        beside = '  <ItemGroup Condition="Exists(\'..\\..\\Beside\\Beside.csproj\')">\n    <ProjectReference Include="..\\..\\Beside\\Beside.csproj" />\n  </ItemGroup>\n'
+        self.write('App/App.csproj', csproj(app, beside))
+        self.assertIn('Check that ../Beside/Beside.csproj', ' '.join(suggest(str(self.root))['steps']))
         # The app loads these when it calls them.
         for tag in ('<Content Include="..\\native\\x64\\codec.dll">\n      <CopyToOutputDirectory>Always</CopyToOutputDirectory>\n    </Content>', '<None Update="..\\native\\**\\*.dll" CopyToOutputDirectory="PreserveNewest" />'):
             self.write('App/App.csproj', csproj(app, f'  <ItemGroup>\n    {tag}\n  </ItemGroup>\n'))
@@ -329,6 +355,11 @@ class FrameworkTests(unittest.TestCase):
             self.write('native/arm64/codec.dll', make_pe('arm64'))
             self.assertIn('diff', suggest(str(self.root)))
             (self.root / 'native/arm64/codec.dll').unlink()
+        self.write('native/' + 'a' * 150 + '.dll', make_pe('arm64'))
+        self.write('App/App.csproj', csproj(app, '  <ItemGroup>\n    <None Include="..\\native\\*a*a*a*a*a*a*b.dll" CopyToOutputDirectory="Always" />\n  </ItemGroup>\n'))
+        start = time.monotonic()
+        suggest(str(self.root))
+        self.assertLess(time.monotonic() - start, 5)
         self.write('App/App.csproj', csproj(app))
         self.write('native/x64/codec.dll', make_pe('x64'))
         self.assertIn('This repository has native/x64/codec.dll.', suggest(str(self.root))['steps'][-1])

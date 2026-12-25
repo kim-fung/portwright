@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Portwright">
+  <defs>
+    <linearGradient id="stem" x1="31" y1="45" x2="55" y2="110" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3243c2"/><stop offset="1" stop-color="#9486ff"/>
+    </linearGradient>
+    <linearGradient id="loop" x1="28" y1="28" x2="95" y2="86" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9affdf"/><stop offset=".48" stop-color="#50e4d0"/><stop offset="1" stop-color="#42a2ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="31" fill="#0b1526"/>
+  <path fill="url(#stem)" d="M29 52h23v43q0 4-4 7l-13 8q-6 3-6-4Z"/>
+  <path fill="url(#loop)" d="M29 65V38q0-15 15-15h30a32 32 0 1 1 0 64H60V66h14a11 11 0 1 0 0-22H56q-4 0-7 3L32 64q-3 3-3 1Z"/>
+</svg>

@@ -1,39 +1,83 @@
-"""Render excerpts from the offline CLI demo. Maintainers only: Pillow + Consolas."""
+"""Generate a rounded, animated walkthrough from the offline fixture (Windows + Pillow)."""
+from pathlib import Path
 import subprocess
 import sys
-import textwrap
-from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-root = Path(__file__).resolve().parents[1]
-font = ImageFont.truetype('consola.ttf', 23)
-bold = ImageFont.truetype('consolab.ttf', 23)
-command = 'python -m portwright suggest examples/desktop'
-output = subprocess.check_output([sys.executable, *command.split()[1:]], cwd=root, text=True)
+ROOT = Path(__file__).resolve().parents[1]
+INK, TEXT, MINT, MUTED = '#0b1526', '#f6faff', '#73efd1', '#a6bbd5'
+SIZE = (1200, 540)
+COMMAND = 'python -m portwright suggest examples/desktop'
+output = subprocess.check_output([sys.executable, *COMMAND.split()[1:]], cwd=ROOT, text=True)
 report, patch = output.split('PORTWRIGHT SUGGESTION ')
-frames = []
+warning = next(line.split(';')[0] for line in report.splitlines() if 'ps-list' in line)
+lines = patch.split('Before merging:')[0].splitlines()
+additions = [line for line in lines if line.startswith('+ ') and any(
+    key in line for key in ('"target"', '"arch"', '"arm64"', '"x64"', 'buildUniversalInstaller'))]
+assert len(additions) == 5
+scenes = [
+    ('Read the report', [(report.splitlines()[1], TEXT), ('', TEXT), (warning.split(' throws')[0], '#ffcf91'),
+                         ('  Throws' + warning.split(' throws')[1], '#ffcf91'),
+                         ('No lockfile in this example. Check transitive dependencies.', MUTED)]),
+    ('Diff excerpt · selected additions', [(line, MINT) for line in additions]),
+    ('Test on hardware', [(patch.splitlines()[1], TEXT), ('', TEXT),
+                          ('The packaging change leaves the ps-list issue unresolved.', '#ffcf91'),
+                          ('Test the feature that lists running apps.', MUTED)]),
+]
+logo = Image.open(ROOT / 'site/brand/icon.png').convert('RGBA').resize((60, 60), Image.Resampling.LANCZOS)
+mono = ImageFont.truetype('CascadiaMono.ttf', 27)
+label = ImageFont.truetype('segoeui.ttf', 23)
+bold = ImageFont.truetype('segoeuib.ttf', 26)
+mask = Image.new('1', SIZE)
+ImageDraw.Draw(mask).rounded_rectangle((0, 0, 1199, 539), 36, fill=1)
 
 
-def page(number, title, lines):
-    frame = Image.new('RGB', (1160, 610), '#101825')
+def render(index, typed, count):
+    title, rows = scenes[index]
+    frame = Image.new('RGB', SIZE, INK)
     draw = ImageDraw.Draw(frame)
-    draw.text((38, 26), f'PORTWRIGHT    /    {number} of 3    /    {title}', font=bold, fill='#75daf0')
-    draw.text((38, 81), '> ' + command, font=bold, fill='#fafbff')
-    y = 140
-    for line in lines:
-        color = '#84e3b8' if line.startswith('+') else '#ffb599' if line.startswith('-') else '#d9e1ef'
-        for part in textwrap.wrap(line, 83, replace_whitespace=False) or ['']:
-            draw.text((38, y), part, font=font, fill=color)
-            y += 30
-    assert y <= 560, (title, y)
-    draw.text((38, 558), 'Offline example   /   Output shortened   /   No files changed', font=font, fill='#98b0c8')
-    frames.append(frame)
+    frame.paste(logo, (33, 17), logo)
+    draw.text((104, 27), 'Portwright', TEXT, bold)
+    draw.text((274, 30), '/   ' + title, MUTED, label)
+    for i in range(3):
+        x = 1000 + 53 * i
+        draw.rounded_rectangle((x, 43, x + 40, 49), 3, fill=MINT if i == index else '#344761')
+    draw.line((0, 94, 1200, 94), '#263951')
+    draw.text((48, 134), '>', MINT, mono)
+    draw.text((85, 134), COMMAND[:typed], TEXT, mono)
+    if not count:
+        x = 88 + mono.getlength(COMMAND[:typed])
+        draw.rectangle((x, 135, x+12, 165), MINT)
+    for j, (line, color) in enumerate(rows[:count]):
+        assert mono.getlength(line) < 1104, line
+        draw.text((48, 207 + j*44), line, color, mono)
+    draw.text((48, 466), 'Offline walkthrough   /   Excerpts and annotations', MUTED, label)
+    draw.text((1152, 466), 'No files changed', MINT, label, anchor='ra')
+    return frame
 
 
-page(1, 'Check runtime dependencies', report.splitlines()[1:8])
-page(2, 'Review the proposed change', patch.splitlines()[0:2] + [''] + [
-    line for line in patch.split('Before merging:')[0].splitlines() if line.startswith(('+', '-')) and not line.startswith(('+++', '---'))
-    and any(key in line for key in ('nsis', 'arch', 'x64', 'arm64', 'buildUniversalInstaller'))])
-page(3, 'Test on hardware', patch.split('Before merging:')[1].strip().splitlines() + [''] + report.splitlines()[-5:-1])
-frames[0].save(root / 'docs/demo.gif', save_all=True, append_images=frames[1:], duration=[6500, 6500, 8000], loop=0)
+if __name__ == '__main__':
+    # A common palette avoids flickering or repainting unchanged text between frames.
+    stills = [render(i, len(COMMAND), len(rows)) for i, (_, rows) in enumerate(scenes)]
+    palette_image = Image.new('RGB', (1200, 1620))
+    for i, image in enumerate(stills):
+        palette_image.paste(image, (0, 540*i))
+    palette = palette_image.quantize(colors=255)
+    frames, delays = [], []
+
+    def add(image, duration):
+        frame = image.quantize(palette=palette, dither=Image.Dither.NONE)
+        frame.paste(255, mask=mask.point(lambda x: 0 if x else 255))
+        frames.append(frame)
+        delays.append(duration)
+
+    for length in range(0, len(COMMAND), 3):
+        add(render(0, length, 0), 80)
+    for i, (_, rows) in enumerate(scenes):
+        for j in range(1, len(rows)):
+            if rows[j-1][0]:
+                add(render(i, len(COMMAND), j), 230)
+        add(stills[i], 4200)
+    frames[0].save(ROOT / 'docs/demo.gif', save_all=True, append_images=frames[1:], duration=delays,
+                   loop=0, transparency=255, optimize=False, disposal=1)

@@ -504,8 +504,11 @@ X64_RULE = re.compile(r"<\?\s*(else)?if\b[^?]*=\s*\"?(x64|amd64)\b|\bProcessorAr
 def installer_findings(source, files) -> list[dict]:
     """Installers that refuse Windows on Arm, list x64 files by name, or have rules only for x64."""
     found, named, ruled = [], [], []
+    # One installer can be split over several files, so a rule for Arm64 in any file of a folder counts for all of them.
+    packages = [path for path in files if PACKAGE_RULES.search(path) and source.sizes.get(path, 0) < 1_000_000 and not THIRD_PARTY.search(path)]
+    ready = {posixpath.dirname(path) for path in packages if "arm64" in source.read(path).lower()}
     for path in files:
-        if PACKAGE_RULES.search(path) and source.sizes.get(path, 0) < 1_000_000 and not THIRD_PARTY.search(path) and "arm64" not in source.read(path).lower():
+        if path in packages and posixpath.dirname(path) not in ready:
             ruled += [evidence(path, number, line) for number, line in enumerate(source.read(path).splitlines(), 1)
                       if X64_RULE.search(line) and not is_comment(line)][:1]
         if path.lower().endswith((".wxs", ".iss", ".nsi")) and source.sizes.get(path, 0) < 1_000_000:

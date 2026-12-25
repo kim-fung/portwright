@@ -43,7 +43,8 @@ def main():
         except (OSError, ValueError, LookupError) as error:
             problems.append(f'{target.name}: {error}')
             continue
-        print(render_inspection(report))
+        # GitHub also reads the old form of commands, such as ##[error], from file names.
+        print(render_inspection(report).replace('##[', '## ['))
         append('GITHUB_STEP_SUMMARY', render_inspection(report, markdown=True) + '\n')
         checked = any(item['role'] in ('main', 'required') for item in report['files'])
         if report['required_mismatches'] or not checked:

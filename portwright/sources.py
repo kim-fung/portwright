@@ -64,7 +64,7 @@ class LocalSource:
         # MSBuild also uses these when they are in a parent folder.
         self.outside = {path.name.lower() for parent in self.root.parents for path in (parent / name for name in SHARED_SETTINGS) if path.is_file()}
         for directory, dirs, files in os.walk(self.root, followlinks=False):
-            if "CMakeCache.txt" in files and Path(directory) != self.root:
+            if "CMakeCache.txt" in files and "CMakeLists.txt" not in files and Path(directory) != self.root:
                 # A build folder. CMake writes Visual Studio projects there that are not part of the source.
                 dirs[:] = []
                 continue
@@ -189,10 +189,11 @@ class GitHubSource:
         if not self.release or release_state(self.release)["state"] == "no-windows-download":
             # Some projects only publish previews, or release other parts on their own.
             try:
-                recent = [item for item in self._api(f"repos/{repository}/releases?per_page=15") if release_state(item)["windows"]]
+                every = self._api(f"repos/{repository}/releases?per_page=15")
             except LookupError:
-                recent = []
-            self.release = next((item for item in recent if not item.get("prerelease")), recent[0] if recent else self.release)
+                every = []
+            recent = [item for item in every if release_state(item)["windows"]]
+            self.release = next((item for item in recent if not item.get("prerelease")), recent[0] if recent else self.release or (every[0] if every else {}))
 
     @staticmethod
     def _open(url: str, headers: dict, limit: int = MAX_FILE) -> bytes:

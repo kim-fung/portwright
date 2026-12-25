@@ -17,6 +17,14 @@ def _diff(path, before, after):
     return "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
 
 
+def _needs_change(maker, source, report) -> bool:
+    try:
+        maker(source, source.checked, report)
+    except ValueError as error:
+        return "already" not in str(error)
+    return True
+
+
 def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     if not Path(target).is_dir():
         raise ValueError("`suggest` needs a folder on this computer. Clone the repository first.")
@@ -27,9 +35,13 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
         raise ValueError("No supported app was found. Run `portwright check` for details.")
     if ci and report["app"]["id"] == "electron":
         raise ValueError("Electron apps can build x64 and Arm64 in the same job. Use `suggest` without --ci.")
-    # Other apps set the processor in the build command, so their build job is what has to change.
-    maker = workflow_suggest.suggest if ci else MAKERS.get(report["app"]["id"], workflow_suggest.suggest)
-    result = {"combined_reason": None, "steps": [], **maker(source, source.checked, report)}
+    maker = MAKERS.get(report["app"]["id"])
+    if ci or not maker:
+        # Other apps set the processor in the build command, so their build job is what has to change.
+        change = workflow_suggest.suggest(source, source.checked, report, unchanged=bool(maker) and _needs_change(maker, source, report))
+    else:
+        change = maker(source, source.checked, report)
+    result = {"combined_reason": None, "steps": [], **change}
     for path, before, after in result.get("edits", ()):
         if path.lower().endswith(("proj", ".manifest", ".slnx")):
             try:

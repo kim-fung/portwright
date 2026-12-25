@@ -1,0 +1,11 @@
+# Third test: fingerprints
+
+A separate AI agent picked 50 apps that we hadn't used before and worked out the right answer for each one. We publish the fingerprints of its files here before we run `check` on the apps and before we open the answers. After the test, we'll publish the files themselves. Anyone can then compare the fingerprints and see that nothing was changed.
+
+```text
+457be16f44cbbbbca98d5ec079f9e83315f4a794b5d3a9ceee4fa5d2cdc99619  key.json
+dd590a30ad3b75e5a0109c171781df4648889c7057dff5522339fe39761fdf58  hidden-repos.txt
+14b92f49e9331de6174421c16345f24df11077c26de0575b9efcb418049e7d0a  rule.md
+```
+
+These are SHA-256 hashes of the answers, the list of apps with their commits, and the rules for picking and judging them.

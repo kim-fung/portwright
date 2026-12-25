@@ -140,6 +140,13 @@ class CheckTests(unittest.TestCase):
             self.assertIn(source.revision, raw.call_args.args[0])
             api.assert_called_once_with('repos/owner/repo/git/blobs/blob')
 
+    def test_rate_limit_says_when_to_try_again(self):
+        for left, headers, wanted in ((590, {}, 'Try again in 10 minutes, or set GITHUB_TOKEN'), (-5, {'Authorization': 'Bearer secret'}, r'Try again in 1 minute\.$'), (None, {}, 'Try again later')):
+            limits = {} if left is None else {'X-RateLimit-Reset': str(int(sources.time.time()) + left)}
+            failure = sources.urllib.error.HTTPError('url', 403, 'limit', limits, io.BytesIO())
+            with patch.object(sources.OPENER, 'open', side_effect=failure), self.assertRaisesRegex(ValueError, wanted):
+                GitHubSource._open('https://api.github.com/a', headers)
+
     def test_token_is_not_sent_to_another_host(self):
         request = sources.urllib.request.Request('https://api.github.com/a', headers={'Authorization': 'Bearer secret'})
         for url, kept in (('https://api.github.com/b', True), ('https://example.com/b', False), ('http://api.github.com/b', False)):

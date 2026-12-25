@@ -4,8 +4,10 @@ import base64
 import concurrent.futures
 import io
 import json
+import math
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -124,7 +126,11 @@ class GitHubSource:
             if error.code == 404:
                 raise LookupError(f"Not found: {url}") from error
             if error.code in {403, 429}:
-                raise ValueError("GitHub's rate limit was reached; set GITHUB_TOKEN and retry.") from error
+                reset = (error.headers or {}).get("X-RateLimit-Reset", "")
+                minutes = max(1, math.ceil((int(reset) - time.time()) / 60)) if reset.isdigit() else 0
+                wait = f"Try again in {minutes} minute{'s' if minutes > 1 else ''}" if minutes else "Try again later"
+                more = "" if "Authorization" in headers else ", or set GITHUB_TOKEN for a higher limit"
+                raise ValueError(f"GitHub's rate limit was reached. {wait}{more}.") from error
             raise ValueError(f"GitHub request failed with HTTP {error.code}: {url}") from error
         except urllib.error.URLError as error:
             raise ValueError(f"GitHub could not be reached: {error.reason}") from error

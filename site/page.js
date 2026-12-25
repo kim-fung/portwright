@@ -52,6 +52,20 @@ function findings(result, title, level) {
   return [element('h3', title), list];
 }
 
+function choices(result) {
+  const node = element('p', '', { className: 'where' });
+  node.append('App: ', place(result, { path: result.app.app }));
+  if (!result.other_apps.length) return [node];
+  node.append('. Not the right one? Check ');
+  for (const [index, path] of result.other_apps.slice(0, 4).entries()) {
+    if (index) node.append(', ');
+    const button = element('button', path.split('/').pop(), { type: 'button', className: 'plain', title: path });
+    button.addEventListener('click', () => run({ repository: result.target, app: path }, path));
+    node.append(button);
+  }
+  return [node];
+}
+
 function limits(items) {
   const details = element('details');
   const list = element('ul');
@@ -65,7 +79,7 @@ function showCheck(result) {
   const target = element('div', '', { className: 'target' });
   target.append(link(name, result.target));
   if (result.app) target.append(element('span', result.app.name));
-  const parts = [target, element('h2', result.smallest_change)];
+  const parts = [target, element('h2', result.smallest_change), ...(result.app ? choices(result) : [])];
   if (result.targets.length) {
     const list = element('ul');
     for (const item of result.targets.slice(0, 3)) {

@@ -140,6 +140,12 @@ class CheckTests(unittest.TestCase):
             self.assertIn(source.revision, raw.call_args.args[0])
             api.assert_called_once_with('repos/owner/repo/git/blobs/blob')
 
+    def test_token_is_not_sent_to_another_host(self):
+        request = sources.urllib.request.Request('https://api.github.com/a', headers={'Authorization': 'Bearer secret'})
+        for url, kept in (('https://api.github.com/b', True), ('https://example.com/b', False)):
+            following = sources._SameHost().redirect_request(request, io.BytesIO(), 302, 'Found', {}, url)
+            self.assertEqual(following.has_header('Authorization'), kept)
+
     def test_missing_lockfile_is_not_reported_as_clean(self):
         self.write("package.json", manifest())
         report = check(str(self.root))

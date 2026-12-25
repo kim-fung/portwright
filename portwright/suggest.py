@@ -5,7 +5,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from .check import check_source, render_check
+from .check import check_source, render_check, visible
 from .frameworks import cpp_suggest, dotnet_suggest, electron_builder
 from .frameworks.common import source_files
 from .sources import LocalSource
@@ -18,8 +18,9 @@ def _diff(path, before, after):
     return "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
 
 
-def suggest(target: str) -> dict:
+def suggest(target: str, app: str | None = None) -> dict:
     source = LocalSource(Path(target))
+    source.chosen = app.replace("\\", "/") if app else None
     report = check_source(source)
     if not report["app"]:
         raise ValueError("No supported app was found. Run `portwright check` for details.")
@@ -42,7 +43,7 @@ def render_suggestion(result: dict, *, include_diff: bool = True) -> str:
     diff = result["diff"].replace("\r\n", "\n").replace("\ufeff", "").rstrip("\n")
     lines = [render_check(result["report"]), f"PORTWRIGHT SUGGESTION {result['path']} (not applied)", result["effect"], ""]
     if include_diff and diff:
-        lines += [diff, ""]
+        lines += [*map(visible, diff.split("\n")), ""]
     if result["steps"]:
         lines += ["Then:", *(f"{number}. {step}" for number, step in enumerate(result["steps"], 1))]
     return "\n".join(lines) + "\n"

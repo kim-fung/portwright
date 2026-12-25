@@ -12,6 +12,13 @@ ELSEWHERE = {"torch", "torchvision"}
 REQUIREMENTS = re.compile(r"(^|/)(requirements[^/]*\.(txt|in)|pyproject\.toml|setup\.(py|cfg)|Pipfile|environment\.ya?ml)$", re.I)
 
 
+def _elsewhere(line):
+    """Whether a requirement's marker excludes Windows."""
+    marker = line.partition(";")[2]
+    match = re.search(r"(?:sys_platform|platform_system|os_name)\s*(==|!=)\s*[\"'](\w+)", marker)
+    return bool(match) and (match[1] == "==") != (match[2].lower() in ("win32", "windows", "nt"))
+
+
 def assess(source, files, repository_name=""):
     code = [path for path in files if path.endswith((".py", ".pyw"))]
     if not code:
@@ -28,8 +35,9 @@ def assess(source, files, repository_name=""):
             packaged.append(at(path, text, match[0]))
     if not packaged:
         return technology("python", "Python", "preview", declared, app=None)
+    packaged.sort(key=lambda item: item["path"] != getattr(source, "chosen", None))
     tool = next((match[1] for item in packaged if (match := PACKAGER.search(item["excerpt"]))), "PyInstaller")
-    targets = [item for item in script_lines(source, files, re.compile(r"windows-11(-vs\d+)?-arm\b|win(dows)?[-_]?arm64", re.I))]
+    targets = [item for item in script_lines(source, files, re.compile(r"windows-11(-vs\d+)?-arm\b|(?<![a-z])win(dows)?[-_]?arm64", re.I))]
     findings = []
     if not targets:
         findings.append(finding("build-on-arm", "action", "No Windows Arm64 build was found",
@@ -39,7 +47,7 @@ def assess(source, files, repository_name=""):
         text = source.read(path)
         for number, line in enumerate(text.splitlines(), 1):
             match = re.match(r"""\s*["']?([A-Za-z][\w.-]*)(\[[^\]]*\])?\s*(["',;#]|[=<>!~]=?|\^|$|\s*=\s*["'{])""", line)
-            name = re.sub(r"[_.]+", "-", match[1]).lower() if match else ""
+            name = re.sub(r"[_.]+", "-", match[1]).lower() if match and not _elsewhere(line) else ""
             where = [{"path": path, "line": number, "excerpt": line.strip()[:160]}]
             if name in WITHOUT_ARM64:
                 findings.append(finding("wheel-without-arm64", "blocker", f"{match[1]} has no Windows Arm64 wheel on PyPI",
@@ -48,6 +56,6 @@ def assess(source, files, repository_name=""):
                 findings.append(finding("wheel-elsewhere", "review", f"{match[1]} has no Windows Arm64 wheel on PyPI",
                                         "Check the project's own download index for Arm64 builds.", where, "dependency"))
     findings = list({item["title"]: item for item in findings}.values())
-    result = technology("python", f"Python ({tool})", "preview", [item["path"] for item in packaged[:3]], targets, findings, app=packaged[0]["path"], desktop=True)
+    result = technology("python", f"Python ({tool})", "preview", [item["path"] for item in packaged[:3]], targets, findings, app=packaged[0]["path"], desktop=True, program=True)
     result["limits"].append("Only direct requirements were compared with a short list of packages. Install the rest with Arm64 Python to be sure.")
     return result

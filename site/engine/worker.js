@@ -29,9 +29,9 @@ async function download(urls, check) {
   await Promise.all(Array.from({ length: Math.min(16, urls.length) }, worker));
 }
 
-async function check(repository) {
+async function check(repository, app) {
   const { web } = await engine;
-  const run = web.Check(repository);
+  const run = web.Check(repository, app);
   try {
     for (let step = 0; step < 200; step++) {
       const reply = JSON.parse(run.step());
@@ -63,7 +63,7 @@ onmessage = async ({ data }) => {
   try {
     engine ??= start();
     await engine;
-    postMessage(data.file ? await inspect(data.file) : await check(data.repository));
+    postMessage(data.file ? await inspect(data.file) : await check(data.repository, data.app));
   } catch (error) {
     engine = undefined;
     postMessage({

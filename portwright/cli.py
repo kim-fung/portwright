@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check", help="Find what a project needs for Windows on Arm.")
     checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
+    checking.add_argument("--app", metavar="PROJECT", help="Project file to check when a repository holds several apps.")
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
     inspect = commands.add_parser('inspect', help='Check whether a built Windows app and its DLLs are native Arm64.')
     inspect.add_argument('target', type=Path, help='App folder, ZIP, or one EXE or DLL. Nothing is run.')
@@ -37,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     formats.add_argument('--markdown', action='store_true')
     suggestion = commands.add_parser("suggest", help="Print a project change that adds or turns on Windows Arm64.")
     suggestion.add_argument("target", help="Local directory. It is never modified.")
+    suggestion.add_argument('--app', metavar='PROJECT', help='Project file to change when a repository holds several apps.')
     suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')
     initialize = commands.add_parser('init', help='Create an experimental workflow workspace.')
     initialize.add_argument('destination', type=Path)
@@ -75,10 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == 'init':
             output = init_workspace(args.destination)
         elif args.command == "check":
-            report = check(args.target)
+            report = check(args.target, args.app)
             output = json.dumps(report, indent=2) + "\n" if args.json else render_check(report)
         elif args.command == "suggest":
-            result = suggest(args.target)
+            result = suggest(args.target, args.app)
             output = render_suggestion(result, include_diff=args.format == 'text')
             if args.format == 'patch':
                 print(output, end='', file=sys.stderr)
@@ -126,6 +128,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(output, end="")
         return 0
+    except RecursionError:
+        print("portwright: a project file is nested too deeply to read.", file=sys.stderr)
+        return 1
     except (OSError, ValueError, LookupError, TypeError, ET.ParseError, subprocess.SubprocessError) as error:
         print(f"portwright: {error}", file=sys.stderr)
         return 1

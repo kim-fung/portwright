@@ -30,6 +30,19 @@ def decode(data: bytes) -> str:
     return data.decode("utf-8-sig", errors="replace")
 
 
+class _SameHost(urllib.request.HTTPRedirectHandler):
+    """Never send the GitHub token to another host."""
+
+    def redirect_request(self, request, response, code, message, headers, url):
+        following = super().redirect_request(request, response, code, message, headers, url)
+        if following and urllib.parse.urlsplit(url).netloc != urllib.parse.urlsplit(request.full_url).netloc:
+            following.remove_header("Authorization")
+        return following
+
+
+OPENER = urllib.request.build_opener(_SameHost)
+
+
 class LocalSource:
     remote = False
     truncated = False
@@ -42,16 +55,23 @@ class LocalSource:
             raise ValueError("The target must be a directory.")
         self.label = str(self.root)
         self.release = None
-        self.files, self.sizes = [], {}
+        self.files, self.sizes, self.skipped = [], {}, 0
         for directory, dirs, files in os.walk(self.root, followlinks=False):
             dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS
                              and not (Path(directory) / name).is_symlink())
             for name in sorted(files):
                 path = Path(directory) / name
-                if not path.is_symlink():
-                    relative = path.relative_to(self.root).as_posix()
-                    self.files.append(relative)
-                    self.sizes[relative] = path.stat().st_size
+                try:
+                    if path.is_symlink():
+                        continue
+                    size = path.stat().st_size
+                except OSError:
+                    # Some names, such as "readme.", cannot be opened on Windows.
+                    self.skipped += 1
+                    continue
+                relative = path.relative_to(self.root).as_posix()
+                self.files.append(relative)
+                self.sizes[relative] = size
 
     def prefetch(self, names):
         pass
@@ -94,7 +114,7 @@ class GitHubSource:
     def _open(url: str, headers: dict, limit: int = MAX_FILE) -> bytes:
         request = urllib.request.Request(url, headers={"User-Agent": "portwright", **headers})
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with OPENER.open(request, timeout=30) as response:
                 data = response.read(limit + 1)
         except urllib.error.HTTPError as error:
             if error.code == 404:

@@ -32,6 +32,7 @@ The image library it uses, Magick.NET, already includes Arm64 files.
 ## What we did not test
 
 - Video and document conversion. The bundled `ffmpeg.exe` and `gswin64c.exe` are x64. They run as separate programs, which Windows can emulate.
+- The AnyCPU build on an x64 PC. It ran there as a 32-bit app and now runs as a 64-bit one.
 - The right-click menu, the installer and updates. The app's release also has x64 and x86 builds, which this change does not affect.
 - Speed or battery life.
 

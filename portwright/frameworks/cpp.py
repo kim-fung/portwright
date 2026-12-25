@@ -4,157 +4,186 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
-from .common import THIRD_PARTY, at, cpu_specific_code, evidence, finding, imported, script_lines, technology
 from ..discovery import _project
+from .common import (HELPER, NOT_AN_APP, THIRD_PARTY, at, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
+                     node_at, read_xml, script_lines, simple, technology)
 
-ARM_PLATFORMS = ("arm64", "arm64ec")
-NOT_AN_APP = re.compile(r"(^|[/._-])(unit|g)?(tests?|testing|benchmarks?|samples?|demo|examples?|fuzz\w*|setup|installer|uninstall\w*)([/._-]|proj|$)", re.I)
+ARM_PLATFORMS = {"arm64", "arm64ec"}
+OLD_TOOLSET = re.compile(r"v(90|100|110|120|140)(_|$)|v141_xp$")
+X64_NAME = re.compile(r"(?<![a-z0-9])(x64|amd64|win64)(?![a-z0-9])", re.I)
 
 
-def _name(element):
-    return element.tag.rsplit("}", 1)[-1]
+class Project:
+    """The parts of a .vcxproj that decide where it can be built. MSBuild is not evaluated."""
 
+    def __init__(self, source, path, files):
+        self.path = self.defined_in = path
+        self.root = read_xml(source, path)
+        self.pairs = self._pairs(self.root)
+        if self.root and not self.pairs:
+            # Some repositories keep the platform list in a shared property sheet.
+            for name in imported(source, files, path):
+                self.pairs = self._pairs(read_xml(source, name))
+                if self.pairs:
+                    self.defined_in = name
+                    break
+        self.platforms = {name.rpartition("|")[2].strip().lower() for name in self.pairs}
+        nodes = list(self.root.iter()) if self.root else []
+        self.kinds = {node.text.strip() for node in nodes if node.name == "ConfigurationType"}
+        if nodes and not self.kinds:
+            shared = [read_xml(source, name) for name in imported(source, files, path)]
+            self.kinds = {node.text.strip() for root in shared if root for node in root.iter() if node.name == "ConfigurationType"}
+        self.old_toolsets = {node.text.strip(): node for node in nodes if node.name == "PlatformToolset" and OLD_TOOLSET.match(node.text.strip())}
+        self.names = {simple(PurePosixPath(path).stem), *(simple(node.text) for node in nodes if node.name in ("TargetName", "ProjectName", "RootNamespace"))}
+        self.assembly = [node for node in nodes if node.name in ("MASM", "NASM", "YASM", "CustomBuild") and node.get("Include").lower().endswith((".asm", ".s"))]
+        self.linked = [node for group in nodes if group.name in ("ItemDefinitionGroup", "PropertyGroup") and "x64" in group.get("Condition").lower()
+                       for node in group.iter() if node.name in ("AdditionalDependencies", "AdditionalLibraryDirectories", "LibraryPath")
+                       and any(X64_NAME.search(part) and "$(platform)" not in part.lower() for part in node.text.split(";"))]
 
-def _read(source, path, files=()):
-    text = source.read(path)
-    if "<!DOCTYPE" in text or "<!ENTITY" in text:
-        return None
-    try:
-        root = ET.fromstring(re.sub(r"^\s*<\?xml[^>]*\?>", "", text))
-    except ET.ParseError:
-        return None
-    configurations = [item.get("Include") or "" for item in root.iter() if _name(item) == "ProjectConfiguration"]
-    if not configurations:
-        # Some repositories keep the platform list in a shared property sheet.
-        for name in imported(source, files, path, text):
-            shared = source.read(name)
-            if "ProjectConfiguration " in shared:
-                return {**(_read(source, name) or {}), "path": path, "defined_in": name, "text": shared, "kinds": re.findall(r"<ConfigurationType>\s*(\w+)", text)}
-    kinds = [(item.text or "").strip() for item in root.iter() if _name(item) == "ConfigurationType"]
-    assembly = [item.get("Include") or "" for item in root.iter()
-                if _name(item) in ("MASM", "NASM", "YASM", "CustomBuild") and (item.get("Include") or "").lower().endswith((".asm", ".s"))]
-    linked = []
-    for group in root.iter():
-        if _name(group) in ("ItemDefinitionGroup", "PropertyGroup") and "x64" in (group.get("Condition") or "").lower():
-            for item in group.iter():
-                if _name(item) in ("AdditionalDependencies", "AdditionalLibraryDirectories", "LibraryPath"):
-                    linked += [part.strip() for part in (item.text or "").split(";")
-                               if re.search(r"(?<![a-z0-9])(x64|amd64|win64)(?![a-z0-9])", part, re.I) and "$(platform)" not in part.lower()]
-    return {"path": path, "defined_in": path, "text": text, "configurations": configurations, "kinds": kinds, "assembly": assembly,
-            "linked": list(dict.fromkeys(linked)),
-            "platforms": {item.split("|")[-1].lower() for item in configurations}}
+    @staticmethod
+    def _pairs(root):
+        return {node.get("Include"): node for node in root.iter() if node.name == "ProjectConfiguration"} if root else {}
+
+    @property
+    def builds_arm64(self):
+        return bool(ARM_PLATFORMS & self.platforms)
 
 
 def assess_msbuild(source, files, repository_name=""):
-    paths = [path for path in files if path.lower().endswith(".vcxproj")][:120]
+    paths = [path for path in files if path.lower().endswith(".vcxproj")][:200]
     if not paths:
         return None
     source.prefetch(paths)
-    projects = [item for item in (_read(source, path, files) for path in paths) if item and item.get("platforms")]
-    own = [item for item in projects if not THIRD_PARTY.search(item["path"]) and not NOT_AN_APP.search(item["path"])]
-    apps = [item for item in own if {"Application", "DynamicLibrary"} & set(item["kinds"])]
+    projects = [item for item in (Project(source, path, files) for path in paths) if item.pairs]
+    apps = [item for item in projects if {"Application", "DynamicLibrary"} & item.kinds and (
+        item.path == getattr(source, "chosen", None) or not THIRD_PARTY.search(item.path) and not NOT_AN_APP.search(item.path))]
     if not apps:
         return technology("msbuild", "C++ (Visual Studio)", "supported", paths, app=None)
+    wanted = simple(repository_name)
 
     def score(item):
-        name = re.sub(r"[^a-z0-9]", "", PurePosixPath(item["path"]).stem.lower())
-        wanted = re.sub(r"[^a-z0-9]", "", repository_name.lower())
-        return (bool(wanted) and name == wanted, "Application" in item["kinds"], bool(wanted) and (wanted in name or name in wanted), "x64" in item["platforms"], -item["path"].count("/"), len(item["text"]))
+        like = likeness(wanted, item.names)
+        return (like == 1, "Application" in item.kinds, not HELPER.search(PurePosixPath(item.path).stem), like, "x64" in item.platforms,
+                -item.path.count("/"), sum(1 for _ in item.root.iter()))
 
-    main = max(apps, key=score)
+    main = choose(source, apps, lambda item: item.path, score)
     targets, findings = [], []
-    arm = [pair for pair in main["configurations"] if pair.split("|")[-1].lower() in ARM_PLATFORMS]
-    if arm:
-        targets.append(at(main["defined_in"], main["text"], f'"{next((item for item in arm if item.lower().startswith("release|")), arm[-1])}"'))
+    name = PurePosixPath(main.path).name
+    if main.builds_arm64:
+        arm = [pair for pair in main.pairs if pair.rpartition("|")[2].strip().lower() in ARM_PLATFORMS]
+        pair = next((item for item in arm if item.lower().startswith("release|")), arm[-1])
+        targets.append(node_at(source, main.defined_in, main.pairs[pair]))
         solutions = [path for path in files if path.lower().endswith((".sln", ".slnx")) and not THIRD_PARTY.search(path)]
-        if solutions and not any(re.search(r"\|\s*ARM64|\"ARM64", source.read(path), re.I) for path in solutions[:8]):
+        if solutions and not any(re.search(r"\|[ \t]*ARM64|\"ARM64", source.read(path), re.I) for path in solutions[:8]):
             findings.append(finding("solution-without-arm64", "action", "The project defines ARM64, but no solution file does",
                                     "In Visual Studio, open Configuration Manager and add ARM64 as a solution platform.",
                                     [{"path": path, "line": None, "excerpt": ""} for path in solutions[:3]], "target"))
-        if main["defined_in"] == main["path"]:
-            findings += _configured_issues(files, main)
+        if main.defined_in == main.path:
+            findings += _configured_issues(source, files, main)
     else:
-        pair = next((item for item in main["configurations"] if item.lower().endswith("|x64")), None) or next(iter(main["configurations"]), "")
-        findings.append(finding("add-arm64-platform", "action", f"{PurePosixPath(main['path']).name} has no ARM64 configuration",
+        pair = next((node for pair, node in main.pairs.items() if pair.lower().endswith("|x64")), next(iter(main.pairs.values())))
+        findings.append(finding("add-arm64-platform", "action", f"{name} has no ARM64 configuration",
                                 "In Visual Studio, open Configuration Manager, add the ARM64 platform and copy settings from x64."
-                                if "x64" in main["platforms"] else "Add ARM64 in Configuration Manager. The project is 32-bit only, so check pointer-size assumptions too.",
-                                [at(main["defined_in"], main["text"], f'"{pair}"')], "target"))
-    missing = [item for item in projects if item is not main and "x64" in item["platforms"] and not set(ARM_PLATFORMS) & item["platforms"]
-               and not NOT_AN_APP.search(item["path"])]
+                                if "x64" in main.platforms else "Add ARM64 in Configuration Manager. The project is 32-bit only, so check pointer-size assumptions too.",
+                                [node_at(source, main.defined_in, pair)], "target"))
+        if main.assembly:
+            findings.append(finding("x64-assembly", "blocker", f"{count(len(main.assembly), 'assembly file is', 'assembly files are')} part of the build",
+                                    "Replace each with C++ or Arm64 assembly, or build without it on Arm64 if there is a C++ fallback.",
+                                    [node_at(source, main.path, node) for node in main.assembly], "code"))
+        if main.old_toolsets:
+            findings.append(finding("old-toolset", "review", f"The project uses {' and '.join(sorted(main.old_toolsets))}, which cannot build Arm64 desktop apps",
+                                    "Choose v143 or newer for the ARM64 configuration. x64 and x86 can keep the old toolset.",
+                                    [node_at(source, main.path, node) for node in main.old_toolsets.values()], "target"))
+        if main.linked:
+            findings.append(finding("x64-library-path", "review", f"{count(len(main.linked), 'library setting names', 'library settings name')} an x64 folder or file",
+                                    "Build or download the Arm64 version of each library and point the ARM64 configuration at it.",
+                                    [node_at(source, main.path, node) for node in main.linked], "dependency"))
+    missing = [item for item in projects if item is not main and "x64" in item.platforms and not item.builds_arm64 and not NOT_AN_APP.search(item.path)]
     if missing:
-        findings.append(finding("other-projects", "review", f"{len(missing)} other C++ project(s) have x64 but not ARM64",
+        findings.append(finding("other-projects", "review", f"{count(len(missing), 'other C++ project has', 'other C++ projects have')} x64 but not ARM64",
                                 "Add ARM64 to each one the app needs, including static libraries.",
-                                [{"path": item["path"], "line": None, "excerpt": ""} for item in missing], "target"))
-    if not arm and main["assembly"]:
-        findings.append(finding("x64-assembly", "blocker", f"{len(main['assembly'])} assembly file(s) are part of the build",
-                                "Replace each with C++ or Arm64 assembly, or build without it on Arm64 if there is a C++ fallback.",
-                                [at(main["path"], main["text"], name) for name in main["assembly"]], "code"))
-    linked = [(item, name) for item in ([main] if not arm else []) for name in item["linked"]]
-    if linked:
-        findings.append(finding("x64-library-path", "review", f"{len(linked)} library path(s) or file(s) are named for x64",
-                                "Build or download the Arm64 version of each library and point the ARM64 configuration at it.",
-                                [at(item["path"], item["text"], name) for item, name in linked], "dependency"))
+                                [{"path": item.path, "line": None, "excerpt": ""} for item in missing], "target"))
     code, coverage = cpu_specific_code(source, files)
     if targets:
         # An Arm64 configuration suggests this code already has a path. Keep it visible, not blocking.
         code = [{**item, "level": "review"} for item in code]
-    result = technology("msbuild", "C++ (Visual Studio)", "supported", [main["path"], *(item["path"] for item in apps if item is not main)],
-                        targets, findings + code, app=main["path"], desktop=True)
+    result = technology("msbuild", "C++ (Visual Studio)", "supported", [main.path, *(item.path for item in apps if item is not main)],
+                        targets, findings + code, app=main.path, desktop=True, program="Application" in main.kinds)
     result["limits"].append(f"{coverage}. MSBuild was not evaluated, so imported settings can be missed.")
     return result
 
 
-def _configured_issues(files, main):
+def _configured_issues(source, files, main):
     """Reuse the precompiled-header and missing-library rules from the detailed workflow."""
     try:
-        _, issues = _project(main["path"], main["text"], None, {path.casefold() for path in files})
+        _, issues = _project(main.path, source.read(main.path), None, {path.casefold() for path in files})
     except (ValueError, KeyError, ET.ParseError):
         return []
     return [finding(item["code"], "action", item["title"], item["why"], item["evidence"][:4], "target") for item in issues]
 
 
+COMMAND = re.compile(r"^[ \t]*((?:\w+_)?add_executable|add_library|project)[ \t]*\(\s*([^\s()]+)([^()]*)", re.M | re.I)
+
+
+def _cmake_programs(source, lists):
+    """Programs and shared libraries, as (name, evidence, whether it is a program)."""
+    found, project = [], ""
+    for path in lists:
+        text, local = source.read(path), ""
+        for match in COMMAND.finditer(text):
+            command, name = match[1].lower(), match[2].strip('"')
+            if command == "project":
+                local = name
+                project = project or name
+                continue
+            name = re.sub(r"\$\{(?:CMAKE_)?PROJECT_NAME\}", local or project, name)
+            if NOT_AN_APP.search(path) or NOT_AN_APP.search(name) or re.search(r"\b(IMPORTED|ALIAS)\b", match[3]):
+                continue
+            if command != "add_library" or re.search(r"\b(SHARED|MODULE)\b", match[3]):
+                found.append((name, at(path, text, match[0].strip().split("\n")[0]), command != "add_library"))
+    return found
+
+
 def assess_cmake(source, files, repository_name=""):
-    lists = [path for path in files if path.rsplit("/", 1)[-1].lower() == "cmakelists.txt" and not THIRD_PARTY.search(path)]
+    lists = [path for path in files if path.rsplit("/", 1)[-1].lower() == "cmakelists.txt" and not THIRD_PARTY.search(path) and source.sizes.get(path, 0) < 1_000_000]
     if not lists:
         return None
-    lists = sorted(lists, key=lambda path: (path.count("/"), path))[:40]
+    # Some projects define their programs in included files.
+    lists += [path for path in files if re.search(r"(^|/)(?!Find)[^/]+\.cmake$", path) and not THIRD_PARTY.search(path) and source.sizes.get(path, 0) < 200_000]
+    lists = sorted(lists, key=lambda path: (path.endswith(".cmake"), path.count("/"), path))[:120]
     presets = [path for path in files if re.search(r"(^|/)CMake(User)?Presets\.json$", path, re.I)]
     source.prefetch([*lists, *presets])
-    programs = []
-    for path in lists:
-        text = source.read(path)
-        match = re.search(r"^\s*(add_executable|qt\d?_add_executable|kde_add_executable|wx_add_executable)\s*\(\s*([^\s)]+)", text, re.M | re.I)
-        if match and not NOT_AN_APP.search(path) and not NOT_AN_APP.search(match[2]):
-            programs.append(at(path, text, match[0].strip()))
+    programs = _cmake_programs(source, lists)
     if not programs:
         return technology("cmake", "C++ (CMake)", "preview", lists, app=None)
-    targets, x64 = [], []
-    arm = re.compile(r"-A\s*\"?ARM64|GENERATOR_PLATFORM\S*ARM64|arm64-windows|(amd64|x64|x86)_arm64|vcvars\w*arm64|win(dows)?[-_]?arm64", re.I)
-    for item in script_lines(source, files, arm):
-        targets.append(item)
+    wanted = simple(repository_name)
+    main = choose(source, programs, lambda item: item[1]["path"], lambda item: (
+        likeness(wanted, [simple(item[0])]) == 1, item[2], not HELPER.search(item[0]), likeness(wanted, [simple(item[0])]), -item[1]["path"].count("/")))[1]
+    arm = re.compile(r"-A\s*\"?ARM64|GENERATOR_PLATFORM\S*ARM64|arm64-windows|(amd64|x64|x86)_arm64|vcvars\w*arm64|(?<![a-z])win(dows)?[-_]?arm64", re.I)
+    targets, x64 = script_lines(source, files, arm), []
     for path in presets:
         for number, line in enumerate(source.read(path).splitlines(), 1):
-            if re.search(r"\"(value|architecture|CMAKE_GENERATOR_PLATFORM|VCPKG_TARGET_TRIPLET|name)\"\s*:\s*\"[^\"]*(arm64)[^\"]*\"", line, re.I) and not re.search(r"mac|osx|darwin|linux|ios|android", line, re.I):
+            if re.search(r"\"(value|architecture|CMAKE_GENERATOR_PLATFORM|VCPKG_TARGET_TRIPLET|name)\"\s*:\s*\"[^\"]*arm64", line, re.I) and not re.search(r"mac|osx|darwin|linux|ios|android", line, re.I):
                 targets.append(evidence(path, number, line))
             elif re.search(r"\"(value|architecture)\"\s*:\s*\"x64", line):
                 x64.append(evidence(path, number, line))
     x64 += script_lines(source, files, re.compile(r"-A\s*\"?x64|x64-windows|vcvars64|GENERATOR_PLATFORM\S*x64|arch:\s*\"?(x64|amd64|win64)", re.I))
     flags = []
     for path in lists:
-        text = source.read(path)
-        for number, line in enumerate(text.splitlines(), 1):
-            if re.search(r"/arch:(AVX|SSE)|-m(avx|sse|fma)\w*", line, re.I) and not line.lstrip().startswith("#"):
+        for number, line in enumerate(source.read(path).splitlines(), 1):
+            if re.search(r"/arch:(AVX|SSE)|-m(avx|sse|fma)", line, re.I) and not line.lstrip().startswith("#"):
                 flags.append(evidence(path, number, line))
     findings = []
     if not targets:
         findings.append(finding("add-arm64-generator", "action", "No Windows Arm64 build was found",
                                 "Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.",
-                                (x64 or programs)[:4], "target"))
+                                (x64 or [main])[:4], "target"))
     if flags:
         findings.append(finding("x86-compiler-flags", "review", "The build sets x86 SIMD compiler flags", "Apply them only when the target processor is x86 or x64.", flags[:4], "code"))
     code, coverage = cpu_specific_code(source, files)
     if targets:
         code = [{**item, "level": "review"} for item in code]
-    result = technology("cmake", "C++ (CMake)", "preview", [item["path"] for item in programs], targets, findings + code, app=programs[0]["path"], desktop=True)
+    others = list(dict.fromkeys(item["path"] for _, item, _ in programs if item["path"] != main["path"]))
+    result = technology("cmake", "C++ (CMake)", "preview", [main["path"], *others], targets, findings + code, app=main["path"], desktop=True, program=True)
     result["limits"].append(f"{coverage}. CMake was not run, so generated settings can be missed.")
     return result

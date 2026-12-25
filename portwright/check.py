@@ -3,7 +3,7 @@
 import re
 
 from .frameworks import cpp, dotnet, electron, python, rust
-from .frameworks.common import bundled_finding, driver_findings, installer_findings, source_files
+from .frameworks.common import bundled_finding, count, driver_findings, installer_findings, source_files
 from .sources import open_source, release_state
 
 FRAMEWORKS = (electron.assess, dotnet.assess, cpp.assess_msbuild, cpp.assess_cmake, rust.assess, python.assess)
@@ -17,25 +17,30 @@ ROUTES = {
     "publish": ("Publish the Arm64 build. The source already targets it", "Build that target, inspect the result, then add it to the release."),
     "setting": ("Turn on one project setting", "Change the setting, rebuild, and check that Task Manager shows the app as Arm64."),
     "add-target": ("Add an Arm64 build target", "Add the target, build it, then run `portwright inspect` on the result."),
+    "runtime": ("Move to a newer .NET version first", "Retarget the project, test it on x64, then check again."),
     "dependency": ("Get Arm64 versions of the dependencies below first", "Sort out the blockers before changing the build."),
     "code": ("Write an Arm64 path for processor-specific code", "Start with the listed files. The rest of the app may only need a rebuild."),
     "unknown": ("Not assessed", "Portwright recognizes C++, .NET, Electron, Rust and packaged Python apps. For other projects, inspect a built app folder."),
 }
 
 
-def check(target: str) -> dict:
-    return check_source(open_source(target))
+def check(target: str, app: str | None = None) -> dict:
+    source = open_source(target)
+    source.chosen = app.replace("\\", "/") if app else None
+    return check_source(source)
 
 
-def _primary(technologies, files, repository_name):
+def _primary(technologies, files):
     """Choose the technology that builds the app, judged by how much of the code it owns."""
     def weight(item):
         share = sum(bool(re.search(LANGUAGES[item["id"]], path, re.I)) for path in files) / max(len(files), 1)
-        bonus = 0.5 if item["id"] == "electron" or item["name"].startswith("Tauri") else 0
+        # A desktop shell is the app even when most of the code is its backend.
+        shell = item["id"] == "electron" or item["name"].startswith("Tauri")
         # Visual Studio and CMake files often describe the same C++ code. Prefer the one with detailed rules.
-        return share + bonus + (0.05 if item["id"] == "msbuild" else 0) + (0.1 if item.get("desktop") else 0) - 0.05 * item["app"].count("/")
+        return (share + shell + 0.2 * item["program"] + 0.1 * item["desktop"] + (0.05 if item["id"] == "msbuild" else 0)
+                - 0.05 * item["app"].count("/"))
 
-    apps = [item for item in technologies if item.get("app")]
+    apps = [item for item in technologies if item["app"]]
     return max(apps, key=weight) if apps else None
 
 
@@ -47,10 +52,9 @@ def _route(primary, shared, release):
     if primary["targets"]:
         return "publish"
     blockers = {item["needs"] for item in primary["findings"] + shared if item["level"] == "blocker"}
-    if "code" in blockers:
-        return "code"
-    if "dependency" in blockers:
-        return "dependency"
+    for route in ("runtime", "code", "dependency"):
+        if route in blockers:
+            return route
     if any(item["needs"] == "setting" for item in primary["findings"]):
         return "setting"
     return "add-target"
@@ -60,8 +64,15 @@ def check_source(source) -> dict:
     files = source_files(source)
     name = source.label.rstrip("/").replace("\\", "/").rsplit("/", 1)[-1]
     release = release_state(source.release)
+    chosen = getattr(source, "chosen", None)
     technologies = [item for item in (assess(source, files, name) for assess in FRAMEWORKS) if item]
-    primary = _primary(technologies, files, name)
+    if not any(item["app"] for item in technologies) and len(files) < len(source.files):
+        # Nothing outside folders such as demo or examples. The app may be in one of them.
+        files = source.files
+        technologies = [item for item in (assess(source, files, name) for assess in FRAMEWORKS) if item]
+    primary = next((item for item in technologies if item["app"] == chosen), None) if chosen else _primary(technologies, files)
+    if chosen and not primary:
+        raise ValueError(f"{chosen} is not an app that Portwright recognizes. Use a project path from the report.")
     shared = []
     if primary:
         shared = installer_findings(source, files) + driver_findings(source, files) + bundled_finding(source, files)
@@ -72,8 +83,10 @@ def check_source(source) -> dict:
     limits = ["Static check. Nothing was installed, built or run."]
     if source.truncated:
         limits.append("GitHub returned a partial file list for this large repository.")
+    if getattr(source, "skipped", 0):
+        limits.append(f"{count(source.skipped, 'file')} could not be opened.")
     if source.submodules:
-        limits.append(f"{len(source.submodules)} Git submodule(s) were not checked: {', '.join(source.submodules[:3])}{' and more' if len(source.submodules) > 3 else ''}.")
+        limits.append(f"{count(len(source.submodules), 'Git submodule was', 'Git submodules were')} not checked: {', '.join(source.submodules[:3])}{' and more' if len(source.submodules) > 3 else ''}.")
     if release["state"] == "not-labelled":
         limits.append("A download without Arm64 in its name can still contain Arm64 files; installers were not opened.")
     if primary:
@@ -91,10 +104,16 @@ def check_source(source) -> dict:
         "schema_version": 2, "target": source.label, "revision": source.revision, "release": release,
         "route": route, "smallest_change": title, "next_step": step,
         "app": {key: primary[key] for key in ("id", "name", "support", "app")} if primary else None,
+        "other_apps": [path for path in primary["projects"] if path != primary["app"]] if primary else [],
         "technologies": technologies, "findings": sorted((primary["findings"] if primary else []) + shared,
                                                          key=lambda item: ("blocker", "action", "review").index(item["level"])),
         "targets": primary["targets"] if primary else [], "limits": limits,
     }
+
+
+def visible(line: str) -> str:
+    """Project text must not be able to control the terminal."""
+    return re.sub(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]", lambda match: f"\\x{ord(match[0]):02x}", line)
 
 
 def _place(item):
@@ -107,6 +126,9 @@ def render_check(report: dict) -> str:
     if report["app"]:
         preview = " (preview support)" if report["app"]["support"] == "preview" else ""
         lines.append(f"App       {report['app']['name']}{preview}: {report['app']['app']}")
+        if report["other_apps"]:
+            more = report["other_apps"]
+            lines.append(f"Other     {', '.join(more[:3])}{f' and {len(more) - 3} more' if len(more) > 3 else ''} (choose with --app)")
         others = [item["name"] + (" that targets Arm64" if item["targets"] else "") for item in report["technologies"] if item["id"] != report["app"]["id"]]
         if others:
             lines.append(f"Also uses {', '.join(others)}")
@@ -115,7 +137,7 @@ def render_check(report: dict) -> str:
     if report["revision"]:
         lines.append(f"Source    {report['revision'][:12]}")
     names = {"labelled": f"{release['tag']}: {', '.join(release['arm64'][:3])}",
-             "not-labelled": f"{release['tag']}: {len(release['windows'])} Windows download(s), none labelled Arm64",
+             "not-labelled": f"{release['tag']}: {count(len(release['windows']), 'Windows download')}, none labelled Arm64",
              "no-windows-download": f"{release['tag']}: no Windows download", "unknown": "not checked"}
     lines.append(f"Release   {names[release['state']]}")
 
@@ -139,5 +161,4 @@ def render_check(report: dict) -> str:
         section(title, [item for item in report["findings"] if item["level"] == level])
     lines.extend(["", f"Next: {report['next_step']}", "", "Limits:"])
     lines.extend(f"- {item}" for item in report["limits"])
-    visible = [re.sub(r"[\x00-\x1f\x7f]", lambda match: f"\\x{ord(match[0]):02x}", line) for line in lines]
-    return "\n".join(visible) + "\n"
+    return "\n".join(map(visible, lines)) + "\n"

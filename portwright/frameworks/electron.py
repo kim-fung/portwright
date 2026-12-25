@@ -4,7 +4,7 @@ import json
 import re
 
 from ..sources import ARM64
-from .common import bundled_binaries, evidence as _evidence, finding, is_comment as _comment, line_of as _line_of, technology, workflow_targets
+from .common import choose, count, evidence as _evidence, finding, is_comment as _comment, line_of as _line_of, technology, workflow_targets
 
 BUILDER_CONFIG = re.compile(r"(^|/)electron-builder(\.[\w-]+)*\.(ya?ml|json5?|toml|[cm]?js|ts)$", re.I)
 FORGE_CONFIG = re.compile(r"(^|/)forge\.config\.([cm]?js|[cm]?ts)$", re.I)
@@ -238,7 +238,6 @@ def assess(source, files, repository_name=""):
     listed = {item["package"] for item in compiled}
     compiled.extend(item for item in native if item["package"] not in listed)
     compiled = list({item["package"]: item for item in compiled}.values())
-    bundled, _ = bundled_binaries(source, files)
     coverage = 'no lockfile' if not lockfiles else 'partial' if partial else 'npm package metadata'
     if not lockfiles:
         limits.append("No JavaScript lockfile was found for the app; transitive dependencies are unknown.")
@@ -267,20 +266,22 @@ def assess(source, files, repository_name=""):
                 findings.append(finding("refuses-arm64", "blocker", f"{package} {problem.split(';')[0]}",
                                         f"Test features that need it, or replace it. {problem.split('; ')[1]}",
                                         [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
-    for item in compiled:
-        findings.append(finding("native-package", "review", f"{item['package']} {item['version']} includes native code or an install script",
-                                "Rebuild it for Arm64 and test the feature that uses it.", [item["evidence"]], "dependency"))
-    findings += [finding(code, "review", title, fix, [where], "delivery") for code, title, fix, where in delivery]
     if "electron-updater" in updates:
         findings.append(finding("updater", "review", "The app uses electron-updater", "Test that each installed version gets the right architecture.", (), "delivery"))
     if "update-electron-app" in updates:
         findings.append(finding("updater", "review", "The app uses update-electron-app",
                                 "Its default service can mix up x64 and Arm64 updates; https://github.com/electron/update.electronjs.org/issues/107", (), "delivery"))
+    if compiled:
+        names = [f"{item['package']} {item['version'] or ''}".strip() for item in compiled]
+        more = f" and {len(names) - 4} more" if len(names) > 4 else ""
+        findings.append(finding("native-package", "review", f"{count(len(names), 'package includes', 'packages include')} native code or an install script",
+                                f"Rebuild for Arm64 and test the features that use {', '.join(names[:4])}{more}.", [item["evidence"] for item in compiled], "dependency"))
+    findings += [finding(code, "review", title, fix, [where], "delivery") for code, title, fix, where in delivery]
     for item in custom_updaters(source, files):
         findings.append(finding("custom-updater", "action", "The app's own updater may give people the wrong installer",
                                 "Choose the installer and its checksum by processor before publishing two builds.", [item], "delivery"))
     result = technology("electron", "Electron" + (f" ({', '.join(sorted(tools))})" if tools else ""), "supported", packages, targets, findings,
-                        app=packages[0], desktop=True, coverage=coverage, native=[item["package"] for item in compiled],
-                        bundled=[item["path"] for item in bundled])
+                        app=choose(source, packages, lambda path: path, lambda path: path == packages[0]),
+                        desktop=True, program=True, coverage=coverage, native=[item["package"] for item in compiled])
     result["limits"] += limits
     return result

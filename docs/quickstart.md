@@ -17,6 +17,7 @@ The first line of the report is the answer:
 | Publish the Arm64 build. The source already targets it | The build exists but the latest release doesn't seem to include it. |
 | Turn on one project setting | A .NET Framework app that Windows runs through emulation by default. |
 | Add an Arm64 build target | No large obstacle was found. Add the target and see what the build says. |
+| Move to a newer .NET version first | The app targets a .NET version that never ran on Arm64, such as .NET Framework 3.5. |
 | Get Arm64 versions of the dependencies below first | A library or package has no Arm64 version, or refuses to run. |
 | Write an Arm64 path for processor-specific code | Some code uses x86 instructions, assembly or a kernel driver. |
 | Not assessed | No supported Windows app was found. |
@@ -26,6 +27,8 @@ Below it you'll find:
 - **Fix first**: a native build or a feature is unlikely to work until this is solved.
 - **Change**: the edit itself.
 - **Review**: something that may or may not matter. You know your app best.
+
+If the report picked the wrong app, choose another one with `--app path/to/project`. The report lists the ones it found.
 
 Checks of a GitHub repository read the default branch and the latest release. The two may not match. Set `GITHUB_TOKEN` if you reach GitHub's hourly limit. Checks of a local folder work offline and skip the release.
 

@@ -54,9 +54,10 @@ class WebSource(GitHubSource):
 
 
 class Check:
-    def __init__(self, repository):
+    def __init__(self, repository, app=None):
         match = re.fullmatch(r"\s*(?:https?://)?(?:www\.)?(?:github\.com/)?([\w.-]+/[\w.-]+?)(?:\.git)?(?:/.*)?\s*", repository)
         self.repository = match[1] if match else None
+        self.app = app
         self.responses = {}
 
     def add(self, url, status, data):
@@ -67,12 +68,14 @@ class Check:
         if not self.repository:
             return json.dumps({"error": "Enter a public GitHub repository, such as owner/name."})
         try:
-            return json.dumps({"report": check_source(WebSource(self.repository, self.responses))})
+            source = WebSource(self.repository, self.responses)
+            source.chosen = self.app
+            return json.dumps({"report": check_source(source)})
         except Needed as needed:
             return json.dumps({"need": needed.args[0]})
         except LookupError:
             return json.dumps({"error": f"{self.repository} was not found. Private repositories need the command line."})
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             return json.dumps({"error": str(error)})
 
 

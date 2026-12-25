@@ -321,6 +321,118 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'UTF-8'):
             suggest(str(self.root))
 
+    def steps_of(self, text, **options):
+        self.write('.github/workflows/build.yml', text)
+        return ' '.join(suggest(str(self.root), **options)['steps'])
+
+    def stops(self, text, reason):
+        self.write('.github/workflows/build.yml', text)
+        with self.assertRaisesRegex(ValueError, reason):
+            suggest(str(self.root))
+
+    def test_comment_inside_the_matrix(self):
+        text = self.matrix_job('include:\n  - os: windows-latest\n    artifact: app-windows-x64\nCOMMENT\n    target: x86_64-pc-windows-msvc').replace('        COMMENT', '#            features: old')
+        self.assertEqual(self.added(text)[0], ['          - os: windows-11-arm', '            artifact: app-windows-arm64', '#            features: old', '            target: aarch64-pc-windows-msvc'])
+
+    def test_values_in_other_forms(self):
+        build = self.steps_job('run: cmake .')
+        self.assertIn('    concurrency: { group: win-arm64, cancel-in-progress: true }', self.added(build.replace('    steps:', '    concurrency: { group: win, cancel-in-progress: true }\n    steps:'))[0])
+        self.stops(build.replace('    steps:', '    name: *title\n    steps:'), 'change safely')
+        self.stops(self.matrix_job('include:\n  - &win { os: windows-latest, arch: x64 }'), 'anchor')
+        self.assertIn('          "name": app-arm64', self.added(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          "name": app\n          path: out'))[0])
+
+    def test_settings_for_the_whole_workflow(self):
+        text = 'env:\n  PLATFORM: x64\n  NAME: app # x64\n  VCPKG_DEFAULT_TRIPLET: x64-windows\n' + self.steps_job('run: cmake -A $env:PLATFORM .')
+        lines, _ = self.added(text)
+        self.assertEqual(lines[2:6], ['    runs-on: windows-11-arm', '    env:', '      PLATFORM: ARM64', '      VCPKG_DEFAULT_TRIPLET: arm64-windows'])
+        lines, _ = self.added(text.replace('    steps:', '    env:\n        PLATFORM: x64\n    steps:'))
+        self.assertEqual(lines[3:6], ['    env:', '        VCPKG_DEFAULT_TRIPLET: arm64-windows', '        PLATFORM: ARM64'])
+        self.assertIn('The workflow sets `PLATFORM: x64` for every job', self.steps_of('env:\n  PLATFORM: x64\n' + self.matrix_job('os: [windows-latest]')))
+        text = 'on:\n  workflow_dispatch:\n    inputs:\n      platform:\n        default: x64\n' + self.steps_job('run: cmake -A ${{ inputs.platform }} .')
+        self.assertIn('an input with `default: x64`', self.steps_of(text))
+
+    def test_builds_that_choose_x64(self):
+        self.assertIn('sets up the compiler for x64', self.steps_of(self.matrix_job('os: [ubuntu-latest, windows-latest]', 'uses: ilammy/msvc-dev-cmd@v1')))
+        self.assertIn('sets up the compiler for x64', self.steps_of(self.matrix_job('os: [windows-latest]', 'run: call vcvars64.bat')))
+        self.write('app.sln', 'Release|x64 = Release|x64\nRelease|ARM64 = Release|ARM64\n')
+        self.assertIn('MSBuild may choose x64', self.steps_of(self.steps_job('run: msbuild app.sln /p:Configuration=Release')))
+        self.assertNotIn('MSBuild may choose x64', self.steps_of(self.steps_job('run: msbuild app.sln /p:Platform=x64')))
+        self.write('app.sln', 'Release|Any CPU = Release|Any CPU\nRelease|x64 = Release|x64\n')
+        self.assertNotIn('MSBuild may choose x64', self.steps_of(self.steps_job('run: msbuild app.sln')))
+        for text in ('run: cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake .', 'uses: dtolnay/rust-toolchain@stable\n      - run: cmake -G Ninja .', 'run: meson setup build'):
+            self.assertIn('GCC for x64', self.steps_of(self.steps_job(text)), text)
+        self.assertNotIn('GCC for x64', self.steps_of(self.steps_job('run: cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/clang.cmake .')))
+        lines, steps = self.added(self.steps_job('run: dotnet publish -r win-x64 --source https://example.com/x64/feed'))
+        self.assertEqual(lines[-1].strip(), '- run: dotnet publish -r win-arm64 --source https://example.com/x64/feed')
+        self.assertNotIn('downloads', ' '.join(steps))
+        for value in ('win64', 'x86_64', 'amd64'):
+            self.assertIn('          arch: arm64', self.added(self.steps_job(f'uses: ilammy/msvc-dev-cmd@v1\n        with:\n          arch: {value}', 'run: cmake .'))[0])
+
+    def test_files_in_a_release(self):
+        text = self.steps_job('run: cmake .', 'uses: softprops/action-gh-release@v3\n        with:\n          files: |\n            app-x64.exe\n            {}')
+        for name in ('latest.yml', 'SHA256SUMS.txt', 'out/RELEASES', 'app.msixbundle'):
+            self.assertIn('can replace the x64 file', self.steps_of(text.replace('{}', name)), name)
+        self.assertNotIn('can replace the x64 file', self.steps_of(text.replace('{}', 'app-x64.zip').replace('files: |', 'body_path: notes.md\n          files: |')))
+        release = 'uses: ncipollo/release-action@v1\n        with:\n          artifacts: app-x64.exe\n          allowUpdates: true'
+        self.assertIn('deletes the files', self.steps_of(self.steps_job('run: cmake .', release + '\n          removeArtifacts: true')))
+        self.assertNotIn('deletes the files', self.steps_of(self.steps_job('run: cmake .', release)))
+        self.assertIn('leaves out', self.steps_of(self.steps_job('run: cmake .', release.replace('\n          allowUpdates: true', ''))))
+        self.assertIn('give each one its own name', self.steps_of(JOB))
+
+    def test_more_ways_to_publish(self):
+        for command in ('vpk upload github --publish', 'uv publish', 'poetry publish', 'Publish-Module -Name x', 'git -C site push', 'gh api repos/a/b/releases -f tag_name=v1', 'aws s3 cp app.zip s3://site/app.zip', 'rsync -a out/ me@example.com:/srv',
+                        'cargo publish --token ${{ secrets.CARGO }}'):
+            self.assertIn('leaves out', self.steps_of(self.steps_job('run: cmake .', f'run: {command}')), command)
+        for action in ('mathieudutour/github-tag-action@v6', 'rickstaa/action-create-tag@v1', 'EndBug/add-and-commit@v9'):
+            self.assertIn('leaves out', self.steps_of(self.steps_job('run: cmake .', f'uses: {action}')), action)
+        self.stops(self.steps_job('uses: goreleaser/goreleaser-action@v7', 'run: go build'), 'GoReleaser builds every version')
+
+    def test_steps_that_only_sound_like_publishing(self):
+        for step in ('name: Get git tag\n        run: git describe', 'run: aws s3 cp s3://deps/sdk.zip .', 'run: rsync -a build/ out/', 'uses: cycjimmy/semantic-release-action@v4\n        with:\n          dry_run: true', 'run: cargo publish --dry-run',
+                     'run: |\n          git tag\n          echo done'):
+            self.assertNotIn('leaves out', self.steps_of(self.steps_job('run: cmake .', step)), step)
+        self.stops(self.steps_job('id: tag\n        run: git tag v1', 'run: cmake -DVERSION=${{ steps.tag.outputs.v }} .'), 'needs a value from')
+        self.assertIn('also changes files or settings', self.steps_of(self.steps_job('run: cmake .', 'run: |\n          git push\n          echo "V=1" >> $env:GITHUB_ENV')))
+
+    def test_caches(self):
+        cache = 'uses: actions/cache@v6\n        with:\n          path: deps\n          key: {}'
+        for key, wanted in (('windows-build-v1', 'arm64-windows-build-v1'), ('${{ runner.os }}-a', '${{ runner.os }}-${{ runner.arch }}-a'), ('"deps"', '"arm64-deps"'), ('x64-deps', 'arm64-deps')):
+            self.assertIn(f'          key: {wanted}', self.added(self.steps_job('run: cmake .', cache.format(key)))[0], key)
+        lines, _ = self.added(self.steps_job('run: cmake .', cache.format('a-b') + '\n          restore-keys: |\n            a-\n            ${{ runner.os }}-'))
+        self.assertEqual(lines[-2:], ['            arm64-a-', '            ${{ runner.os }}-${{ runner.arch }}-'])
+        self.assertIn('The cache name', self.steps_of(self.matrix_job('os: [windows-latest]', cache.format('${{ runner.os }}-a'))))
+        self.assertNotIn('The cache name', self.steps_of(self.matrix_job('os: [windows-latest]', cache.format('${{ matrix.os }}-a'))))
+
+    def test_files_that_the_job_saved_itself(self):
+        text = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          name: unsigned\n          path: out', 'uses: actions/download-artifact@v8\n        with:\n          name: unsigned',
+                              'uses: actions/download-artifact@v8\n        with:\n          name: tools-x64')
+        lines, steps = self.added(text)
+        self.assertEqual([line.strip() for line in lines if 'name:' in line], ['name: unsigned-arm64', 'name: unsigned-arm64', 'name: tools-x64'])
+
+    def test_matrix_values(self):
+        for values, wanted in (('triplet: [x64-windows-release]', 'triplet: arm64-windows'), ('msystem: [UCRT64]\narch: [x64]', 'msystem: CLANGARM64'), ('type: [Debug, Release]', 'type: Release')):
+            lines, _ = self.added(self.matrix_job('os: [windows-latest]\n' + values))
+            self.assertIn(wanted, [line.strip() for line in lines])
+        self.write('CMakePresets.json', '{"configurePresets": [{"name": "windows-x64-release"}]}')
+        self.assertIn('uses windows-arm64-release', self.steps_of(self.matrix_job('os: [windows-latest]\npreset: [windows-x64-release]')))
+        self.assertIn('Run the Arm64 build on windows-11-arm', self.steps_of(self.matrix_job('arch: [x64]', 'run: pyinstaller app.py', runner='windows-latest')))
+        artifact = 'uses: actions/upload-artifact@v7\n        with:\n          name: app-${{ runner.arch }}\n          path: out'
+        self.assertIn('the same for both processors', self.steps_of(self.matrix_job('arch: [x64]', artifact, runner='windows-latest')))
+        self.assertEqual(self.added(self.matrix_job('include:\n  - os: windows-latest\n    path: C:\\Program Files (x86)\\App'))[0][0], '          - os: windows-11-arm')
+
+    def test_other_values(self):
+        self.write('package.json', '{"scripts": {"build:x64": "x"}}')
+        for before, after in (('cmake -Thost=x64 .', 'cmake -Thost=x64 .'), ('nasm -f win64 a.asm', 'nasm -f win64 a.asm'), ('npm run build:x64', 'npm run build:arm64'), (r'echo C:\msys64\ucrt64\bin', r'echo C:\msys64\clangarm64\bin')):
+            lines, steps = self.added(self.steps_job('run: cmake .', f'run: {before}'))
+            self.assertEqual(lines[-1].strip(), f'- run: {after}')
+        self.assertIn('uses build:arm64, which', self.steps_of(self.steps_job('run: npm run build:x64')))
+
+    def test_every_job_that_is_affected(self):
+        text = JOB + '  notify:\n    needs: windows\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  other:\n    runs-on: windows-latest\n    steps:\n      - run: cmake .\n      - uses: actions/upload-artifact@v7\n        with:\n          name: other\n'
+        steps = self.steps_of(text)
+        self.assertIn('The jobs release, notify wait for windows', steps)
+        self.assertIn('The job other builds for Windows too', steps)
+
     def test_nothing_to_copy(self):
         for text in ('jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cmake .\n', 'jobs:\n  lint:\n    runs-on: windows-latest\n    steps:\n      - run: cmake .\n',
                      'jobs:\n  build:\n    uses: ./.github/workflows/other.yml\n', 'name: empty\n'):

@@ -310,7 +310,10 @@ def render_inspection(report, markdown=False, limit=30):
             lines += ['| File | Architecture | Role | Result |', '| --- | --- | --- | --- |']
         width = max(len(label(item['arch'])) for item in listed[:limit])
         for item in listed[:limit]:
-            result = 'emulated' if item['role'] == 'main' and item['code'] == 'required-mismatch' else WORDS[item['code']]
+            result = WORDS[item['code']]
+            if item['role'] == 'main' and item['code'] == 'required-mismatch':
+                emulated = report['expected'] == 'arm64' and item['arch'] in ('x64', 'x86', 'anycpu')
+                result = 'emulated' if emulated else 'mismatch'
             fields = [label(item['arch']), item['role'], result]
             lines.append(f"| {show(item['path'])} | {' | '.join(fields)} |" if markdown else
                          f"  {fields[0]:<{width}}  {fields[1]:<9} {fields[2]:<13} {show(item['path'])}")

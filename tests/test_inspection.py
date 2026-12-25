@@ -91,6 +91,8 @@ class InspectionTests(unittest.TestCase):
         report = json.loads(output)
         self.assertEqual((report['schema_version'], report['files'][0]['arch'], report['required_mismatches']), (2, 'x64', 1))
         self.assertEqual(self.cli('--strict', '--expect', 'x64')[0], 0)
+        self.assertRegex(self.cli()[1], r'x64\s+main\s+emulated')
+        self.assertRegex(self.cli('--expect', 'x86')[1], r'x64\s+main\s+mismatch')
 
     def test_linked_modules_are_required(self):
         self.write(self.app.name, imports=['KERNEL32.dll', 'Engine.dll'])

@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as folder:
     shutil.copyfile(sys.executable, package / 'Sample.exe')
     target = {'AMD64': 'x64', 'ARM64': 'arm64', 'X86': 'x86'}[platform.machine().upper()]
     headers = json.loads(run(cli, 'inspect', package, '--strict', '--expect', target, '--json'))
-    assert headers['files'][0]['machine'] == target
+    assert headers['files'][0]['arch'] == target
     assert headers['required_mismatches'] == 0
     other = 'arm64' if target == 'x64' else 'x64'
     mismatch = subprocess.run([cli, 'inspect', package, '--strict', '--expect', other], cwd=cwd)

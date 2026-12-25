@@ -370,6 +370,7 @@ The system follows these rules:
 - [Native delivery needs target-matched dependencies and runtimes](../patterns/target-matched-native-delivery.md), status `observed-once`.
 - [Windows native builds need a local path and explicit toolchain environment](../patterns/windows-native-build-environment.md), status `observed-once`.
 - [A package can build for Windows Arm64 and still refuse to run](../patterns/runtime-architecture-refusal.md), status `observed-once`.
+- [A .NET Framework AnyCPU app runs emulated until its manifest opts in](../patterns/net-framework-arm64-manifest.md), status `observed-once`.
 
 ## Product value
 

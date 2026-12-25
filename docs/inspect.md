@@ -1,58 +1,75 @@
-# Inspect an unpacked Windows app
+# Inspect a built Windows app
 
-**Preview: 0.3.0rc1.** The v0.2.0 release predates this command. From the preview checkout, use `python -m portwright` in place of `portwright`. No package dependencies are required.
+`inspect` answers one question about files you already have: **will this app and its DLLs run natively together on Windows on Arm?** It reads headers and import tables. It never runs, loads or extracts anything.
 
-Point the command at the **inner app folder**, for example `dist/win-arm64-unpacked`. A setup program can be a different architecture from the app it installs. Portwright doesn't unpack installers or open ASAR archives.
-
-```powershell
-portwright inspect .\dist\win-arm64-unpacked
-portwright inspect .\dist\win-unpacked --main 'My App.exe' --expect x64 --json
-portwright inspect .\dist\win-arm64-unpacked --main 'My App.exe' --require 'resources\addon.node' --strict
-```
-
-## Offline example
-
-From a checkout on Windows with Python 3.11+, use a temporary copy of your Python interpreter as an example executable. This reads the copy's header without launching it. An x64 Python installation on an Arm device correctly reports x64.
+> Preview: this command is in 0.3.0rc1, not in the v0.2.0 release. From a source checkout, use `python -m portwright` in place of `portwright`.
 
 ```powershell
-$sample = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
-try {
-    Copy-Item (python -c 'import sys; print(sys.executable)') (Join-Path $sample 'Sample.exe')
-    python -m portwright inspect $sample.FullName --expect arm64
-} finally {
-    Remove-Item (Join-Path $sample 'Sample.exe')
-    Remove-Item $sample.FullName
-}
+portwright inspect C:\builds\MyApp
+portwright inspect .\MyApp-1.4-win-arm64.zip
+portwright inspect .\engine.dll
 ```
 
-## Reading a report
+Pass an app folder, a ZIP, or one EXE, DLL, `.node` or `.pyd` file. For a setup program, install or unpack it first. An installer's own architecture doesn't describe the app inside, and Portwright tells you when it sees one.
 
-Example from a local Arm64 build (DLL rows omitted):
+## Read the result
 
 ```text
-Windows package: expected arm64
+PORTWRIGHT INSPECT
+MyApp.exe is a .NET Framework AnyCPU app; Windows on Arm runs it as emulated x64 by default
 
-0 required mismatches, 1 for review, 0 skipped
+Next: Add <supportedArchitectures>amd64 arm64</supportedArchitectures> to its application manifest ...
 
-match  arm64  main  GitHub Stars Manager.exe
-review-architecture  x86  helper  resources/elevate.exe
+  AnyCPU  main      emulated      MyApp.exe
 ```
 
-The default target is `arm64`; `x64` and `x86` are also supported. Automatic selection requires one top-level EXE and refuses common installer names. Specify `--main` to remove ambiguity. Check that the chosen EXE really is the application. All file arguments are relative to the scanned directory. Only mark modules `--require` if they must load in that specific native process. Repeat the flag for more files.
-
-| Finding code | Meaning |
+| Result | Meaning |
 | --- | --- |
-| `match` | Machine field equals the expected architecture. |
-| `required-mismatch` | The main executable or a named required module has a different known machine field. |
-| `review-architecture` | A potential module, child executable or prebuild has another architecture. Review how it runs. |
-| `invalid-pe` / `unknown-machine` | The optional file lacks a readable PE signature/COFF header or has an unrecognized machine value. |
+| `ok` | This file fits the process it belongs to. |
+| `emulated` | The app runs through emulation on an Arm PC. |
+| `mismatch` | The app's architecture isn't the one you passed to `--expect`. |
+| `cannot load` | The app links to this file, or you marked it `--require`, and the process can't load it. |
+| `review` | The architecture differs, but Portwright can't tell whether the app loads it. A separate helper EXE can run emulated. |
+| `has another copy` | Another architecture's copy sits in its own folder, next to one that fits. Shown only in `--json`. |
 
-`--json` returns schema version 1, `expected`, `main`, `files` (relative path, role, machine, code), counts `required_mismatches` and `review`, `skipped` paths with reasons, and `limits`. Unknown machine values are retained in hexadecimal for optional files. `--markdown` prints a table suitable for [a GitHub job summary](../examples/inspect-step.yml). These output switches are mutually exclusive.
+Portwright follows the import tables from the app's EXE through the DLLs beside it. Those files have to load for the app to start, so a mismatch there is a real problem. Anything the app loads by name while running, such as a Node addon or plug-in, needs `--require`:
 
-Exit codes: **0** for a completed report, **1** for input or inspection errors (including missing, invalid or unknown required files), **2** for invalid CLI syntax, **3** only with `--strict` and one or more confirmed required machine mismatches. Strict mode still produces a report. An advisory finding or skipped optional file alone does not fail the job.
+```powershell
+portwright inspect .\dist\win-arm64-unpacked --require 'resources\addon.node' --strict
+```
 
-This is a header inventory. It cannot establish a valid, signed, loadable executable, determine which prebuild loads, or infer compatibility for managed, Arm64EC or other hybrid binaries. Links and reparse points inside the folder are skipped. Test actual user tasks, external processes and upgrades on the intended hardware.
+## Why the processor field isn't enough
 
-## Validation
+Windows files have a processor field, but it can mislead. These rules were tested on a Windows 11 Arm64 PC by building each kind of file and loading it:
 
-We separately downloaded and checked the published hashes for [GitHub Stars Manager v0.9.5](https://github.com/AmintaCCCP/GithubStarsManager/releases/tag/v0.9.5), unpacked both Windows installers with 7-Zip, then inspected each inner app directory. The Arm64 and x64 main files each returned 0 with the matching `--expect` and 3 with the deliberately opposite expectation under `--strict`. Each correct-target report had one advisory finding. Local v0.9.4 builds also showed why: `resources/elevate.exe` was a separate x86 helper in both builds. Neither upstream installer was executed.
+| File | Processor field says | Arm64 app | Arm64EC app |
+| --- | --- | --- | --- |
+| Arm64 | Arm64 | loads | fails |
+| Arm64X | Arm64 | loads | loads |
+| Arm64EC | x64 | fails | loads |
+| x64 | x64 | fails | loads, emulated |
+| .NET library, AnyCPU | x86 | loads | not tested |
+| .NET library built for x64 | x64 | fails | not tested |
+
+A **.NET Framework AnyCPU EXE** is a special case. It runs as emulated x64 unless its manifest lists `arm64` in [`supportedArchitectures`](https://learn.microsoft.com/windows/win32/sbscs/application-manifests#supportedarchitectures), which needs Windows 11 24H2 or later. We saw the same EXE switch from x64 to Arm64 with that change alone. [See the pattern](../patterns/net-framework-arm64-manifest.md).
+
+We also compared the classifier with Microsoft's `dumpbin` on 366 files from Windows, .NET, PowerShell, Git and 7-Zip. All 366 agreed.
+
+## Use it in a build
+
+Add `--strict` to fail a job when the app or a file it needs is wrong. [Copy the GitHub Actions step](../examples/inspect-step.yml).
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Report completed. Without `--strict`, this includes reports with problems. |
+| 1 | The input couldn't be checked, or `--strict` had no single app to check. |
+| 2 | Invalid command options. |
+| 3 | `--strict` found the wrong architecture in the app or a file it needs. |
+
+- `--main 'My App.exe'` picks the app when a folder holds several.
+- `--expect` accepts `arm64` (default), `arm64ec`, `x64` or `x86`. The x64 and x86 rules describe Intel PCs.
+- `--json` prints every file. `--markdown` prints a table for a job summary.
+
+## Limits
+
+A clean report doesn't prove that the app works. Portwright doesn't check signatures, .NET assembly references, delay-loaded DLLs, nested archives, ASAR contents or features. Links and junctions inside the folder are skipped. ZIP members over 1 GB are skipped. Finish by running the app's main tasks on a Windows on Arm device.

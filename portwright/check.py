@@ -55,7 +55,8 @@ def _route(primary, shared, release):
     for route in ("runtime", "code", "dependency"):
         if route in blockers:
             return route
-    if any(item["needs"] == "setting" for item in primary["findings"]):
+    changes = {item["needs"] for item in primary["findings"] if item["level"] == "action"}
+    if "setting" in changes and "target" not in changes:
         return "setting"
     return "add-target"
 

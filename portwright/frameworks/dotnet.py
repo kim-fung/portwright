@@ -210,9 +210,33 @@ def breaks_native_setting(manifest):
     return bool(re.search(r"<windowsSettings\s*>", re.sub(r"<!--.*?(-->|\Z)", "", manifest, flags=re.S)))
 
 
+def _solution_without_anycpu(source, files, main):
+    """Solutions decide which build is released. The native setting only works in an AnyCPU build."""
+    found, processors = [], set()
+    for path in (path for path in files if path.lower().endswith(".sln") and not NOT_AN_APP.search(path)):
+        text, folder = source.read(path), posixpath.dirname(path)
+        entries = re.findall(r'^Project\("[^"\n]*"\)[ \t]*=[ \t]*"[^"\n]*",[ \t]*"([^"\n]*)",[ \t]*"(\{[^"\n]*\})"', text, re.M)
+        identifier = next((name for item, name in entries
+                           if posixpath.normpath(posixpath.join(folder, item.replace("\\", "/"))).casefold() == main.path.casefold()), None)
+        builds = [] if not identifier else [
+            (match[1].strip(), match[0]) for match in re.finditer(re.escape(identifier) + r"\.[^=\n]+\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.I)]
+        if any(re.fullmatch(r"any ?cpu", platform, re.I) for platform, _ in builds):
+            return []
+        if builds:
+            found.append(at(path, text, builds[-1][1]))
+            processors |= {platform for platform, _ in builds}
+    if not found:
+        return []
+    return [finding("solution-without-anycpu", "action", f"The solution builds this app only for {' and '.join(sorted(processors))}",
+                    "The native setting works in an AnyCPU build. Add Any CPU to the solution and release that build, "
+                    "or add an ARM64 platform with PlatformTarget set to ARM64.", found, "target")]
+
+
 def _framework(source, files, main):
     """Whether Windows starts this .NET Framework 4 app as Arm64, and what to change if not."""
     targets = [where for value, _, where in main.all("PlatformTarget") if value.lower() == "arm64"]
+    if targets:
+        return targets, []
     path = manifest_path(main, set(files))
     manifest = source.read(path) if path else ""
     if manifest_opts_in(manifest):
@@ -233,9 +257,14 @@ def _framework(source, files, main):
         return [], [finding("native-setting-conflict", "action", "PreferNativeArm64 and Prefer32Bit cannot both be on",
                             "Set Prefer32Bit to false. The build stops with MSB9902 until then.", [*forced, *setting], "setting")]
     targets += setting
-    if targets:
-        return targets, []
     processor, pins = pinned(main)
+    if targets and pins:
+        return [], [finding("native-setting-conflict", "action", f"The app is built only for {processor}, so its native Arm64 setting has no effect",
+                            "Set PlatformTarget to AnyCPU.", [*pins, *targets], "setting")]
+    if targets:
+        # The setting is on. It still has to be in the build that people get.
+        missing = _solution_without_anycpu(source, files, main)
+        return ([] if missing else targets), missing
     # Classic projects build a 32-bit app unless told otherwise. SDK-style projects do not.
     changes = [f"PlatformTarget from {processor} to AnyCPU"] if pins else []
     if pins or forced or not choices and not main.sdk:
@@ -250,7 +279,7 @@ def _framework(source, files, main):
     return [], [finding("prefer-native-arm64", "action", "Windows on Arm runs this .NET Framework app through emulation by default",
                         f"{fix}{'' if pins else ' `portwright suggest` can write this.'} It takes effect on Windows 11 24H2 or later. "
                         + ("The app also becomes 64-bit on x64 PCs, so test it there too. " if changes and processor.lower() != "x64" else "x64 PCs run the app as before. ")
-                        + NATIVE_ARM, where, "setting")]
+                        + NATIVE_ARM, where, "setting"), *_solution_without_anycpu(source, files, main)]
 
 
 def _modern(source, files, main):

@@ -289,18 +289,26 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
 
 
 def installer_findings(source, files) -> list[dict]:
-    """Inno Setup scripts that refuse to install on Windows on Arm."""
-    found = []
+    """Installers that refuse Windows on Arm, or that list x64 files by name."""
+    found, named = [], []
     for path in files:
+        if path.lower().endswith((".wxs", ".iss", ".nsi")) and source.sizes.get(path, 0) < 1_000_000:
+            for number, line in enumerate(source.read(path).splitlines(), 1):
+                if re.search(r"(?<![a-z0-9])(x64|amd64|win64)(?![a-z0-9])[\w.-]*\.(dll|exe|sys)\b", line, re.I) and not is_comment(line):
+                    named.append(evidence(path, number, line))
         if not path.lower().endswith(".iss"):
             continue
         for number, line in enumerate(source.read(path).splitlines(), 1):
             match = re.match(r"\s*ArchitecturesAllowed\s*=\s*(.+)", line, re.I)
             if match and not re.search(r"arm64|x64compatible|x86compatible|win64|\{", match[1], re.I):
                 found.append(evidence(path, number, line))
+    result = []
+    if named:
+        result.append(finding("installer-x64-files", "review", "The installer lists x64 files by name",
+                              "An Arm64 installer needs the Arm64 version of each one.", named, "delivery"))
     if not found:
-        return []
-    return [finding("installer-refuses-arm", "action", "The installer refuses to run on Windows on Arm",
+        return result
+    return [*result, finding("installer-refuses-arm", "action", "The installer refuses to run on Windows on Arm",
                     "Inno Setup treats x64 as Intel PCs only. Use arm64 for an Arm64 build, or x64compatible to allow the emulated app.",
                     found, "delivery")]
 

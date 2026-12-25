@@ -225,6 +225,23 @@ class FrameworkTests(unittest.TestCase):
         self.assertIn('from 32-bit to 64-bit on x64 PCs', suggest(str(self.root))['effect'])
         self.assertIn('also becomes 64-bit on x64 PCs', render_check(self.check()))
 
+    def test_framework_setting_must_reach_the_release(self):
+        # File Converter: the project has an AnyCPU build, but its solution and installer only use x64.
+        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'], sdk=False))
+        self.write('App.sln', solution(('App\\App.csproj', '{1}')))
+        report = self.check()
+        self.assertEqual((report['route'], self.codes('action')), ('add-target', ['prefer-native-arm64', 'solution-without-anycpu']))
+        self.assertIn('App.sln:', render_check(report))
+        self.assertIn('Add Any CPU to the solution', suggest(str(self.root))['steps'][0])
+        self.apply()
+        self.assertEqual((self.check()['route'], self.codes('action')), ('add-target', ['solution-without-anycpu']))
+        with self.assertRaisesRegex(ValueError, 'already on'):
+            suggest(str(self.root))
+        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'], sdk=False))
+        for text in (solution(('App\\App.csproj', '{1}')).replace('Build.0 = Release|x64', 'Build.0 = Release|Any CPU'), solution(('Other.csproj', '{1}'))):
+            self.write('App.sln', text)
+            self.assertEqual((self.check()['route'], self.codes('action')), ('setting', ['prefer-native-arm64']))
+
     def test_framework_suggestion_refuses_what_the_build_would_reject(self):
         properties = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>']
         for extra, reason in (('<NoWin32Manifest>true</NoWin32Manifest>', 'NoWin32Manifest'), ("<Prefer32Bit Condition=\"'$(A)'==''\">true</Prefer32Bit>", 'its own condition')):
@@ -259,13 +276,18 @@ class FrameworkTests(unittest.TestCase):
     def test_only_the_anycpu_configuration_changes(self):
         group = ("  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == 'Release|{0}'\">\n    <PlatformTarget>{0}</PlatformTarget>\n"
                  "    <Prefer32Bit>true</Prefer32Bit>\n  </PropertyGroup>\n")
-        properties = ['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
+        properties = ["<Platform Condition=\" '$(Platform)' == '' \">AnyCPU</Platform>", '<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
         self.write('App.csproj', csproj(properties, group.format('AnyCPU').replace('    <Prefer32Bit>true</Prefer32Bit>\n', '') + group.format('x86'), sdk=False))
         self.assertIn('Prefer32Bit to false, PreferNativeArm64 to true', render_check(self.check()))
         self.assertIn('Release the AnyCPU build. The x86 build will still run emulated.', suggest(str(self.root))['steps'])
         self.apply()
         text = (self.root / 'App.csproj').read_text()
         self.assertEqual((text.count('<Prefer32Bit>false'), text.count('<Prefer32Bit>true')), (1, 1))
+        # MSBuild stops with MSB9902 if the x86 build gets both settings.
+        self.assertIn("<PreferNativeArm64 Condition=\"'$(Platform)' == 'AnyCPU'\">true</PreferNativeArm64>", text)
+        self.assertEqual(self.check()['route'], 'publish')
+        with self.assertRaisesRegex(ValueError, 'already targets Arm64'):
+            suggest(str(self.root))
         self.write('App.csproj', csproj(properties, group.format('AnyCPU') + group.format('x86'), sdk=False))
         self.apply()
         text = (self.root / 'App.csproj').read_text()
@@ -428,6 +450,13 @@ class FrameworkTests(unittest.TestCase):
         for value, expected in (('x64', True), ('x64os', True), ('x64compatible', False), ('x64 arm64', False), ('{#Arch}', False)):
             self.write('setup.iss', f'[Setup]\nArchitecturesAllowed={value}\n')
             self.assertEqual('installer-refuses-arm' in self.codes(), expected, value)
+
+    def test_installer_that_lists_x64_files(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
+        self.write('Setup/Product.wxs', '<File Source="$(var.Out)Magick.Native-Q16-x64.dll" />\n<File Source="App.exe" />\n')
+        self.assertEqual(self.codes('review'), ['installer-x64-files'])
+        self.write('Setup/Product.wxs', '<File Source="App.exe" Platform="x64" />\n')
+        self.assertEqual(self.codes('review'), [])
 
     def test_driver_without_arm64(self):
         self.write('App.vcxproj', vcxproj('x64'))

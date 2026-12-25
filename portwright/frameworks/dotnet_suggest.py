@@ -50,7 +50,7 @@ def _manifest(text, path):
     raise ValueError(f"{path}: expected a plain application manifest. Add supportedArchitectures by hand.")
 
 
-def _framework(source, files, project):
+def _framework(source, files, project, report):
     path, text = project.path, _text(source, project.path)
     if pinned(project)[1]:
         raise ValueError(f"{path}: PlatformTarget names a processor. Change it to AnyCPU first if the app has no x86 or x64 DLLs of its own.")
@@ -92,21 +92,31 @@ def _framework(source, files, project):
             raise ValueError(f"{path}: cannot find its manifest, {project.text('ApplicationManifest')}. Add supportedArchitectures by hand.")
         before = _text(source, name)
         edits.append((name, before, _manifest(before, name)))
-    else:
-        lines.append("<PreferNativeArm64>true</PreferNativeArm64>")
+    elif not project.on("PreferNativeArm64"):
+        others = [name for name in ("PlatformTarget", "Prefer32Bit") for _, condition, _ in project.all(name) if not applies_to_anycpu(condition)]
+        if others and not project.sdk and not re.search(r"<Platform\s[^<]*</Platform>", after[:output.start()]):
+            raise ValueError(f"{path}: the default Platform is not set before OutputType. Add PreferNativeArm64 for AnyCPU by hand.")
+        # Other builds must stay as they are. Visual Studio rejects this setting beside Prefer32Bit.
+        only = " Condition=\"'$(Platform)' == 'AnyCPU'\"" if others else ""
+        lines.append(f"<PreferNativeArm64{only}>true</PreferNativeArm64>")
     if lines:
         after = _insert_after(after, output, lines)
     if after != text:
         edits.insert(0, (path, text, after))
+    if not edits:
+        raise ValueError(f"{path}: the native setting is already on. `portwright check` lists what else the release needs.")
     others = sorted({value for value, condition, _ in project.all("PlatformTarget") if not applies_to_anycpu(condition)})
     release = [f"Release the AnyCPU build. The {' and '.join(others)} build{'s' if len(others) > 1 else ''} will still run emulated."] if others else []
     wider = "<Prefer32Bit>false" in after and after.count("<Prefer32Bit>false") != text.count("<Prefer32Bit>false")
     elsewhere = "The app changes from 32-bit to 64-bit on x64 PCs." if wider else "x64 PCs run it as before."
+    first = []
+    if any(item["code"] == "solution-without-anycpu" for item in report["findings"]):
+        first.append("Add Any CPU to the solution. It does not build the app that way today, so users would not get this change yet.")
     if wider:
         release.append("Test on an x64 PC as well. A 64-bit process cannot load 32-bit DLLs.")
     return {"path": ", ".join(item[0] for item in edits), "edits": edits,
             "effect": f"One AnyCPU build then runs natively on Arm64 PCs with Windows 11 24H2 or later. {elsewhere}",
-            "steps": ["Rebuild in Visual Studio 2022 17.11 or later.", *release,
+            "steps": [*first, "Rebuild in Visual Studio 2022 17.11 or later.", *release,
                       "Run `portwright inspect` on the output folder. Some Visual Studio versions write this setting in a way Windows ignores.",
                       "Start the app on a Windows on Arm PC and check that Task Manager shows Arm64.",
                       "Test features that use native DLLs or COM. An Arm64 process cannot load x64 or x86 ones."]}
@@ -132,7 +142,7 @@ def suggest(source, files, report):
     shared = {path for path in files if path.rsplit("/", 1)[-1] in ("Directory.Build.props", "Directory.Build.targets")}
     project = Project(source, report["app"]["app"], shared, files)
     if project.family == "framework":
-        return _framework(source, set(files), project)
+        return _framework(source, set(files), project, report)
     if project.family == "modern":
         return _modern(source, project)
     raise ValueError(f"{project.path}: no automatic change for this kind of app. `portwright check` lists the steps.")

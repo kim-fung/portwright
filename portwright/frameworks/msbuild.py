@@ -153,6 +153,10 @@ class Build:
 
     def _optional(self, text, condition):
         """An import that only happens if its file is there, when the repository has no file of that name."""
+        above = re.match(r"\$\(\[MSBuild\]::GetPathOfFileAbove\(\W*(Directory\.Build\.\w+)", text, re.I)
+        if above:
+            # The usual way to continue with a parent folder. No parent has one.
+            return above[1].lower() not in self.source.outside
         name = text.rsplit("/", 1)[-1].casefold()
         return "exists(" in condition.lower() and "*" not in name and not any(path.casefold().rsplit("/", 1)[-1] == name for path in self.source.files)
 

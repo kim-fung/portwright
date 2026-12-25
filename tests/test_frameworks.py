@@ -210,6 +210,10 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual(self.check()['route'], 'add-target')
         (self.root / 'libs/x64/two.lib').write_bytes(b'version https://git-lfs.github.com/spec/v1')
         self.assertEqual(self.check()['route'], 'add-target')
+        self.library('libs/core_x64.lib', 0x8664)
+        self.assertEqual(self.check()['route'], 'dependency')
+        self.library('libs/core_arm64.lib', 0xAA64)
+        self.assertEqual(self.check()['route'], 'add-target')
 
     def test_x64_files_that_the_build_downloads(self):
         self.write('App.vcxproj', vcxproj('x64'))
@@ -250,6 +254,7 @@ class FrameworkTests(unittest.TestCase):
     def test_standard_and_optional_imports_do_not_hide_the_answer(self):
         imports = ('$(MSBuildExtensionsPath)\\$(MSBuildToolsVersion)\\Microsoft.Common.props', '..\\packages\\Fody.6.0.0\\build\\Fody.targets', '$(MSBuildToolsPath)\\Microsoft.CSharp.targets')
         optional = '  <Import Project="local.props" Condition="Exists(\'local.props\')" />\n'
+        self.write('Directory.Build.props', "<Project>\n  <Import Project=\"$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))\" />\n</Project>\n")
         self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'],
                                         optional + ''.join(f'  <Import Project="{name}" />\n' for name in imports), sdk=False))
         self.assertIn('can write this', render_check(self.check()))
@@ -274,6 +279,48 @@ class FrameworkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'has no Windows Arm64 files'):
             suggest(str(self.root))
 
+    def test_libraries_that_a_native_app_cannot_load(self):
+        app = ['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>', '<PlatformTarget>AnyCPU</PlatformTarget>']
+        uses = '  <ItemGroup>\n    <ProjectReference Include="..\\Core\\Core.csproj" />\n  </ItemGroup>\n'
+        library = ['<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
+        group = "  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == 'Release|{0}'\">\n    <PlatformTarget>{0}</PlatformTarget>\n  </PropertyGroup>\n"
+
+        def refused(reason, folder=''):
+            self.assertNotIn('can write this', render_check(check(str(self.root / folder))))
+            with self.assertRaisesRegex(ValueError, reason):
+                suggest(str(self.root / folder))
+
+        # An own library without an AnyCPU platform.
+        self.write('App/App.csproj', csproj(app, uses))
+        self.write('Core/Core.csproj', csproj(library, group.format('x86'), sdk=False))
+        refused('Core/Core.csproj: .*only for x86')
+        refused('Core.csproj, which is outside this folder', 'App')
+        # A solution that builds an AnyCPU library for x64.
+        self.write('Core/Core.csproj', csproj(library, group.format('AnyCPU') + group.format('x64'), sdk=False))
+        self.assertIn('diff', suggest(str(self.root)))
+        entries = ''.join(f'Project("{{0}}") = "{name}", "{name}\\{name}.csproj", "{{{name}}}"\nEndProject\n' for name in ('App', 'Core'))
+        for platform in ('x64', 'Any CPU'):
+            self.write('App.sln', f'{entries}Global\n\t\t{{App}}.Release|Any CPU.Build.0 = Release|Any CPU\n\t\t{{Core}}.Release|Any CPU.Build.0 = Release|{platform}\nEndGlobal\n')
+            if platform == 'x64':
+                refused('App.sln:7: builds Core/Core.csproj for x64')
+            else:
+                self.assertIn('diff', suggest(str(self.root)))
+        (self.root / 'App.sln').unlink()
+        # A project that was not downloaded, for example a submodule.
+        (self.root / 'Core/Core.csproj').unlink()
+        self.assertTrue(any('Check that Core/Core.csproj can run' in step for step in suggest(str(self.root))['steps']))
+        # A DLL kept in the repository.
+        for tag in ('<Reference Include="Codec">\n      <HintPath>..\\libs\\Codec.dll</HintPath>\n    </Reference>', '<Reference Include="..\\libs\\Codec.dll" />'):
+            self.write('App/App.csproj', csproj(app, f'  <ItemGroup>\n    {tag}\n  </ItemGroup>\n'))
+            for arch in ('x86', 'x64'):
+                self.write('libs/Codec.dll', make_pe(arch))
+                refused(f'libs/Codec.dll: .*only for {arch}')
+            self.write('libs/Codec.dll', make_pe('x86', clr=1))
+            self.assertIn('diff', suggest(str(self.root)))
+        # Windows only looks for this one when the app calls it.
+        self.write('native/x64/codec.dll', make_pe('x64'))
+        self.assertIn('This repository has native/x64/codec.dll.', suggest(str(self.root))['steps'][-1])
+
     def test_only_the_release_configuration_of_a_solution_counts(self):
         group = ''.join(f"  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == 'Release|{name}'\">\n    <PlatformTarget>{name}</PlatformTarget>\n  </PropertyGroup>\n" for name in ('AnyCPU', 'x86'))
         app = ["<Platform Condition=\" '$(Platform)' == '' \">AnyCPU</Platform>", '<OutputType>Exe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
@@ -284,6 +331,9 @@ class FrameworkTests(unittest.TestCase):
             self.write(name, text)
             self.assertEqual('solution-without-anycpu' in self.codes('action'), wanted, text)
             (self.root / name).unlink()
+        # A .NET project stays Any CPU when the solution only has x64 and says nothing else.
+        self.write('App.slnx', '<Solution>\n  <Configurations>\n    <Platform Name="x64" />\n  </Configurations>\n  <Project Path="App.csproj" />\n</Solution>\n')
+        self.assertNotIn('solution-without-anycpu', self.codes())
 
     def test_arm64_that_the_release_does_not_use(self):
         group = "  <PropertyGroup Condition=\"'$(Configuration)' == '{}'\">\n    <PlatformTarget>{}</PlatformTarget>\n  </PropertyGroup>\n"
@@ -301,6 +351,16 @@ class FrameworkTests(unittest.TestCase):
         for command in ('dotnet publish tool/Tool.csproj -r win-arm64', 'dotnet publish ./tool -r win-arm64', 'Remove-Item out/win-arm64 # dotnet', 'dotnet publish App.csproj -r win-x64 # win-arm64 fails'):
             self.write('.github/workflows/build.yml', f'jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - name: Build win-arm64 app\n        run: {command}\n')
             self.assertEqual(self.check()['route'], 'add-target', command)
+        self.write('build/Tool.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net9.0</TargetFramework>']))
+        self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: dotnet build -r win-arm64\n')
+        self.assertEqual(check(str(self.root), app='App.csproj')['route'], 'publish')
+
+    def test_long_script_lines_are_read_quickly(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>']))
+        self.write('build.ps1', f"$icon = '{'iVBORw0KGgo/+x64' * 12000}'\n{'-x64' * 20000}\nInvoke-WebRequest https://example.com/codec-x64.zip\n")
+        start = time.monotonic()
+        self.assertIn('x64-download', self.codes())
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_long_conditions_are_read_quickly(self):
         self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>', f"<A Condition=\"'|{' ' * 60000}x\">1</A>"]))

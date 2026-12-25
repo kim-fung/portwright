@@ -71,15 +71,15 @@ def _library_folders(source, files, main):
                 part = part.strip().strip('"').replace("\\", "/")
                 start = re.match(r"\$\(\w+\)/?", part)
                 part = part[start.end():] if start else posixpath.normpath(posixpath.join(posixpath.dirname(path), part)) if "/" in part else ""
-                if part.strip("/") and "%(" not in part:
-                    plain = "[^/]*".join(map(re.escape, re.split(r"\$\(\w+\)", part.strip("/"))))
+                if part.strip("/") and "%(" not in part and part.count("$(") <= 3:
+                    plain = "[^/]*".join(map(re.escape, re.split(r"(?:\$\(\w+\))+", part.strip("/"))))
                     yield re.compile(("(.*/)?" if start else "") + plain, re.I)
 
 
 def _libraries(source, files, main=None):
     """Libraries kept in the repository. The Arm64 linker rejects an x64 one."""
     def base(path):
-        return path.rsplit("/", 1)[-1].lower()
+        return re.sub(r"[-_.]?(x64|x86_64|amd64|win64|x86|win32|arm64|aarch64)(?![a-z0-9])", "", path.rsplit("/", 1)[-1].lower())
 
     names = [path for path in files if path.lower().endswith(".lib") and not BUILD_OUTPUT.search(path)]
     arm = {base(path) for path in names if ARM64.search(path)}

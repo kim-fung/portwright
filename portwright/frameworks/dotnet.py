@@ -57,6 +57,8 @@ class Project:
         self.values = {}
         self.packages = []
         self.references = set()
+        # References that are not in this folder, and DLLs that are.
+        self.missing, self.libraries = [], []
         self.builds = {}
         self.sdk = ""
         folder = path.rpartition("/")[0]
@@ -89,7 +91,17 @@ class Project:
                     self.packages.append((item.get("Include") or item.get("Update"), version, item.get("Condition") or group.get("Condition"),
                                           node_at(source, name, item)))
                 elif group.name == "ItemGroup" and item.name == "ProjectReference":
-                    self.references.update(filter(None, (imported_file(source, self.files, part.strip(), name, self.path) for part in item.get("Include").split(";"))))
+                    for part in filter(None, map(str.strip, item.get("Include").split(";"))):
+                        found = imported_file(source, self.files, part, name, self.path)
+                        if found:
+                            self.references.add(found)
+                        else:
+                            self.missing.append(posixpath.normpath(posixpath.join(posixpath.dirname(name), part.replace("\\", "/"))))
+                elif group.name == "ItemGroup" and item.name == "Reference":
+                    file = item.value("HintPath") or item.get("Include")
+                    found = imported_file(source, self.files, file.strip(), name, self.path) if file.strip().lower().endswith((".dll", ".exe")) else ""
+                    if found:
+                        self.libraries.append(found)
 
     def build(self, configuration=None, platform="AnyCPU", texts=None):
         """The settings of one configuration, the release unless told otherwise."""
@@ -275,7 +287,7 @@ def breaks_native_setting(manifest):
 
 
 def _solution_builds(source, files, main):
-    """What each solution builds for a release of the app, as (evidence, platform names)."""
+    """What each solution builds for a release of this project, as (evidence, {platform of the solution: platform of the project})."""
     found = []
     for path in (path for path in files if path.lower().endswith((".sln", ".slnx")) and not NOT_AN_APP.search(path)):
         text, folder = source.read(path), posixpath.dirname(path)
@@ -292,7 +304,8 @@ def _solution_builds(source, files, main):
             platforms = [item.get("Name") for group in nodes if group.name == "Configurations" for item in group.children if item.name == "Platform"] or ["Any CPU"]
             builds = []
             for platform in platforms:
-                chosen, built, line = platform, True, node
+                # .NET projects use Any CPU unless the solution says otherwise.
+                chosen, built, line = "Any CPU", True, node
                 for rule in node.children:
                     names = [part.strip().lower() for part in (rule.get("Solution") or "*|*").split("|")]
                     if names[0] in ("*", main.release.lower()) and names[-1] in ("*", platform.lower()):
@@ -301,24 +314,24 @@ def _solution_builds(source, files, main):
                         elif rule.name == "Build":
                             built = rule.get("Project").lower() != "false"
                 if built:
-                    builds.append((chosen, node_at(source, path, line)))
+                    builds.append((platform, chosen, node_at(source, path, line)))
         else:
             entries = re.findall(r'^Project\("[^"\n]*"\)[ \t]*=[ \t]*"[^"\n]*",[ \t]*"([^"\n]*)",[ \t]*"(\{[^"\n]*\})"', text, re.M)
             identifier = next((name for item, name in entries if same_project(item)), None)
-            lines = [] if not identifier else list(re.finditer(re.escape(identifier) + r"\.([^|=\n]+)\|[^=\n]+\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.I))
+            lines = [] if not identifier else list(re.finditer(re.escape(identifier) + r"\.([^|=\n]+)\|([^=\n]+)\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.I))
             # Only the release matters. A Debug build for Any CPU does not help the people who download the app.
             lines = [match for match in lines if match[1].strip().lower() == main.release.lower()] or lines
-            builds = [(match[2].strip(), at(path, text, match[0])) for match in lines]
+            builds = [(match[2].strip(), match[3].strip(), at(path, text, match[0])) for match in lines]
         if builds:
-            found.append((builds[-1][1], {platform for platform, _ in builds}))
+            found.append((builds[-1][2], {platform: chosen for platform, chosen, _ in builds}))
     return found
 
 
 def _solution_without_anycpu(builds):
     """Solutions decide which build is released. The native setting only works in an AnyCPU build."""
-    if not builds or any(re.fullmatch(r"any ?cpu", platform, re.I) for _, platforms in builds for platform in platforms):
+    processors = sorted({chosen for _, platforms in builds for chosen in platforms.values()})
+    if not builds or any(re.fullmatch(r"any ?cpu", chosen, re.I) for chosen in processors):
         return []
-    processors = sorted(set().union(*(platforms for _, platforms in builds)))
     return [finding("solution-without-anycpu", "action", f"The solution builds this app only for {' and '.join(processors)}",
                     "The native setting needs an AnyCPU build. Build the app and its own .NET libraries as AnyCPU for the release, "
                     "or add an ARM64 platform with PlatformTarget set to ARM64.", [where for where, _ in builds], "target")]
@@ -330,7 +343,8 @@ def _arm_builds(source, files, main, pattern):
     own, folder = main.path.lower().rsplit("/", 1)[-1], posixpath.dirname(main.path).lower()
     result = []
     for item in build_lines(source, files, re.compile(pattern, re.I)):
-        line = item["excerpt"].lower().replace("\\", "/")
+        # The word build in "dotnet build" is not a folder.
+        line = re.sub(r"\b(dotnet|msbuild)\s+(build|publish|pack|test)\b", r"\1", item["excerpt"].lower().replace("\\", "/"))
         named = {name.rsplit("/", 1)[-1] for name in re.findall(r"[\w./-]+\.(?:cs|vb|fs)proj\b", line)}
         others = {posixpath.dirname(path) for path in projects} - {"", folder}
         elsewhere = any(re.search(rf"(?<![\w./-])(\./)?{re.escape(other)}/?(?![\w./-])", line) for other in others) and not (folder and folder in line)
@@ -388,7 +402,7 @@ def _framework(source, files, main):
     builds = _solution_builds(source, files, main)
     if _solution_without_anycpu(builds):
         # A platform can keep a name such as x64 and still build an AnyCPU app with the native setting.
-        for platform in set().union(*(platforms for _, platforms in builds)):
+        for platform in sorted({chosen for _, platforms in builds for chosen in platforms.values()}):
             state = framework_state(main, set(files), main.build(None, platform), source.read)
             if state["native"]:
                 return [at(path, manifest, "supportedArchitectures")] if state["opted"] else [where for value, _, where in main.all("PreferNativeArm64") if value.lower() == "true"], []

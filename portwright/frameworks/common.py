@@ -379,7 +379,7 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
 
 
 X64_WORD = r"(?<![a-z0-9])(x64|x86_64|amd64|win64|x86|win32|i686)(?![a-z0-9])"
-X64_FILE = re.compile(rf"[^\s\"'`()]*{X64_WORD}[^\s\"'`()/\\]*\.(zip|7z|exe|msi|dll|nupkg|whl|tar\.\w+|tgz)\b", re.I)
+X64_FILE = re.compile(rf"(?<![^\s\"'`()])[^\s\"'`()]*{X64_WORD}[^\s\"'`()/\\]{{0,200}}\.(zip|7z|exe|msi|dll|nupkg|whl|tar\.\w+|tgz)\b", re.I)
 DOWNLOADS = re.compile(r"(?<!\w)(curl|wget|invoke-webrequest|iwr|start-bitstransfer|downloadfile|gh release download|bitsadmin|aria2c|urlretrieve|urlopen|fetch|https\.get|axios)\b", re.I)
 BUILD_TOOL = re.compile(r"nsis|inno|cmake|ninja|python-?\d|llvm|nasm|yasm|jom|wix|s?ccache|node-v|upx|vswhere|rustup|nuget\.exe|flex_?bison|msys|mingw|jdk|perl|git-|7z\d|dotnet-|sdk|signtool|codecov", re.I)
 DOWNLOAD_SCRIPT = re.compile(r"^(scripts?|build|tools?|ci|packaging|installer)/([^/]+/)?[^/]+\.([cm]?js|ts|py)$", re.I)

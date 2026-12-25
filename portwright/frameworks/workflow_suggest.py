@@ -55,7 +55,7 @@ TOOLS = (("actions/setup-python", "The job sets up Python. Python for Windows Ar
          ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8. Set `host` to windows_arm64."), ("aqt ", "Qt has Windows Arm64 builds from version 6.8. Use `windows_arm64` as the host for aqt."))
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
-PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
+PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
 
 
@@ -244,11 +244,14 @@ def _named_apart(block):
         if given is None:
             continue
         if "{" in block[given]:
+            if not re.search(r"\bname:", block[given]):
+                block[given] = block[given].replace("{", "{ name: artifact-arm64,", 1)
+                continue
             block[given] = re.sub(r"(\bname:\s*)((?:\$\{\{.*?\}\}|[^,{}])*(?:\}\}|[^,{}\s]))", lambda match: match[0] if _depends(match[2], own) else match[1] + _apart(match[2]), block[given], count=1)
             continue
-        name = next((number for number in range(given + 1, last) if re.match(r"\s*[\"']?name[\"']?:", block[number])), None)
+        name = next((number for number in range(given + 1, last) if re.match(r"\s*[\"']?name[\"']?:", block[number]) and _indent(block[number]) > _indent(block[given])), None)
         if name is None:
-            inner = next((line for line in block[given + 1:last] if line.strip()), "")
+            inner = next((line for line in block[given + 1:last] if line.strip() and not _comment(line)), "")
             block.insert(given + 1, " " * _indent(inner) + "name: artifact-arm64")
         elif not _depends(block[name], own):
             block[name] = _own_value(block[name], "name")
@@ -435,7 +438,7 @@ def suggest(source, files, report, unchanged=False):
     else:
         start, end, new, steps = _add_entry(source, files, lines, first, last, how)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
-    if any(re.match(r"\s*(-\s+)?([\w-]+:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\w-]+:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) for line in new):
+    if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) for line in new):
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
     after = _spliced(before, start, end, new)
     _checked(lines, after.splitlines(), name, how)
@@ -511,7 +514,7 @@ def _shared(lines):
     """The settings under `env` at the top of the workflow, as (name, line)."""
     start = next((number for number, line in enumerate(lines) if re.match(r"env:\s*(#.*)?$", line)), None)
     end = next((number for number in range(start + 1, len(lines)) if lines[number].strip() and not lines[number][0].isspace() and not _comment(lines[number])), len(lines)) if start is not None else 0
-    settings = [re.sub(r"\s+#.*$", "", line) for line in _code(lines[(start or 0) + 1:end])]
+    settings = [line if re.search(r":\s*[\"']", line) else re.sub(r"\s+#.*$", "", line) for line in _code(lines[(start or 0) + 1:end])]
     return [(match[1], line) for line in settings if (match := re.match(r"\s+([\w-]+):\s*[^\s|>#]", line))]
 
 
@@ -536,8 +539,10 @@ def _copy_job(source, files, lines, name, first, last):
         step = "\n".join(_code(block[a:b]))
         if "actions/download-artifact@" in step and _artifact(block[a:b]) not in _uploaded(block):
             borrowed += range(a, b)
-        if re.search(r"actions/cache(/\w+)?@", step):
+        if re.search(r"/cache(/\w+)?@", step):
             cached += _keys(block, a, b)
+            if re.search(r"\bkey[\"']?:\s*[|>]|[\"']key[\"']:|with:\s*\{", step):
+                raise ValueError(f"The step `{_title(block[a:b])}` writes the name of its cache in a way that Portwright can't change safely. Both builds would share the cache.")
     waiting, kept, copy, pairs = range(*_region(block, "needs")), _downloads(block), [block[0].replace(name, new_name, 1)], []
     for number, line in enumerate(block[1:], 1):
         if any(a <= number < b for a, b in skipped):
@@ -549,7 +554,7 @@ def _copy_job(source, files, lines, name, first, last):
             new = _convert(line, kept)
             pairs.append((line, new))
             # Both jobs run on Windows, so a cache without the processor in its name would mix their files.
-            if number in cached and not re.search(r"runner\.arch", new) and not ARM64.search(new):
+            if number in cached and not re.search(r"runner\.arch", new) and not ARM64.search(new.split(" #")[0]):
                 new = re.sub(r"\$\{\{\s*runner\.os\s*\}\}", "${{ runner.os }}-${{ runner.arch }}", new)
                 if "runner.arch" not in new:
                     new = re.sub(r"^(\s*(?:(?:restore-)?key(?:s)?:\s*)?[\"']?)(?=[^\s\"'])", r"\1arm64-", new)
@@ -559,14 +564,14 @@ def _copy_job(source, files, lines, name, first, last):
         for number in range(a, b):
             copy[number] = _own_value(copy[number], "name", " (Arm64)") if key == "name" else _own_value(_own_value(copy[number], "concurrency"), "group")
     copy = _named_apart(_for_machine(copy))
-    fresh = [(key, _convert(line)) for key, line in _shared(lines) if _convert(line) != line and not re.search(rf"^\s+{re.escape(key)}:", "\n".join(copy), re.M)]
+    fresh = [(key, _convert(line)) for key, line in _shared(lines) if _convert(line) != line and not re.search(rf"^\s+{re.escape(key)}:", "\n".join(copy[slice(*_region(copy, "env"))]), re.M)]
     if fresh:
         # The whole workflow shares these. The copy gets its own values.
         a, b = _region(copy, "env")
         depth = _indent(copy[a]) if b else _indent(next(line for line in copy[1:] if line.strip() and not _comment(line)))
         place = a + 1 if b else _region(copy, "runs-on")[1]
-        inner = _indent(next((line for line in copy[place:b] if line.strip()), " " * (depth + 2)))
-        if b and "{" in copy[a]:
+        inner = _indent(next((line for line in copy[place:b] if line.strip() and not _comment(line)), " " * (depth + 2)))
+        if b and not re.match(r"\s*env:\s*(#.*)?$", copy[a]):
             raise ValueError(f"The job {name} writes `env` on one line, which Portwright can't extend safely.")
         copy[place:place] = [*([] if b else [" " * depth + "env:"]), *(" " * inner + line.strip() for _, line in fresh)]
     steps = []
@@ -616,7 +621,7 @@ def _left_out(block):
     steps, found = _steps(block), []
     for a, b in steps:
         # What a step is called says nothing about what it does.
-        text = re.sub(r"\$\{\{.*?\}\}", "", "\n".join(line for line in _code(block[a:b]) if not re.match(r"\s*(-\s+)?name:", line)))
+        text = re.sub(r"\$\{\{.*?\}\}", "", "\n".join(line for line in _code(block[a:b]) if not re.match(r"\s*(-\s+)?name:", line) and not re.search(r"--dry-run|--snapshot", line)))
         once = re.search(r"ncipollo/release-action", text) and not re.search(r"allowUpdates:\s*[\"']?true", text)
         if DRY.search(text) or not once and not PUBLISHES.search(text):
             continue
@@ -721,7 +726,9 @@ def _after_entry(source, files, block, new, old, changed, number, how, pairs):
         prompt = next((step for step in (block[a:b] for a, b in _steps(block)) if any(PROMPT.match(line) for line in _code(step)) and not re.search(r"\barch:", "\n".join(_code(step))) or re.search(r"vcvars64\.bat", "\n".join(_code(step)), re.I)), None)
         if prompt:
             steps.append(f"The step `{_title(prompt)}` sets up the compiler for x64. Choose arm64 for the Arm64 machine, or the build is x64.")
-    shared = next((block[number].strip() for a, b in _steps(block) if re.search(r"actions/cache(/\w+)?@", "\n".join(_code(block[a:b]))) for number in _keys(block, a, b) if not _depends(block[number], own)), None)
+    caches = [(a, b) for a, b in _steps(block) if re.search(r"/cache(/\w+)?@", "\n".join(_code(block[a:b])))]
+    shared = next((block[number].strip() if number is not None else _title(block[a:b]) for a, b in caches for number in _keys(block, a, b) or ([None] if not _depends("\n".join(_code(block[a:b])), own) else [])
+                   if number is None or not _depends(block[number], own)), None)
     if shared:
         steps.append(f"The cache name in `{shared[:80]}` is the same for both processors. Add `${{{{ runner.arch }}}}` to it." if how == "runner"
                      else f"The cache name in `{shared[:80]}` is the same for both processors. Add the processor to it.")

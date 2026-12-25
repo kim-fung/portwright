@@ -370,7 +370,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_files_in_a_release(self):
         text = self.steps_job('run: cmake .', 'uses: softprops/action-gh-release@v3\n        with:\n          files: |\n            app-x64.exe\n            {}')
-        for name in ('latest.yml', 'SHA256SUMS.txt', 'out/RELEASES', 'app.msixbundle'):
+        for name in ('latest.yml', 'SHA256SUMS.txt', 'out/RELEASES', 'app.msixbundle', 'app.pdb', 'app.whl'):
             self.assertIn('can replace the x64 file', self.steps_of(text.replace('{}', name)), name)
         self.assertNotIn('can replace the x64 file', self.steps_of(text.replace('{}', 'app-x64.zip').replace('files: |', 'body_path: notes.md\n          files: |')))
         release = 'uses: ncipollo/release-action@v1\n        with:\n          artifacts: app-x64.exe\n          allowUpdates: true'
@@ -387,6 +387,9 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn('leaves out', self.steps_of(self.steps_job('run: cmake .', f'uses: {action}')), action)
         self.stops(self.steps_job('uses: goreleaser/goreleaser-action@v7', 'run: go build'), 'GoReleaser builds every version')
 
+    def test_trial_before_publishing(self):
+        self.assertIn('leaves out', self.steps_of(self.steps_job('run: cmake .', 'run: |\n          cargo publish --dry-run\n          cargo publish')))
+
     def test_steps_that_only_sound_like_publishing(self):
         for step in ('name: Get git tag\n        run: git describe', 'run: aws s3 cp s3://deps/sdk.zip .', 'run: rsync -a build/ out/', 'uses: cycjimmy/semantic-release-action@v4\n        with:\n          dry_run: true', 'run: cargo publish --dry-run',
                      'run: |\n          git tag\n          echo done'):
@@ -402,6 +405,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(lines[-2:], ['            arm64-a-', '            ${{ runner.os }}-${{ runner.arch }}-'])
         self.assertIn('The cache name', self.steps_of(self.matrix_job('os: [windows-latest]', cache.format('${{ runner.os }}-a'))))
         self.assertNotIn('The cache name', self.steps_of(self.matrix_job('os: [windows-latest]', cache.format('${{ matrix.os }}-a'))))
+
+    def test_cache_names_that_cannot_change(self):
+        for cache in ('uses: actions/cache@v6\n        with:\n          path: deps\n          key: >-\n            deps-v1', 'uses: actions/cache@v6\n        with: { path: deps, key: deps-v1 }', 'uses: runs-on/cache@v4\n        with:\n          "key": deps-v1'):
+            self.stops(self.steps_job('run: cmake .', cache), 'share the cache')
+            self.assertIn('The cache name', self.steps_of(self.matrix_job('os: [windows-latest]', cache)))
+        self.assertIn('          key: arm64-deps-v1 # arm64 later', self.added(self.steps_job('run: cmake .', 'uses: actions/cache@v6\n        with:\n          key: deps-v1 # arm64 later'))[0])
+
+    def test_comments_at_the_start_of_a_line(self):
+        shared = 'env:\n  PLATFORM: x64\n  TITLE: "x64 build #1"\n'
+        job = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n#         note\n          path: out')
+        lines, _ = self.added(shared + job.replace('    steps:', '    env:\n#     note\n      A: b\n    steps:'))
+        for line in ('      PLATFORM: ARM64', '      TITLE: "arm64 build #1"', '          name: artifact-arm64'):
+            self.assertIn(line, lines)
+        self.stops('x: &e\n  A: b\n' + shared + job.replace('    steps:', '    env: *e\n    steps:'), 'writes `env`')
+        self.stops(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          "path": &p out'), 'anchor')
+
+    def test_upload_steps_in_other_forms(self):
+        self.assertIn('        with: { name: artifact-arm64, path: out }', self.added(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with: { path: out }'))[0])
+        lines, _ = self.added(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          path: out\n        name: Save'))
+        self.assertEqual(lines[-4:], ['        with:', '          name: artifact-arm64', '          path: out', '        name: Save'])
 
     def test_files_that_the_job_saved_itself(self):
         text = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          name: unsigned\n          path: out', 'uses: actions/download-artifact@v8\n        with:\n          name: unsigned',

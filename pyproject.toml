@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "portwright"
 dynamic = ["version"]
 readme = "README.md"
-description = "Find out what your Electron app needs to ship on Windows on Arm."
+description = "Find the smallest change that gives your Windows app a native Arm64 build."
 requires-python = ">=3.11"
 dependencies = []
 license = "MIT"
@@ -29,7 +29,7 @@ Issues = "https://github.com/kim-fung/portwright/issues"
 version = {attr = "portwright.__version__"}
 
 [tool.setuptools]
-packages = ["portwright", "portwright.skill", "portwright.skill.references", "portwright.roles", "portwright.patterns"]
+packages = ["portwright", "portwright.frameworks", "portwright.skill", "portwright.skill.references", "portwright.roles", "portwright.patterns"]
 package-dir = {"portwright.skill" = ".github/skills/portwright", "portwright.roles" = "instructions", "portwright.patterns" = "patterns"}
 
 [tool.setuptools.package-data]

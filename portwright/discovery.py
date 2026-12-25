@@ -4,6 +4,7 @@ import hashlib
 import html
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -124,7 +125,7 @@ def _item_line(text: str, source: str) -> int:
     raise ValueError(f"Cannot locate the compile item for {source!r}.")
 
 
-def _project(path: str, text: str, root: Path) -> tuple[dict, list[dict]]:
+def _project(path: str, text: str, root: Path | None, files: set | None = None) -> tuple[dict, list[dict]]:
     tree = _xml(text)
     configurations = [e.attrib["Include"] for e in tree.findall(".//m:ProjectConfiguration", NS)]
     arm = [pair for pair in configurations if pair.split("|")[-1].upper() == "ARM64"]
@@ -181,8 +182,13 @@ def _project(path: str, text: str, root: Path) -> tuple[dict, list[dict]]:
             "limits": "Simple equality conditions only; imported properties and compiler behavior are not evaluated.",
         })
     for library, pairs in relative_libraries.items():
-        candidate = root / Path(path).parent / Path(library)
-        if candidate.is_absolute() and candidate.resolve().is_relative_to(root) and not candidate.is_file():
+        if files is not None:
+            name = posixpath.normpath(posixpath.join(posixpath.dirname(path), library.replace("\\", "/")))
+            missing_library = not name.startswith("..") and name.casefold() not in files
+        else:
+            candidate = root / Path(path).parent / Path(library)
+            missing_library = candidate.is_absolute() and candidate.resolve().is_relative_to(root) and not candidate.is_file()
+        if missing_library:
             findings.append({
                 "code": "missing-native-input", "level": "source-backed",
                 "title": f"Unresolved native input: {library}",

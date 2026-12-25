@@ -312,7 +312,7 @@ def _advice(report, main, entries):
                     'If that is intended, check it with --expect arm64ec.')
         if report['expected'] == 'arm64' and main.arch in ('x64', 'x86'):
             return (f'{name} is {label(main.arch)}, so Windows on Arm runs it with emulation',
-                    'If it is an Electron app, run `portwright check` on its source to see what an Arm64 build needs.')
+                    'If you have its source, run `portwright check` on it to see what an Arm64 build needs.')
         return f'{name} is {label(main.arch)}, not {expect}', f'Build or select the {expect} version.'
     if blocked:
         runtime = all(VC_RUNTIME.fullmatch(PureWindowsPath(item['path']).name.lower()) for item in blocked)

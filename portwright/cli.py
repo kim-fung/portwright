@@ -18,11 +18,12 @@ from .workflow import analyze, init_workspace, read_json, render, run_path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="portwright", description="Check Electron source, preview packaging changes or inspect an unpacked Windows app. The agent workflow is experimental.")
+    parser = argparse.ArgumentParser(prog="portwright", description='Find the smallest change that gives a Windows app a native Arm64 build.',
+                                     epilog='Start with check. The analyze, plan, approve, migrate, stage, verify and status commands belong to the experimental agent workflow.')
     parser.add_argument('--version', action='version', version=f'portwright {__version__}')
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
-    checking = commands.add_parser("check", help="Quickly check an Electron app for Windows Arm64 readiness.")
+    checking = commands.add_parser("check", help="Find what a project needs for Windows on Arm.")
     checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
     inspect = commands.add_parser('inspect', help='Check whether a built Windows app and its DLLs are native Arm64.')
@@ -34,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     formats = inspect.add_mutually_exclusive_group()
     formats.add_argument('--json', action='store_true')
     formats.add_argument('--markdown', action='store_true')
-    suggestion = commands.add_parser("suggest", help="Print an electron-builder change that adds Windows Arm64.")
+    suggestion = commands.add_parser("suggest", help="Print a project change that adds or turns on Windows Arm64.")
     suggestion.add_argument("target", help="Local directory. It is never modified.")
     suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')
     initialize = commands.add_parser('init', help='Create an experimental workflow workspace.')
@@ -81,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
             output = render_suggestion(result, include_diff=args.format == 'text')
             if args.format == 'patch':
                 print(output, end='', file=sys.stderr)
+                if not result['diff']:
+                    raise ValueError('There is no file change to write as a patch. Follow the steps above.')
                 if hasattr(sys.stdout, 'buffer'):
                     sys.stdout.buffer.write(result['diff'].encode('utf-8'))
                     return 0

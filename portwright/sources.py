@@ -1,0 +1,183 @@
+"""Read-only access to a local folder or a public GitHub repository, plus its latest release."""
+
+import base64
+import concurrent.futures
+import io
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
+ARM64 = re.compile(r"(?<![a-z0-9])(arm64|aarch64)(?![0-9])", re.I)
+WINDOWS_ASSET = re.compile(r"\.(exe|msi|msix|msixbundle|appx|appxbundle)$", re.I)
+ARCHIVE_ASSET = re.compile(r"\.(zip|7z|tar\.gz|tgz|nupkg)$", re.I)
+WINDOWS_WORD = re.compile(r"(?<![a-z])(windows|win32|win64|win|msvc)(?![a-z])", re.I)
+NOT_DOWNLOADS = re.compile(r"blockmap|symbols|debug|(?<![a-z])pdb(?![a-z])|sbom|(?<![a-z])(src|source)(?![a-z])", re.I)
+OTHER_SYSTEM = re.compile(r"(?<![a-z])(macos|mac|osx|darwin|linux|ubuntu|debian|android|ios|freebsd|musl|gnu)(?![a-z])|\.(dmg|pkg|deb|rpm|appimage|apk|snap|flatpak)$", re.I)
+MAX_FILE = 30_000_000
+MAX_REPOSITORY = 150_000_000
+
+
+def decode(data: bytes) -> str:
+    # Visual Studio still writes some project files as UTF-16.
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
+
+
+class LocalSource:
+    remote = False
+    truncated = False
+    revision = None
+    submodules = ()
+
+    def __init__(self, root: Path):
+        self.root = root.resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError("The target must be a directory.")
+        self.label = str(self.root)
+        self.release = None
+        self.files, self.sizes = [], {}
+        for directory, dirs, files in os.walk(self.root, followlinks=False):
+            dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS
+                             and not (Path(directory) / name).is_symlink())
+            for name in sorted(files):
+                path = Path(directory) / name
+                if not path.is_symlink():
+                    relative = path.relative_to(self.root).as_posix()
+                    self.files.append(relative)
+                    self.sizes[relative] = path.stat().st_size
+
+    def prefetch(self, names):
+        pass
+
+    def load_all(self) -> bool:
+        return True
+
+    def read_bytes(self, name: str) -> bytes:
+        if self.sizes.get(name, 0) > MAX_FILE:
+            raise ValueError(f"File is too large to inspect: {name}")
+        return (self.root / name).read_bytes()
+
+    def read(self, name: str) -> str:
+        return decode(self.read_bytes(name))
+
+
+class GitHubSource:
+    remote = True
+
+    def __init__(self, repository: str):
+        self.label = f"https://github.com/{repository}"
+        self.repository = repository
+        self.revision = self._api(f"repos/{repository}/commits/HEAD")["sha"]
+        tree = self._api(f"repos/{repository}/git/trees/{self.revision}?recursive=1")
+        self.truncated = bool(tree.get("truncated"))
+        self.blobs = {
+            item["path"]: item['sha'] for item in tree["tree"]
+            if item["type"] == "blob" and not SKIP_DIRS.intersection(item["path"].split("/")[:-1])
+        }
+        self.submodules = [item["path"] for item in tree["tree"] if item["type"] == "commit"]
+        self.sizes = {item["path"]: item.get("size", 0) for item in tree["tree"] if item["path"] in self.blobs}
+        self.files = list(self.blobs)
+        self.cache = {}
+        try:
+            self.release = self._api(f"repos/{repository}/releases/latest")
+        except LookupError:
+            self.release = None
+
+    @staticmethod
+    def _open(url: str, headers: dict, limit: int = MAX_FILE) -> bytes:
+        request = urllib.request.Request(url, headers={"User-Agent": "portwright", **headers})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = response.read(limit + 1)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                raise LookupError(f"Not found: {url}") from error
+            if error.code in {403, 429}:
+                raise ValueError("GitHub's rate limit was reached; set GITHUB_TOKEN and retry.") from error
+            raise ValueError(f"GitHub request failed with HTTP {error.code}: {url}") from error
+        except urllib.error.URLError as error:
+            raise ValueError(f"GitHub could not be reached: {error.reason}") from error
+        if len(data) > limit:
+            raise ValueError(f"Response is too large to inspect: {url}")
+        return data
+
+    def _api(self, path: str) -> dict:
+        headers = {"Accept": "application/vnd.github+json"}
+        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return json.loads(self._open(f"https://api.github.com/{path}", headers))
+
+    def prefetch(self, names):
+        """Fetch several files at once. Reads still work one at a time where threads are unavailable."""
+        missing = [name for name in names if name not in self.cache]
+        try:
+            with concurrent.futures.ThreadPoolExecutor(8) as pool:
+                list(pool.map(self.read_bytes, missing))
+        except RuntimeError:
+            pass
+
+    def load_all(self) -> bool:
+        """Download the whole repository in one request when it is small enough. False means only named files can be read."""
+        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY:
+            return False
+        try:
+            data = self._open(f"https://codeload.github.com/{self.repository}/zip/{self.revision}", {}, MAX_REPOSITORY)
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                for item in archive.infolist():
+                    name = item.filename.partition("/")[2]
+                    if name in self.blobs and item.file_size <= MAX_FILE:
+                        self.cache[name] = archive.read(item)
+        except (ValueError, LookupError, zipfile.BadZipFile):
+            return False
+        return True
+
+    def read_bytes(self, name: str) -> bytes:
+        if name in self.cache:
+            return self.cache[name]
+        url = f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
+        try:
+            data = self._open(url, {})
+        except ValueError as error:
+            if not isinstance(error.__cause__, urllib.error.HTTPError) or error.__cause__.code < 500:
+                raise
+            blob = self._api(f'repos/{self.repository}/git/blobs/{self.blobs[name]}')
+            data = base64.b64decode(blob['content'])
+        self.cache[name] = data
+        return data
+
+    def read(self, name: str) -> str:
+        return decode(self.read_bytes(name))
+
+
+def open_source(target: str):
+    path = Path(target)
+    if path.exists():
+        return LocalSource(path)
+    match = re.fullmatch(r"(?:https://github\.com/)?([\w.-]+/[\w.-]+?)(?:\.git)?/?", target)
+    if not match:
+        raise ValueError("Pass an existing directory, owner/repository, or a GitHub repository URL.")
+    try:
+        return GitHubSource(match.group(1))
+    except LookupError as error:
+        raise ValueError(f"GitHub repository not found: {match.group(1)}") from error
+
+
+def release_state(release: dict | None) -> dict:
+    if not release:
+        return {"state": "unknown", "tag": None, "arm64": [], "windows": []}
+    names = [asset["name"] for asset in release.get("assets", [])]
+    # A plain app-arm64.zip is a Windows download only when the release has nothing for other systems.
+    only_windows = not any(OTHER_SYSTEM.search(name) for name in names)
+    windows = [name for name in names if not NOT_DOWNLOADS.search(name) and (
+        WINDOWS_ASSET.search(name) or ARCHIVE_ASSET.search(name) and (WINDOWS_WORD.search(name) or only_windows and name.lower().endswith((".zip", ".7z"))))]
+    arm = [name for name in windows if ARM64.search(name)]
+    state = "labelled" if arm else "not-labelled" if windows else "no-windows-download"
+    return {"state": state, "tag": release.get("tag_name"), "arm64": arm, "windows": windows}

@@ -18,13 +18,13 @@ The tests used different apps, so don't compare the rows with each other.
 
 ### How we tested
 
-1. A separate AI agent picked 50 apps by [rules that it wrote down first](validation-3-rules.md): the most starred GitHub projects for a list of topics and languages, 200 to 20,000 stars, changed that day and with a Windows program. At most eight could already have an Arm64 download. It left out every app that we had listed as used before.
+1. A separate AI agent picked 50 apps by [rules that it wrote down first](validation-3-rules.md): the most starred GitHub projects for a list of topics and languages, 200 to 20,000 stars, changed in the last year and with a Windows program. At most eight could already have an Arm64 download, and at least 25 had to use native parts, such as DLLs. It left out every app that we had listed as used before.
 2. It worked out each answer from the source and by opening the release files. It didn't use Portwright.
 3. We published [fingerprints](validation-3.md) of the apps, the rules and the answers before we ran anything. Then we ran version 0.4.0 and the new version ([commit `e9638ac`](https://github.com/kim-fung/portwright/commit/e9638ac)) once on every app, and published [both](validation-3-predictions.txt) [reports](validation-3-predictions-v0.4.0.txt). Only then did we open [the answers](validation-3-answers.json).
 
 ### Results
 
-**The new version was right for 38 of 50, and so was version 0.4.0.** A simple rule of thumb gets 35: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. On the 15 apps where that rule fails, the new version got six right and version 0.4.0 got five.
+**The new version was right for 38 of 50, and so was version 0.4.0.** A simple rule of thumb gets 35: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. On the 15 apps where that rule fails, the new version got six right and version 0.4.0 got five. On the other 35, the new version got three wrong and version 0.4.0 got two.
 
 We had worked on finding parts that exist only for x64, and got better at it on 45 practice apps. That didn't carry over to new apps. The new version gained one answer and lost one. The one it gained, BallonsTranslator, was right for the wrong reason.
 
@@ -91,22 +91,22 @@ By technology: C++ 10 of 14, .NET 8 of 14, Electron 7 of 8, Python 5 of 6, Rust 
 
 Seven of the 50 apps had "arm64" in the name of a download, which is easy to see. Without them, the new version got 32 of 43 right, and version 0.4.0 got 31.
 
-Six apps first need Arm64 files from another project, and the new version found three. Three need changes in their own code, and it named none of them.
+Six apps first need Arm64 files from another project, and the new version found three, one of them for the wrong reason. Three need changes in their own code, and it named none of them.
 
 ### The misses
 
 **The job looked easier than it is**
 
-- **musikcube** links ready-made libraries that it keeps in a Git submodule. Portwright doesn't open submodules, and only said that they weren't checked.
-- **BizHawk** runs its game cores with x64 machine code of its own. Portwright listed the x64 files in the repository, but didn't see that the code has to change.
-- **mpv-AnimeJaNai** needs two libraries that the same author releases only for x64.
+- **musikcube** links ready-made libraries that it keeps in a Git submodule. Portwright doesn't open submodules. It said so, and only asked to review the folders that these libraries come from.
+- **BizHawk** runs its game cores with x64 machine code of its own. Portwright looked at a bundled C library instead of the app. It listed x64 files in the repository, but didn't see that the code has to change.
+- **mpv-AnimeJaNai** needs two libraries that the same author releases only for x64. Portwright looked at a helper program and didn't see them.
 - **ffsubsync** uses webrtcvad-wheels. Portwright said it can be built from source. We tried it: its source stops with an error on Arm64.
+- **hw-smi** has processor code of its own that needs an Arm64 version. Portwright named two x64 libraries instead, and listed the code only for review.
 
 **The job looked harder than it is, or different**
 
 - **ffmpeg_batch** loads an x64 copy of a .NET library. The same version exists for every processor, so it only has to be swapped.
-- **NeeView** uses an old SQLite package and DLLs without Arm64 files. All of them have newer versions or official downloads that do.
-- **hw-smi** has processor code of its own that needs an Arm64 version. Portwright named two x64 libraries instead.
+- **NeeView** uses an old SQLite package and DLLs without Arm64 files. One DLL is its own code and only has to be built for Arm64. For the others, Arm64 files already exist.
 - **zrythm** has an Arm64 build in its pre-releases. Portwright only looked at the latest full release.
 - **MSBuildStructuredLog** already runs natively, because its .NET Framework app has the right manifest. Portwright looked at another app in the same project.
 - **notesnook** has Arm64 downloads. Portwright said that their installer can leave out the app itself. The checked answer found the same defect, but counts the app as shipping.
@@ -117,7 +117,8 @@ Six apps first need Arm64 files from another project, and the new version found 
 
 ### What this doesn't prove
 
-- The agent read files and built none of the apps. It marked 11 of the 50 answers as medium confidence, and for some it also accepted a second answer. With those, both versions get 39 of 50, and so does the rule of thumb.
+- The agent read files and built none of the apps. It marked 11 of the 50 answers as medium confidence. For 13 answers it also accepted a second one. With those, both versions get 39 of 50, and so does the rule of thumb.
+- The score counts only the main answer, not the reasons for it. For ntsc-rs, Portwright looked at a build helper instead of the app, and that still counts as right.
 - The answers come from one AI agent. We checked the reasons for the misses, not all 50 answers.
 - The agent reported that it saw Portwright's name, version and folder in the Python installation of the PC that it worked on.
 - It replaced two apps because it couldn't work out an answer. It rejected one more because its ZIP looked like malware. The antivirus program removed two other downloads. It couldn't download files from PyPI, so it used their names and the projects' source.

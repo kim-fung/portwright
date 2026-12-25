@@ -43,11 +43,21 @@ def _outside(marker, processor=("arm64", "aarch64")):
             here = value.lower() in processor if name == "platform_machine" else value.lower() in ("win32", "windows", "nt")
             if (operator == "==") != here:
                 return True
-        # python.org has had a Windows Arm64 installer since version 3.11.
-        return any((int(major), int(minor or 0)) < (3, 11) or operator == "<" and (int(major), int(minor or 0)) == (3, 11)
-                   for operator, major, minor in re.findall(r"python(?:_full)?_version\s*(<=?|==|~=)\s*[\"']+(\d+)(?:\.(\d+))?", term))
+        for operator, major, minor, rest in re.findall(r"python(?:_full)?_version\s*(<=?|==|~=)\s*[\"']+(\d+)(?:\.(\d+|\*))?([^\"'\s]*)", term):
+            # "~= 3.8" and "== 3.*" also mean every later Python 3.
+            last = int(major), 99 if minor == "*" or operator == "~=" and not rest else int(minor or 0)
+            # python.org has had a Windows Arm64 installer since version 3.11. A limit such as "< 3.11.3" still leaves 3.11.0.
+            if last < (3, 11) or operator == "<" and last == (3, 11) and not rest.strip(".0"):
+                return True
+        return False
 
     return bool(marker) and all(excluded(term) for term in re.split(r"\bor\b", marker))
+
+
+def _way_out(name):
+    if name in NOT_BUILDABLE:
+        return "Its source does not compile for Windows Arm64 yet. Ask its maintainers to add that, or build a corrected copy."
+    return "Build it from source, or move to a replacement that has one."
 
 
 def _elsewhere(line):
@@ -203,10 +213,8 @@ def package_findings(source, files, declared) -> list[dict]:
             findings.append(finding("wheel-too-old", "action", f"{spelling} {version} has no Windows Arm64 wheel, but a newer version does",
                                     f"Version {published[name]['info']['version']} has one.", [where], "dependency"))
         elif name in WITHOUT_ARM64 | NOT_BUILDABLE and latest != "ready" or (latest or used) == "none":
-            checked = "PyPI was checked just now." if name in published else f"Checked {CHECKED}." if name in WITHOUT_ARM64 else "The lock file lists none, and no source package."
-            fix = f"{checked} Build it from source, or move to a replacement that has one."
-            if name in NOT_BUILDABLE:
-                fix = f"{checked} Its source does not compile for Windows Arm64 yet. Ask its maintainers to add that, or build a corrected copy."
+            checked = "PyPI was checked just now." if name in published else f"Checked {CHECKED}." if name in WITHOUT_ARM64 | NOT_BUILDABLE else "The lock file lists none, and no source package."
+            fix = f"{checked} {_way_out(name)}"
             level = "blocker" if name in locked or not certain or name in source.main_packages else "review"
             if name in source.optional_packages and name not in locked:
                 level = "review"
@@ -300,9 +308,8 @@ def assess(source, files, repository_name=""):
             match = re.match(r"""\s*(?:-\s*)?["']?([A-Za-z][\w.-]*)(\[[^\]]*\])?\s*(["',;#]|[=<>!~]=?|\^|$|\s*=\s*["'{])""", line)
             name = re.sub(r"[_.]+", "-", match[1]).lower() if match and not _elsewhere(line) else ""
             where = [{"path": path, "line": number, "excerpt": line.strip()[:160]}]
-            if name in WITHOUT_ARM64:
-                findings.append(finding("wheel-without-arm64", "blocker", f"{match[1]} has no Windows Arm64 wheel on PyPI",
-                                        f"Checked {CHECKED}. Build it from source, or move to a replacement that has one.", where, "dependency"))
+            if name in WITHOUT_ARM64 | NOT_BUILDABLE:
+                findings.append(finding("wheel-without-arm64", "blocker", f"{match[1]} has no Windows Arm64 wheel on PyPI", f"Checked {CHECKED}. {_way_out(name)}", where, "dependency"))
             elif name in ELSEWHERE:
                 findings.append(finding("wheel-elsewhere", "review", f"{match[1]} has no Windows Arm64 wheel on PyPI",
                                         "Check the project's own download index for Arm64 builds.", where, "dependency"))

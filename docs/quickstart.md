@@ -105,7 +105,7 @@ For every app, `check` also looks for Windows binaries kept in the repository, x
 
 - Portwright doesn't run MSBuild, CMake or your scripts, so it can miss settings that are computed or that come from a package.
 - It doesn't look inside Git submodules on GitHub, or inside most installers.
-- It can miss dependencies that need an Arm64 version first. In [our test on 50 apps](validation.md), it found three of the six apps like that.
+- It can miss dependencies that need an Arm64 version first. In [our test on 50 apps](validation.md), it found three of the six apps like that, one of them for the wrong reason.
 - Package lists are a snapshot. The report shows when a package was checked.
 - Very large repositories are only partly read. The report says so.
 

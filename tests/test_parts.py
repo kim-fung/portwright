@@ -226,9 +226,12 @@ class PartTests(Base):
         self.assertEqual(self.public()['route'], 'add-target')
 
     def test_requirement_for_an_older_python(self):
-        # The first four never apply on Windows Arm64, because python.org has had an Arm64 installer only since 3.11.
+        # Those that lead to "setting" never apply on Windows Arm64, because python.org has had an Arm64 installer only since 3.11.
         self.write('main.py', 'print(1)\n')
         for marker, route in (('python_version <= "3.8"', 'setting'), ('python_version < "3.11"', 'setting'), ('python_version == "3.9"', 'setting'), ('python_full_version < "3.11.0"', 'setting'),
+                              ('python_version ~= "3.8.0"', 'setting'), ('python_version == "2.*"', 'setting'), ('python_version >= "3.8" and python_version < "3.11"', 'setting'),
+                              ('python_version ~= "3.8"', 'dependency'), ('python_version == "3.*"', 'dependency'), ('python_full_version < "3.11.3"', 'dependency'),
+                              ('sys_platform == "win32" and (python_version < "3.9" or python_version >= "3.12")', 'dependency'),
                               ('python_version > "3.8"', 'dependency'), ('python_version < "3.13"', 'dependency'), ('python_version <= "3.11"', 'dependency'),
                               ('python_version < "3.9" or sys_platform == "win32"', 'dependency')):
             self.write('requirements.txt', f'PyQt5>=5.15 ; {marker}\nrequests\n')
@@ -242,6 +245,12 @@ class PartTests(Base):
         self.assertEqual(report['route'], 'dependency')
         self.assertIn('does not compile for Windows Arm64 yet', render_check(report))
         self.assertEqual(self.public({address: wheels('2.1', 'win_amd64', 'win_arm64', sdist=True)})['route'], 'setting')
+        # Nothing is looked up for a local folder.
+        self.assertRegex(render_check(check(str(self.root))), r'Checked \d+ \w+ \d+\. Its source does not compile')
+        (self.root / 'requirements.txt').unlink()
+        self.write('build.py', 'import PyInstaller\n')
+        self.write('setup.py', 'setup(\n    install_requires=[\n        "webrtcvad",\n    ],\n)\n')
+        self.assertEqual(self.public()['route'], 'dependency')
 
     def test_package_name_with_an_escape(self):
         self.write('main.py', 'print(1)\n')

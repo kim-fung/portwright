@@ -53,6 +53,27 @@ class WebTests(unittest.TestCase):
                 check.add(url, 0 if reply['optional'] else 404 if answer is None else 200, (answer or '').encode())
         self.assertEqual((reply['report']['route'], optional), ('add-target', {'pypi.org', 'displaycatalog.mp.microsoft.com'}))
 
+    def test_list_of_releases_may_fail(self):
+        latest, preview = ({'tag_name': tag, 'published_at': date, 'prerelease': tag == 'v2-beta', 'assets': [{'name': name}]}
+                           for tag, date, name in (('v1', '2026-05-01T00:00:00Z', 'app-win-x64.zip'), ('v2-beta', '2026-06-01T00:00:00Z', 'app-win-arm64.zip')))
+        go = {'go.mod': 'module app\n', 'main.go': 'package main\n'}
+        for files, status, data, route in ((go, 200, [preview, latest], 'publish'), (go, 0, None, 'add-target'), (go, 403, None, 'add-target'), (go, 200, {'message': 'odd'}, 'add-target'), ({'a.txt': ''}, 200, [preview, latest], 'unknown')):
+            tree = {'tree': [{'path': path, 'type': 'blob', 'sha': 'x', 'size': len(text)} for path, text in files.items()]}
+            answers = {f'{API}/commits/HEAD': {'sha': 'abc'}, f'{API}/git/trees/abc?recursive=1': tree, f'{API}/releases/latest': latest}
+            check = Check('owner/app')
+            for _ in range(20):
+                reply = json.loads(check.step())
+                if 'need' not in reply:
+                    break
+                for url in reply['need']:
+                    if 'per_page' in url:
+                        # The page stops when a file that is not optional cannot be fetched.
+                        self.assertTrue(reply['optional'])
+                        check.add(url, status, json.dumps(data).encode())
+                    else:
+                        check.add(url, 200, (json.dumps(answers[url]) if url in answers else files[url.removeprefix(f'{RAW}/')]).encode())
+            self.assertEqual(reply['report']['route'], route, (status, data))
+
     def test_code_is_read_when_the_project_is_small_enough(self):
         files = {'App.vcxproj': '<Project><ItemGroup><ProjectConfiguration Include="Release|x64"/></ItemGroup><PropertyGroup>'
                                 '<ConfigurationType>Application</ConfigurationType></PropertyGroup></Project>', 'main.cpp': '__asm { nop }'}

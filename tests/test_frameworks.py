@@ -192,7 +192,10 @@ class FrameworkTests(unittest.TestCase):
         (self.root / path).write_bytes(data)
 
     def test_libraries_in_the_repository_need_an_arm64_version(self):
-        folder = '<Link><AdditionalLibraryDirectories>$(OutDir);{};%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories></Link>'
+        folder = ('<Link><AdditionalDependencies>one.lib;core_$(Platform).lib;%(AdditionalDependencies)</AdditionalDependencies>'
+                  '<AdditionalLibraryDirectories>$(OutDir);{};%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories></Link>')
+        self.write('app/main.cpp', '#ifdef _DEBUG\n# pragma comment(lib, "two.lib")\n#endif\n')
+        self.library('lib/unused.lib', 0x8664)
         self.library('lib/one.lib', 0x8664)
         self.library('lib/two.lib', 0x8664, anonymous=True)
         self.library('lib/old.lib', 0x14C)
@@ -200,7 +203,7 @@ class FrameworkTests(unittest.TestCase):
             self.write('app/App.vcxproj', vcxproj('x64', settings=folder.format(place)))
             report = self.check()
             item = next(item for item in report['findings'] if item['code'] == 'x64-library')
-            self.assertEqual((report['route'], item['level'], [e['path'] for e in item['evidence']]), (route, level, ['lib/one.lib', 'lib/two.lib']))
+            self.assertEqual((report['route'], item['level'], [e['path'] for e in item['evidence']]), (route, level, ['lib/one.lib', 'lib/two.lib', *(['lib/unused.lib'] if level == 'review' else [])]))
         self.write('app/App.vcxproj', vcxproj('x64', settings=folder.format('$(SolutionDir)libs\\$(Platform)')))
         for name in ('one', 'two'):
             (self.root / f'lib/{name}.lib').unlink()
@@ -210,6 +213,7 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual(self.check()['route'], 'add-target')
         (self.root / 'libs/x64/two.lib').write_bytes(b'version https://git-lfs.github.com/spec/v1')
         self.assertEqual(self.check()['route'], 'add-target')
+        self.write('app/App.vcxproj', vcxproj('x64', settings=folder.format('$(SolutionDir)libs')))
         self.library('libs/core_x64.lib', 0x8664)
         self.assertEqual(self.check()['route'], 'dependency')
         self.library('libs/core_arm64.lib', 0xAA64)
@@ -317,7 +321,15 @@ class FrameworkTests(unittest.TestCase):
                 refused(f'libs/Codec.dll: .*only for {arch}')
             self.write('libs/Codec.dll', make_pe('x86', clr=1))
             self.assertIn('diff', suggest(str(self.root)))
-        # Windows only looks for this one when the app calls it.
+        # The app loads these when it calls them.
+        for tag in ('<Content Include="..\\native\\x64\\codec.dll">\n      <CopyToOutputDirectory>Always</CopyToOutputDirectory>\n    </Content>', '<None Update="..\\native\\**\\*.dll" CopyToOutputDirectory="PreserveNewest" />'):
+            self.write('App/App.csproj', csproj(app, f'  <ItemGroup>\n    {tag}\n  </ItemGroup>\n'))
+            self.write('native/x64/codec.dll', make_pe('x64'))
+            refused('native/x64/codec.dll: the app ships this x64 DLL')
+            self.write('native/arm64/codec.dll', make_pe('arm64'))
+            self.assertIn('diff', suggest(str(self.root)))
+            (self.root / 'native/arm64/codec.dll').unlink()
+        self.write('App/App.csproj', csproj(app))
         self.write('native/x64/codec.dll', make_pe('x64'))
         self.assertIn('This repository has native/x64/codec.dll.', suggest(str(self.root))['steps'][-1])
 

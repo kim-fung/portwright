@@ -58,7 +58,7 @@ class Project:
         self.packages = []
         self.references = set()
         # References that are not in this folder, and DLLs that are.
-        self.missing, self.libraries = [], []
+        self.missing, self.libraries, self.copied = [], [], []
         self.builds = {}
         self.sdk = ""
         folder = path.rpartition("/")[0]
@@ -102,6 +102,17 @@ class Project:
                     found = imported_file(source, self.files, file.strip(), name, self.path) if file.strip().lower().endswith((".dll", ".exe")) else ""
                     if found:
                         self.libraries.append(found)
+                elif group.name == "ItemGroup" and (item.get("CopyToOutputDirectory") or item.value("CopyToOutputDirectory") or "never").lower() != "never":
+                    for part in filter(lambda part: part.lower().endswith(".dll"), map(str.strip, (item.get("Include") or item.get("Update")).split(";"))):
+                        self.copied += self._matching(source, name, part)
+
+    def _matching(self, source, name, part):
+        """Repository files that an item names, with or without wildcards."""
+        if "*" not in part:
+            return list(filter(None, [imported_file(source, self.files, part, name, self.path)]))
+        whole = posixpath.normpath(posixpath.join(posixpath.dirname(name), part.replace("\\", "/")))
+        pattern = re.escape(re.sub(r"\*{2,}(/\*+)*/?", "\0", whole)).replace("\\*", "[^/]*").replace("\0", ".*")
+        return [path for path in self.files if re.fullmatch(pattern, path, re.I)] if pattern.count("*") <= 6 else []
 
     def build(self, configuration=None, platform="AnyCPU", texts=None):
         """The settings of one configuration, the release unless told otherwise."""

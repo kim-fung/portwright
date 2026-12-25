@@ -104,6 +104,11 @@ def simple(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+def plain_name(path: str) -> str:
+    """A file name without its processor, so the x64 and Arm64 copies of a library compare as equal."""
+    return re.sub(r"[-_.]?(x64|x86_64|amd64|win64|x86|win32|arm64|aarch64)(?![a-z0-9])", "", path.replace("\\", "/").rsplit("/", 1)[-1].lower())
+
+
 def count(number: int, one: str, many: str | None = None) -> str:
     return f"{number} {one if number == 1 else many or one + 's'}"
 
@@ -344,6 +349,7 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
     names = [path for path in files if CPP.search(path)]
     chosen = names[:6000] if not names or source.load_all() else [path for path in names if CPU_FILE.search(path)][:25]
     source.prefetch(chosen)
+    source.code_files = chosen
     open_code, guarded = [], []
     for path in chosen:
         if source.sizes.get(path, 0) > 2_000_000:

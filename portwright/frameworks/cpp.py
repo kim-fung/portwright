@@ -9,7 +9,7 @@ from ..discovery import _project
 from ..pe import library_arch
 from ..sources import ARM64
 from .common import (BUILD_OUTPUT, HELPER, MAX_NATIVE_READ, NOT_AN_APP, THIRD_PARTY, at, build_lines, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
-                     node_at, read_xml, script_lines, simple, technology)
+                     node_at, plain_name, read_xml, script_lines, simple, technology)
 from .msbuild import Build
 
 ARM_PLATFORMS = {"arm64", "arm64ec"}
@@ -76,14 +76,24 @@ def _library_folders(source, files, main):
                     yield re.compile(("(.*/)?" if start else "") + plain, re.I)
 
 
+def _linked_names(source, files):
+    """Names of the libraries that project settings or source files give to the linker."""
+    named = []
+    for path in files:
+        root = read_xml(source, path) if path.lower().endswith((".vcxproj", ".props")) else None
+        named += [part for node in root.iter() if node.name == "AdditionalDependencies" for part in node.text.split(";")] if root else []
+    cpu_specific_code(source, files)
+    for path in source.code_files:
+        if source.sizes.get(path, 0) <= 2_000_000:
+            named += re.findall(r'#[ \t]*pragma[ \t]+comment[ \t]*\([ \t]*lib[ \t]*,[ \t]*"([^"\n]+)"', source.read(path))
+    return {plain_name(re.sub(r"\$\(Platform(Target)?\)", "x64", name.strip().strip('"'), flags=re.I)) for name in named}
+
+
 def _libraries(source, files, main=None):
     """Libraries kept in the repository. The Arm64 linker rejects an x64 one."""
-    def base(path):
-        return re.sub(r"[-_.]?(x64|x86_64|amd64|win64|x86|win32|arm64|aarch64)(?![a-z0-9])", "", path.rsplit("/", 1)[-1].lower())
-
     names = [path for path in files if path.lower().endswith(".lib") and not BUILD_OUTPUT.search(path)]
-    arm = {base(path) for path in names if ARM64.search(path)}
-    names = [path for path in names if base(path) not in arm]
+    arm = {plain_name(path) for path in names if ARM64.search(path)}
+    names = [path for path in names if plain_name(path) not in arm]
     readable = [path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)][:12 if source.remote else 200]
     source.prefetch(readable)
     wanted, found, unread = "x64" if not main or "x64" in main.platforms else "x86", [], len(names) - len(readable)
@@ -100,7 +110,11 @@ def _libraries(source, files, main=None):
     folders = list(_library_folders(source, files, main)) if main else []
     used = [item for item in found if any(folder.fullmatch(item["path"]) or folder.fullmatch(item["path"].rpartition("/")[0]) for folder in folders)]
     if used:
-        return [finding("x64-library", "blocker", f"{count(len(used), 'library', 'libraries')} in the project's library folders {'is' if len(used) == 1 else 'are'} {wanted} only",
+        # A folder can also hold libraries that nothing links.
+        linked = _linked_names(source, files)
+        used = [item for item in used if plain_name(item["path"]) in linked]
+    if used:
+        return [finding("x64-library", "blocker", f"{count(len(used), 'library', 'libraries')} that the build links {'is' if len(used) == 1 else 'are'} {wanted} only",
                         "Build or download the Arm64 version of each one. The Arm64 linker rejects the others.", used, "dependency")]
     return [finding("x64-library", "review", f"{count(len(found), 'library', 'libraries')} in the repository {'is' if len(found) == 1 else 'are'} {wanted} only",
                     "Find out which ones the app links, and build or download their Arm64 versions.", found, "dependency")]

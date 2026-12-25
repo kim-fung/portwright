@@ -4,6 +4,8 @@ import io
 import re
 
 from ..pe import manifest_opts_in, read_binary
+from ..sources import ARM64
+from .common import plain_name
 from .dotnet import Project, _solution_builds, applies_to_anycpu, framework_state, manifest_path, pinned, publish_command, shared_settings
 
 ANY_CPU = re.compile(r"any ?cpu", re.I)
@@ -110,6 +112,7 @@ def _needs(source, files, project, report):
     if blocker:
         raise ValueError(f"{blocker['title']}. The app works today because it runs emulated. Sort this out first: {blocker['fix']}")
     solutions = {where["path"]: platforms for where, platforms in _solution_builds(source, files, project)}
+    arm = {plain_name(name) for name in files if ARM64.search(name) and name.lower().endswith(".dll")}
     seen, queue, missing = {project.path}, [project], []
     while queue:
         current = queue.pop()
@@ -117,14 +120,18 @@ def _needs(source, files, project, report):
         if away:
             raise ValueError(f"{current.path}: it uses {away.rsplit('/', 1)[-1]}, which is outside this folder. Run this on the folder that holds both.")
         missing += current.missing
-        for name in current.libraries:
+        for name in dict.fromkeys([*current.libraries, *current.copied]):
+            if name not in current.libraries and plain_name(name) in arm:
+                continue
             try:
                 arch = read_binary(io.BytesIO(source.read_bytes(name))).arch
             except (ValueError, LookupError):
                 missing.append(name)
                 continue
-            if arch in ("x86", "x64"):
+            if arch in ("x86", "x64") and name in current.libraries:
                 raise ValueError(f"{name}: the app uses this library, and it is built only for {arch}. A native Arm64 app cannot load it. Get an AnyCPU or Arm64 version first.")
+            if arch in ("x86", "x64"):
+                raise ValueError(f"{name}: the app ships this {arch} DLL, and a native Arm64 app cannot load it. Get an Arm64 version first. If only a separate program uses it, make the change by hand.")
         for name in sorted(current.references - seen):
             seen.add(name)
             if name.lower().endswith(".vcxproj"):

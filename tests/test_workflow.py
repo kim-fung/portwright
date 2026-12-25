@@ -142,11 +142,53 @@ class WorkflowTests(unittest.TestCase):
         self.write('tools/pack.ps1', 'Copy-Item x64\\Release\\app.exe .\n')
         self.assertTrue(any('tools/pack.ps1' in step for step in self.added('jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: tools/pack.ps1\n      - run: cmake .\n')[1]))
 
+    def steps_job(self, *steps, runner='windows-2022', name='build'):
+        return f'jobs:\n  {name}:\n    runs-on: {runner}\n    steps:\n' + ''.join(f'      - {step}\n' for step in steps)
+
+    def test_visual_studio_of_the_arm_machine(self):
+        # A missing vcvarsall.bat does not stop a cmd step, so CMake would go on with another compiler.
+        for before, after in ((r'call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64', r'call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" arm64'),
+                              (r'call "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\VC\x.bat"', r'call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\x.bat"'),
+                              ('cmake -G "Visual Studio 17 2022" -A x64 .', 'cmake -G "Visual Studio 18 2026" -A ARM64 .')):
+            lines, steps = self.added(self.steps_job('run: cmake .', f'run: {before}'))
+            self.assertEqual(lines[-1].strip(), f'- run: {after}')
+            self.assertTrue(any('only Visual Studio 2026' in step for step in steps), steps)
+        vswhere = r'run: \"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe\" -latest'
+        self.assertFalse(any('only Visual Studio' in step for step in self.added(self.steps_job('run: cmake .', vswhere))[1]))
+
+    def test_developer_prompt(self):
+        prompt = 'uses: ilammy/msvc-dev-cmd@v1'
+        self.assertEqual(self.added(self.steps_job(prompt, 'run: cmake -G Ninja .'))[0][-4:], [f'      - {prompt}', '        with:', '          arch: arm64', '      - run: cmake -G Ninja .'])
+        self.assertEqual(self.added(self.steps_job(f'{prompt}\n        with:\n          toolset: 14.4', 'run: cmake -G Ninja .'))[0][-5:-1], [f'      - {prompt}', '        with:', '          arch: arm64', '          toolset: 14.4'])
+        lines, steps = self.added(self.steps_job(f'{prompt}\n        with:\n          arch: amd64', 'run: cmake -G Ninja .'))
+        self.assertEqual([line.strip() for line in lines if 'arch' in line], ['arch: arm64'])
+        self.assertFalse(any('GCC for x64' in step for step in steps), steps)
+
+    def test_compiler_that_cmake_finds(self):
+        self.assertTrue(any('GCC for x64' in step for step in self.added(self.steps_job('run: cmake -G Ninja .'))[1]))
+        for text in ('run: cmake -G Ninja -DCMAKE_C_COMPILER=clang-cl .', 'run: cmake -A x64 .'):
+            self.assertFalse(any('GCC for x64' in step for step in self.added(self.steps_job(text))[1]), text)
+
+    def test_which_job(self):
+        build = self.steps_job('run: cmake .')
+        def job(name, *steps, needs=''):
+            return f'  {name}:\n    runs-on: windows-latest\n{needs}    steps:\n' + ''.join(f'      - {step}\n' for step in steps)
+        upload = 'uses: actions/upload-artifact@v7\n        with:\n          name: {}'
+        for other in (job('android-release', 'run: cmake .', upload.format('app')), job('publish-winget', 'run: cmake .', 'run: gh release create'), job('test', 'run: cmake .', upload.format('test results')),
+                      job('package-release', 'run: cmake .', upload.format('installer'), needs='    needs: build\n')):
+            lines, _ = self.added(build + job('build2', 'run: cmake .').replace('build2', 'lint2') + other if 'package' not in other else self.steps_job('run: cmake .', upload.format('app')) + other)
+            self.assertIn('  build-arm64:', lines)
+
+    def test_artifact_names(self):
+        for name, wanted in (('Setup.exe', 'Setup-arm64.exe'), ('"my app"', '"my app-arm64"'), ('app-${{ env.RID }}', 'app-${{ env.RID }}'), ('app-${{ runner.arch }}', 'app-${{ runner.arch }}')):
+            text = self.steps_job('run: cmake .', f'uses: actions/upload-artifact@v7\n        with:\n          name: {name}').replace('    steps:', '    env:\n      RID: win-x64\n    steps:')
+            self.assertEqual(self.added(text)[0][-1].strip(), f'name: {wanted}')
+
     def test_nothing_to_copy(self):
         for text in ('jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cmake .\n', 'jobs:\n  lint:\n    runs-on: windows-latest\n    steps:\n      - run: cmake .\n',
                      'jobs:\n  build:\n    uses: ./.github/workflows/other.yml\n', 'name: empty\n'):
             self.write('.github/workflows/build.yml', text)
-            with self.assertRaisesRegex(ValueError, 'nothing to copy'):
+            with self.assertRaisesRegex(ValueError, 'no GitHub Actions job'):
                 suggest(str(self.root))
         self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    runs-on: windows-11-arm\n    steps:\n      - run: cmake .\n')
         with self.assertRaisesRegex(ValueError, 'already builds'):

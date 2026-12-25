@@ -11,6 +11,8 @@ BUILD = re.compile(r"\b(cmake|ninja|nmake|msbuild|dotnet (build|publish)|cargo|t
                    r"|premake5?|qmake|setup\.py|iscc|makensis|electron-builder|electron-forge|build[\w-]*\.(ps1|bat|cmd|py|sh)|(npm|yarn|pnpm|bun)( run)? [\w:-]*(build|dist|make|package)[\w:-]*)\b", re.I)
 SAVES = re.compile(r"upload-artifact|action-gh-release|gh release (upload|create)|upload-release-asset|release-action|tauri-action", re.I)
 MAKES = re.compile(r"build|package|release|publish|deploy|dist|installer|windows", re.I)
+OTHER = re.compile(r"android|apk\b|\bios\b|winget|choco", re.I)
+REPORT = re.compile(r"test|result|coverage|report|\blogs?\b|sbom|dump", re.I)
 TRIES = re.compile(r"test|lint|check|docs|clippy|fmt|autofix|codeql|smoke|bench", re.I)
 WORD = re.compile(X64_WORD.replace("(?<![a-z0-9])", "(?<![a-z0-9$])").replace("|x86|win32|i686", "|x86-64") + r"(?!_msvc\d+_arm64)", re.I)
 X86_WORD = re.compile(r"(?<![a-z0-9$])(x86|win32|i686|ia32)(?![a-z0-9]|[_-]64)", re.I)
@@ -22,6 +24,13 @@ KNOWN = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"), (r"\bvcvars64\.bat", "vcvarsarm64.bat"), (r"(vcvarsall(?:\.bat)?[\"']?\s+)(x64|amd64|x86_amd64)\b", r"\1arm64"),
     (r"(win64_msvc\d+)_64\b", r"\1_arm64"), (r"(\bmsystem:\s*[\"']?)(UCRT64|MINGW64|CLANG64)\b", r"\1CLANGARM64"), (r"mingw-w64-(ucrt-|clang-)?x86_64-", "mingw-w64-clang-aarch64-"),
     (r"((?<![a-z])(?:release|debug))64(?![\w])", r"\1ARM64"), (r"(?<![a-z0-9$])win64(?![a-z0-9_])", "win-arm64"))]
+# GitHub's Windows Arm64 machine has only Visual Studio 2026. A command that fails to find 2022 does not always stop the job.
+MACHINE = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
+    (r"Program Files(?: \(x86\))?([\\/]+Microsoft Visual Studio[\\/]+)20\d\d(?=[\\/])", r"Program Files\g<1>18"),
+    (r"Visual Studio 1[4-7]( 20\d\d)?", lambda match: "Visual Studio 18" + (" 2026" if match[1] else "")))]
+PROMPT = re.compile(r"\s*(?:-\s*)?uses:\s*[\"']?(ilammy/msvc-dev-cmd|egor-tensin/vs-shell|seanmiddleditch/gha-setup-vsdevenv|TheMrMilchmann/setup-msvc-dev)@", re.I)
+NINJA = re.compile(r"-G[ =]?[\"']?(Ninja|MinGW|Unix)|CMAKE_GENERATOR\S*[:= ]+[\"']?(Ninja|MinGW|Unix)", re.I)
+COMPILER = re.compile(r"vcvars|vsdevcmd|vs-?dev|msvc-dev|vs-shell|clang|msys2|\bCC\b|C(XX)?_COMPILER|toolchain|--?preset", re.I)
 TOOLS = (("actions/setup-python", "The job sets up Python. Python for Windows Arm64 starts at version 3.11."), ("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at version 3.4."),
          ("setup-msys2", "MSYS2 needs its CLANGARM64 packages. Check that each one exists."),
          ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8. Set `host` to windows_arm64."))
@@ -83,18 +92,46 @@ def _convert(line, kept=()):
     return WORD.sub(lambda match: "ARM64" if match[0].isupper() and match[0] != "X86_64" else "aarch64" if match[0].lower() == "x86_64" else "arm64", line)
 
 
+def _for_machine(lines):
+    """Lines that name a Visual Studio version, for the Arm64 machine. The developer prompt actions set up x64 unless told otherwise."""
+    result, number = [], 0
+    for number, line in enumerate(lines):
+        if not is_comment(line):
+            for pattern, replacement in MACHINE:
+                line = pattern.sub(replacement, line)
+        result.append(line)
+        if PROMPT.match(line) and not is_comment(line):
+            depth = _indent(line) + 2 * line.lstrip().startswith("-")
+            end = next((other for other in range(number + 1, len(lines)) if lines[other].strip() and _indent(lines[other]) < depth), len(lines))
+            step = lines[number + 1:end]
+            if not any(re.match(r"\s*arch:", item) for item in step) and not any(re.match(r"\s*with:", item) for item in step):
+                result += [" " * depth + "with:", " " * (depth + 2) + "arch: arm64"]
+        elif re.match(r"\s*with:\s*$", line) and number and PROMPT.match(lines[number - 1]):
+            inner = next((item for item in lines[number + 1:] if item.strip()), "")
+            depth = _indent(inner)
+            step = []
+            for item in lines[number + 1:]:
+                if item.strip() and _indent(item) < depth:
+                    break
+                step.append(item)
+            if not any(re.match(r"\s*arch:", item) for item in step):
+                result.append(" " * depth + "arch: arm64")
+    return result
+
+
 def _named_apart(block):
     """Give artifacts of the copied job their own names, because two jobs cannot upload the same one."""
     result, depth = [], None
+    apart = {match[1] for line in block if (match := re.match(r"\s*([\w-]+):\s*(.+)$", line)) and ARM64.search(match[2])}
     for line in block:
         if re.match(r"\s*(-\s*)?uses:\s*[\"']?actions/upload-artifact@", line):
             depth = _indent(line) + 2 * line.lstrip().startswith("-")
         elif depth is not None and line.strip() and _indent(line) < depth:
             depth = None
         match = depth is not None and re.match(r"(\s+name:\s*)(\"[^\"]+\"|'[^']+'|[^\s\"'#].*?)(\s*(?:\s#.*)?)$", line)
-        if match and _indent(line) > depth and not ARM64.search(match[2]) and "runner.arch" not in match[2]:
-            end = match[2][-1] if match[2][0] in "\"'" else ""
-            line = f"{match[1]}{match[2][:len(match[2]) - len(end)]}-arm64{end}{match[3]}"
+        if match and _indent(line) > depth and not ARM64.search(match[2]) and "runner.arch" not in match[2] \
+                and not apart & set(re.findall(r"\benv\.([\w-]+)", match[2])):
+            line = match[1] + re.sub(r"(\.(?:exe|zip|msi|msix|7z))?([\"']?)$", r"-arm64\1\2", match[2], count=1) + match[3]
         result.append(line)
     return result
 
@@ -152,10 +189,19 @@ def _candidates(source, files):
             else:
                 continue
             title = f"{path.rsplit('/', 1)[-1]} {name}"
-            saves = bool(SAVES.search(text))
+            if OTHER.search(title):
+                continue
+            artifacts = _artifact_names(block, True)
+            saves = bool(SAVES.search(text.replace("upload-artifact", ""))) or any(not REPORT.search(artifact) for artifact in artifacts)
             if saves or MAKES.search(title) and not TRIES.search(title):
-                found.append(((saves, not TRIES.search(title), bool(re.search(r"release|publish|deploy|package|dist|installer", title, re.I)), how == "job", len(block)), path, lines, name, first, last, how))
-    return [item[1:] for item in sorted(found, key=lambda item: item[0], reverse=True)]
+                found.append(((saves, not TRIES.search(title), "plugin" not in title.lower(), bool(re.search(r"release|publish|deploy|package|dist|installer", title, re.I)), how == "job", len(block)), path, lines, name, first, last, how))
+    # A job that waits for another Windows job packs what that one built.
+    first = [item for item in found if not any(_waits(item[2][item[4]:item[5]], other[3]) for other in found if other[1] == item[1] and other[3] != item[3])]
+    return [item[1:] for item in sorted(found, key=lambda item: (item[0][0], item in first, *item[0][1:]), reverse=True)]
+
+
+def _waits(block, name):
+    return bool(re.search(rf"^\s*needs:.*(?<![\w-]){re.escape(name)}(?![\w-])|^\s*-\s*{re.escape(name)}\s*$", "\n".join(block), re.M))
 
 
 def suggest(source, files, report):
@@ -163,7 +209,7 @@ def suggest(source, files, report):
         raise ValueError("A GitHub Actions workflow already builds for Windows Arm64. Run it and check the findings.")
     candidates = _candidates(source, files)
     if not candidates:
-        raise ValueError("No GitHub Actions job that builds the Windows app was found, so there is nothing to copy. `portwright check` lists the steps.")
+        raise ValueError("Portwright found no GitHub Actions job that it can copy for Windows Arm64. `portwright check` lists the steps.")
     path, lines, name, first, last, how = candidates[0]
     before = source.read_bytes(path).decode("utf-8")
     block, new_name = lines[first:last], None
@@ -181,11 +227,16 @@ def suggest(source, files, report):
     else:
         steps += _after_entry(source, files, block, copy, how, more)
     steps += [note for tool, note in TOOLS if any(tool in line for line in block)]
+    text = "\n".join(line for line in block if not is_comment(line))
+    if how != "entry" and NINJA.search(text) and not COMPILER.search(text):
+        steps.append("The job lets CMake find a compiler. On GitHub's Windows Arm64 machine that is GCC for x64. Run `vcvarsall.bat arm64` first, or name the compiler.")
+    if any(pattern.search(text) for pattern, _ in MACHINE) and how != "entry":
+        steps.append("GitHub's Windows Arm64 machine has only Visual Studio 2026" + (", so the copied job uses that version." if how == "job" else ". The job names an older version, which has to depend on the machine."))
     others = [other[2] for other in candidates[1:] if other[0] == path and other[5] != "job" and SAVES.search("\n".join(other[1][other[3]:other[4]]))]
     if others:
         steps.append(f"The job {others[0]} builds for Windows too. It may need the same change.")
     return {"path": path, "edits": [(path, before, after)], "effect": effect,
-            "steps": [*steps, "Run the workflow on a branch or in your fork, and download the result.", "Run `portwright inspect` on it, then try it on a Windows on Arm PC."]}
+            "steps": [*steps, "Run the workflow on a branch or in your fork, and download the result.", "Run `portwright inspect` on it, because a job that succeeds can still contain x64 files. Then try it on a Windows on Arm PC."]}
 
 
 def _copy_job(lines, name, first, last):
@@ -202,7 +253,7 @@ def _copy_job(lines, name, first, last):
         if re.match(r"\s*(key|restore-keys):|\s+\$\{\{\s*runner\.os\s*\}\}-", line) and "runner.arch" not in line:
             line = re.sub(r"\$\{\{\s*runner\.os\s*\}\}", "${{ runner.os }}-${{ runner.arch }}", line)
         copy.append(line)
-    copy = _named_apart(copy)
+    copy = _named_apart(_for_machine(copy))
     return [*lines[:last], "", *copy, *lines[last:]], new_name, copy
 
 
@@ -222,7 +273,9 @@ def _copy_entry(lines, first, last, how):
         changed = [*block[:start], *copy, *block[end:]]
         copy = [f"{re.match(r'[^:]*:', line)[0]} {value}"]
     else:
-        copy = [RUNNER.sub(ARM_RUNNER, _convert(line)) if how == "runner" else _convert(line) for line in block[start:end]]
+        copy = [_convert(line) for line in block[start:end]]
+        if how == "runner":
+            copy = _for_machine([RUNNER.sub(ARM_RUNNER, line) for line in copy])
         changed = [*block[:end], *copy, *block[end:]]
     return [*lines[:first], *changed, *lines[last:]], copy, (block[start:end] if kind == "item" else [], len(fitting) if kind == "item" else 1)
 
@@ -244,7 +297,7 @@ def _after_entry(source, files, block, copy, how, more):
     return steps + _scripts(source, files, block)
 
 
-def _artifact_names(block):
+def _artifact_names(block, every=False):
     names, depth = [], None
     for line in block:
         if re.match(r"\s*(-\s*)?uses:\s*[\"']?actions/upload-artifact@", line):
@@ -252,7 +305,7 @@ def _artifact_names(block):
         elif depth is not None and line.strip() and _indent(line) < depth:
             depth = None
         elif depth is not None and _indent(line) > depth and (match := re.match(r"\s+name:\s*(.+)$", line)):
-            names += [match[1].strip().strip("\"'")] if "runner.arch" not in match[1] else []
+            names += [match[1].strip().strip("\"'")] if every or "runner.arch" not in match[1] else []
     return names
 
 
@@ -289,8 +342,7 @@ def _after_job(source, files, lines, name, new_name, block, copy):
     if same:
         steps.append(f"Give the Arm64 download its own name. Another {same} would clash with the x64 file in the release.")
     for other, start, end in _blocks(lines):
-        text = "\n".join(lines[start:end])
-        if other != name and re.search(rf"^\s*needs:.*(?<![\w-]){re.escape(name)}(?![\w-])|^\s*-\s*{re.escape(name)}\s*$", text, re.M):
+        if other != name and _waits(lines[start:end], name):
             steps.append(f"The job {other} waits for {name}. Add {new_name} to its `needs`, and let it collect the new file.")
             break
     return steps

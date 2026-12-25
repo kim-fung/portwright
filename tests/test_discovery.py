@@ -10,7 +10,7 @@ from portwright.approval import approve
 from portwright.discovery import discover
 from portwright.migration import migrate
 from portwright.planning import plan
-from portwright.workflow import analyze, run_path
+from portwright.workflow import analyze, init_workspace, run_path
 
 
 PROJECT = """<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -54,6 +54,21 @@ class WorkflowTests(unittest.TestCase):
 
     def tearDown(self):
         self.temporary.cleanup()
+
+    def test_new_workspace_has_contracts_and_cannot_be_overwritten(self):
+        destination = self.workspace.parent / 'fresh'
+        init_workspace(destination)
+        self.assertTrue((destination / 'instructions/engineer.md').is_file())
+        self.assertTrue((destination / '.github/skills/portwright/references/windows-arm-notes.md').is_file())
+        analyze(destination, self.repository)
+        with self.assertRaisesRegex(ValueError, 'never overwrites'):
+            init_workspace(destination)
+
+    def test_missing_contracts_provide_recovery_instructions(self):
+        empty = self.workspace.parent / 'empty'
+        empty.mkdir()
+        with self.assertRaisesRegex(ValueError, 'portwright init'):
+            analyze(empty, self.repository)
 
     def _proposal(self):
         return {

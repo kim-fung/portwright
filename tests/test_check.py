@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -39,6 +40,98 @@ class CheckTests(unittest.TestCase):
         self.write("package.json", manifest())
         self.lock({"left-pad": {"version": "1.0.0"}})
         self.assertEqual(check(str(self.root))["verdict"], "packaging-gap")
+
+    def test_local_source_cannot_claim_a_release_is_missing(self):
+        self.write('package.json', manifest())
+        output = render_check(check(str(self.root)))
+        self.assertIn('Release: not checked', output)
+        self.assertNotIn('not offered', output)
+
+    def test_labelled_release_keeps_runtime_findings(self):
+        self.write('package.json', manifest(dependencies={'ps-list': '9.0.0'}))
+        source = check_module.LocalSource(self.root)
+        source.release = {'tag_name': 'demo', 'assets': [{'name': 'demo-arm64.exe'}]}
+        output = render_check(check_module.check_source(source))
+        self.assertIn('contents unverified', output)
+        self.assertIn('ps-list', output)
+        self.assertNotIn('No change is needed', output)
+
+    def test_partial_metadata_never_implies_a_clean_scan(self):
+        self.write('package.json', manifest())
+        for name in ('yarn.lock', 'bun.lock', 'pnpm-lock.yaml', 'package-lock.json'):
+            with self.subTest(name=name):
+                self.write(name, '{}')
+                report = check(str(self.root))
+                self.assertEqual(report['coverage'], 'partial')
+                self.assertEqual(report['verdict'], 'check-native-code')
+                (self.root / name).unlink()
+
+    def test_pnpm_requires_build_is_scoped_to_package(self):
+        text = "packages:\n  '@sample/driver@1.2.3':\n    requiresBuild: true\n  next@2.0.0:\n    requiresBuild: false\n"
+        _, found = lockfile_findings('pnpm-lock.yaml', text)
+        self.assertEqual([x['package'] for x in found], ['@sample/driver'])
+        self.assertEqual(found[0]['evidence']['line'], 3)
+
+    def test_optional_accelerators_and_non_windows_scripts(self):
+        self.write('package.json', manifest())
+        self.lock({'@cbor-extract/cbor-extract-win32-x64': {'optional': True},
+                   'mac-helper': {'hasInstallScript': True, 'os': ['darwin']}})
+        report = check(str(self.root))
+        self.assertEqual(report['verdict'], 'check-native-code')
+        self.assertEqual(report['needs_build_check'], [])
+
+    def test_existing_installer_policy_always_requires_review(self):
+        for name, content in {
+            'package.json': manifest(build={'win': {'target': 'nsis'}, 'nsis': {'artifactName': 'setup.exe', 'buildUniversalInstaller': False}}),
+            'electron-builder.yml': 'win:\n  target:\n    - nsis\nnsis:\n  buildUniversalInstaller: true\n',
+            'electron-builder.js': "module.exports = {\n  win: {target: 'nsis'}, nsis: {buildUniversalInstaller: true}}",
+        }.items():
+            with self.subTest(name=name):
+                self.write('package.json', manifest())
+                self.write(name, content)
+                with self.assertRaisesRegex(ValueError, 'Existing buildUniversalInstaller'):
+                    suggest(str(self.root))
+                (self.root / name).unlink()
+
+    def test_no_partial_script_edits(self):
+        self.write('package.json', manifest())
+        for expression in ("'nsis' + suffix", "['nsis', ...others]", "['zip', // 'nsis',\n'portable']",
+                           "['nsis']}, artifactName: getName(), other: {a: 0", "['nsis'], target: ['zip']"):
+            self.write('electron-builder.js', 'module.exports = {\n  win: {target: ' + expression + '}}')
+            with self.assertRaises(ValueError):
+                suggest(str(self.root))
+
+    def test_ambiguous_yaml_refused(self):
+        self.write('package.json', manifest())
+        for value in ('win:\n  files:\n    - nsis', 'win:\n  target:\n    - target: nsis\n      arch: *arches',
+                      'win:\n  target:\n    - nsis\nnsis: {oneClick: true}',
+                      'win:\n  target:\n    - target: nsis\n      # keep\n      arch: [arm64]'):
+            self.write('electron-builder.yml', value)
+            with self.assertRaises(ValueError):
+                suggest(str(self.root))
+
+    def test_patch_is_applicable_and_diagnostics_are_separate(self):
+        self.write('package.json', manifest(build={'win': {'target': 'nsis'}}, dependencies={'ps-list': '9.0.0'}))
+        for ending in (b'\n', b''):
+            p = self.root / 'package.json'
+            p.write_bytes(p.read_bytes().rstrip() + ending)
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main(['suggest', str(self.root), '--format', 'patch']), 0)
+            self.assertIn('throws on Windows Arm64', err.getvalue())
+            self.assertTrue(out.getvalue().startswith('--- a/'))
+            subprocess.run(['git', 'apply', '--check', '-'], input=out.getvalue().encode(), cwd=self.root, check=True)
+
+    def test_manifest_reads_use_one_commit_and_retry_transient_raw_failure(self):
+        source = check_module.GitHubSource.__new__(check_module.GitHubSource)
+        source.repository, source.revision = 'owner/repo', 'a' * 40
+        source.blobs, source.manifests = {'package.json': 'blob'}, {}
+        failure = ValueError('transient')
+        failure.__cause__ = check_module.urllib.error.HTTPError('url', 503, 'busy', {}, None)
+        with patch.object(source, '_open', side_effect=failure) as raw, patch.object(source, '_api', return_value={'content': 'e30='}) as api:
+            self.assertEqual(source.read('package.json'), '{}')
+            self.assertEqual(source.read('package.json'), '{}')
+            self.assertIn(source.revision, raw.call_args.args[0])
+            api.assert_called_once_with('repos/owner/repo/git/blobs/blob')
 
     def test_missing_lockfile_is_not_reported_as_clean(self):
         self.write("package.json", manifest())
@@ -117,6 +210,15 @@ class CheckTests(unittest.TestCase):
     def test_updater_warning(self):
         self.write("package.json", manifest(dependencies={"electron-updater": "6.0.0"}))
         self.assertEqual(len(check(str(self.root))["notes"]), 1)
+
+    def test_extra_files_and_pinned_flags_are_visible(self):
+        self.write('package.json', manifest(build={'extraResources': [{'from': 'build/backend'}]},
+                                            scripts={'dist': 'electron-builder --win nsis --x64'}))
+        self.lock({'sample': {'version': '1'}})
+        report = check(str(self.root))
+        self.assertEqual(report['verdict'], 'check-native-code')
+        self.assertIn('bundled backends', render_check(report))
+        self.assertIn('pins --x64', render_check(report))
 
     def test_package_that_refuses_arm64_is_not_reported_as_clean(self):
         self.write("package.json", manifest(dependencies={"ps-list": "^9.0.0"}))
@@ -213,6 +315,7 @@ class CheckTests(unittest.TestCase):
             "fetch(url);\nconst suffix = process.platform === 'win32' ? '.exe' : '';\n",
             "// fetch app.setup.exe\n",
             "fetch(url);\nspawn('powershell.exe');\nconst updater = path.join(root, 'Update.exe');\n",
+            r'fetch(url); const file = `${systemRoot}\\powershell.exe`;' + '\n' + r'return /^Foo-.*\.Setup\.exe$/i.test(name);',
         ):
             with self.subTest(text=text):
                 self.write("src/main/updater.ts", text)

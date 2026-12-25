@@ -1,0 +1,73 @@
+name: Distribution
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install build
+      - run: python -m build
+      - name: Verify version and prepare checksums
+        shell: pwsh
+        run: |
+          $version = python -c 'from portwright import __version__; print(__version__)'
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw 'Wrong tag' }
+          if (!(Test-Path "dist/portwright-$version-py3-none-any.whl")) { throw 'Wrong wheel' }
+          Get-ChildItem dist -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content SHA256SUMS -Encoding ascii
+          Move-Item SHA256SUMS dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distribution
+          path: dist/
+          if-no-files-found: error
+  install:
+    needs: build
+    strategy:
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: distribution
+          path: dist
+      - run: python scripts/smoke_wheel.py
+  draft:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: distribution
+          path: dist
+      - name: Prepare unpublished release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --notes-file "docs/releases/$GITHUB_REF_NAME.md"

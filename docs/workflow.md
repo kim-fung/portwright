@@ -1,4 +1,15 @@
-# Portwright migration workflow
+# Experimental Windows migration workflow
+
+For quick Electron checks, start with [the CLI](../README.md). This optional workflow requires a human or an approved agent host to carry out tasks. The CLI checks files, hashes and result structure. Runtime and user-task outcomes are supplied attestations; the CLI cannot establish that a separate reviewer performed them.
+
+With a wheel installation, create a new directory outside your app:
+
+```powershell
+portwright init C:\portwright-workspace
+portwright --workspace C:\portwright-workspace analyze C:\src\my-application
+```
+
+`init` copies the packaged skill, instructions and patterns. It refuses existing directories. You can also use a Portwright checkout directly. Use the same workspace for all commands in a run; review changed instructions before starting a new run.
 
 Portwright is a local, AI-guided migration system for bringing applications to Windows on Arm.
 
@@ -16,7 +27,7 @@ Portwright is lightweight by design. The runtime is a small standard-library Pyt
 - Explicit approval boundaries for execution and source changes
 - Bounded Engineer task and result contracts
 - Recipe-driven application staging
-- Independent Examiner verification
+- Static artifact checks and Examiner attestations
 - Offline, evidence-derived status reporting
 - Reviewed migration patterns with applicability and exclusions
 
@@ -53,13 +64,13 @@ Applying the same intervention to each case creates unnecessary risk. Portwright
 
 Portwright has complete migration records for three applications across different stacks.
 
-| Application | Stack | Selected route | Upstream change | Verified result |
+| Application | Stack | Selected route | Local change | Verified result |
 | --- | --- | --- | --- | --- |
 | Ditto | C++17, MSBuild, MFC | Native Arm64 with dependency and delivery remediation | One Visual C++ project file | Native portable package; exact synthetic Unicode clipboard search, recall, and paste task passed |
 | OxiPNG | Rust, Cargo | Packaging and release repair after native compatibility checking | Two workflow files and one Windows literal-path fix | Native Arm64 executable; 296 tests passed; two PNG tasks preserved inputs and matched decoded pixels |
-| Stretchly | Electron, npm, native Node addons | Packaging and release repair | One workflow file; no application-source change | Native Arm64 package; both addons loaded; onboarding, Mini break, idle reset, responsiveness, targeted tests, and cleanup passed |
+| Stretchly | Electron, npm, native Node addons | Initial packaging trial, followed by runtime repair | First trial: one workflow file. Later: packaging and a process-list workaround | The first trial passed targeted checks but missed App Exclusions. [Follow-up and limits](../case-studies/stretchly) |
 
-Each record includes analysis, a migration brief, approval, Engineer evidence, staged artifacts, static and negative checks, an independent Examiner result, and final status.
+The archived results cover the named tasks and revisions only. Current negative fixtures check missing and replaced files. A Python subprocess exit-code self-test was removed because it provided no evidence about the target application.
 
 In OxiPNG and Stretchly, the existing toolchains already contained native Arm64 capability. Portwright's contribution was identifying the actual delivery gap, applying the bounded release change, and verifying the resulting application rather than rewriting working source.
 

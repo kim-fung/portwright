@@ -1,0 +1,19 @@
+{
+  "name": "portwright-demo",
+  "private": true,
+  "version": "1.0.0",
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "ps-list": "9.0.0"
+  },
+  "build": {
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}

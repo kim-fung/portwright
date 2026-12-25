@@ -31,7 +31,9 @@ Below it you'll find:
 
 If the report picked the wrong app, choose another one with `--app path/to/project`. The report lists the ones it found.
 
-Checks of a GitHub repository read the default branch and the latest release. The two may not match. Set `GITHUB_TOKEN` if you reach GitHub's hourly limit. Checks of a local folder work offline and skip the release.
+Checks of a GitHub repository read the default branch and the latest release. The two may not match. Set `GITHUB_TOKEN` if you reach GitHub's hourly limit.
+
+**What goes over the network:** for a public repository, `check` also reads the app's Microsoft Store page, looks up its Python packages on PyPI, and reads the release lists of projects that it downloads files from. For a folder on your PC, it works offline: it sends nothing and skips the release.
 
 Add `--json` for scripts. `check` exits with 0 whenever it produces a report, even if it found problems.
 
@@ -69,19 +71,25 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 | Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |
 | **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | Copies x64 settings to ARM64 in projects and `.sln` files |
-| **.NET** | Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files | Adds `win-arm64` to the project's runtime identifiers |
+| **.NET** | Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files, x64 and x86 DLLs that the code loads | Adds `win-arm64` to the project's runtime identifiers |
 | **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | Turns on the native Arm64 setting, or edits the app's manifest |
 | **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, YAML and simple JavaScript files. No Forge changes. |
 | **Rust and Tauri** (preview) | Cargo files, release targets, a few crates known to matter | |
 | **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | |
-| **Packaged Python** (preview) | PyInstaller and similar scripts, direct requirements known to lack Arm64 wheels | |
+| **C++ with qmake, Meson, Premake, xmake, SCons or Make** (preview) | Build scripts and x86-only code. The build files are only recognized. | |
+| **Packaged Python** (preview) | PyInstaller and similar scripts, and packages without an Arm64 wheel, from requirement and lock files | |
+| **Go and Wails** (preview) | GoReleaser settings, build scripts, C code used from Go | |
+
+For C++ apps, `check` also knows which vcpkg libraries can't be built for Windows Arm64.
+
+For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, and Inno Setup installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
 
 For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, drivers without an Arm64 version, installers that list x64 files by name, and Inno Setup scripts that refuse to install on Arm.
 
 ## Limits
 
 - Portwright doesn't run MSBuild, CMake or your scripts, so it can miss settings that are computed or that come from a package.
-- It doesn't look inside Git submodules on GitHub, or inside installers. For a release, it only reads the names of the downloads.
+- It doesn't look inside Git submodules on GitHub, or inside most installers.
 - It often misses dependencies that need an Arm64 version first. In [our test on 20 apps](validation.md), it missed all four apps like that.
 - Package lists are a snapshot. The report shows when a package was checked.
 - Very large repositories are only partly read. The report says so.

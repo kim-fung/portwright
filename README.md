@@ -69,6 +69,8 @@ We proposed these two settings to GitHub Stars Manager in [issue #855](https://g
 
 A release label is a clue. One installer can include both architectures, and a native app can still have broken features. Verify the packaged executable, loaded addons, everyday tasks and upgrades on a Windows on Arm device.
 
+**Preview in 0.3.0rc1:** [Inspect an unpacked Windows build](docs/inspect.md) with `portwright inspect`. This command is available from the preview source; the v0.2.0 wheel above provides `check` and `suggest`.
+
 - [Stretchly](case-studies/stretchly) launched and completed a break, but App Exclusions failed.
 - [Our 20-project trial](docs/trial.md) records the original predictions, the missed backend and a false alarm.
 - For more involved Windows ports, see the [experimental migration workflow](docs/workflow.md), [Ditto (C++)](case-studies/ditto) and [OxiPNG (Rust)](case-studies/oxipng).

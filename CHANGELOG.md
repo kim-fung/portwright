@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 0.3.0rc1
+
+- Added `inspect` for unpacked Windows app folders, including JSON and Markdown reports.
+- Added optional `--strict` checks for the main executable and explicitly required modules. Helpers and alternative prebuilds remain advisory.
+- Read only the DOS prefix and PE machine header when identifying a binary's target architecture.
+
 ## 0.2.0 (release candidate)
 
 - Added `--version`, `suggest --format patch` and `init` for installed workflow resources.

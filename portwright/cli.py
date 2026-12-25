@@ -8,6 +8,7 @@ from pathlib import Path
 from . import __version__
 from .approval import approve, render_approval
 from .check import check, render_check
+from .inspection import ARCHES, inspect_package, render_inspection
 from .migration import migrate, render_migration
 from .planning import plan, render_plan
 from .staging import render_stage, stage_run
@@ -17,13 +18,22 @@ from .workflow import analyze, init_workspace, read_json, render, run_path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="portwright", description="Check Electron apps for Windows Arm64. Start with check or suggest. Other commands are experimental.")
+    parser = argparse.ArgumentParser(prog="portwright", description="Check Electron source, preview packaging changes or inspect an unpacked Windows app. The agent workflow is experimental.")
     parser.add_argument('--version', action='version', version=f'portwright {__version__}')
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check", help="Quickly check an Electron app for Windows Arm64 readiness.")
     checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
+    inspect = commands.add_parser('inspect', help='Read PE machine headers in an unpacked Windows app.')
+    inspect.add_argument('directory', type=Path)
+    inspect.add_argument('--main', help='Relative app executable; defaults to one top-level EXE.')
+    inspect.add_argument('--expect', choices=ARCHES, default='arm64')
+    inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='Required DLL, .node or .pyd relative path. Repeatable.')
+    inspect.add_argument('--strict', action='store_true', help='Exit 3 on a required architecture mismatch.')
+    formats = inspect.add_mutually_exclusive_group()
+    formats.add_argument('--json', action='store_true')
+    formats.add_argument('--markdown', action='store_true')
     suggestion = commands.add_parser("suggest", help="Print an electron-builder change that adds Windows Arm64.")
     suggestion.add_argument("target", help="Local directory. It is never modified.")
     suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')
@@ -49,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         workspace = args.workspace.resolve(strict=True)
-        if args.command == 'init':
+        if args.command == 'inspect':
+            report = inspect_package(args.directory, args.main, args.expect, args.require)
+            print(json.dumps(report, indent=2) if args.json else render_inspection(report, args.markdown).rstrip())
+            return 3 if args.strict and report['required_mismatches'] else 0
+        elif args.command == 'init':
             output = init_workspace(args.destination)
         elif args.command == "check":
             report = check(args.target)

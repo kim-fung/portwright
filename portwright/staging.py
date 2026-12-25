@@ -18,13 +18,19 @@ def sha256(path: Path) -> str:
 
 
 def pe_machine(path: Path) -> str | None:
-    data = path.read_bytes()
-    if len(data) < 64 or data[:2] != b"MZ":
+    """Read only the DOS prefix and PE signature/COFF header, even for large apps."""
+    with path.open('rb') as stream:
+        prefix = stream.read(64)
+        if len(prefix) < 64 or prefix[:2] != b'MZ':
+            return None
+        offset = struct.unpack_from('<I', prefix, 0x3C)[0]
+        if offset < 64:
+            return None
+        stream.seek(offset)
+        header = stream.read(24)
+    if len(header) != 24 or header[:4] != b'PE\0\0':
         return None
-    offset = struct.unpack_from("<I", data, 0x3C)[0]
-    if offset + 6 > len(data) or data[offset : offset + 4] != b"PE\0\0":
-        return None
-    machine = struct.unpack_from("<H", data, offset + 4)[0]
+    machine = struct.unpack_from('<H', header, 4)[0]
     return {0xAA64: "ARM64", 0x8664: "x64", 0x14C: "x86"}.get(machine, f"0x{machine:04X}")
 
 

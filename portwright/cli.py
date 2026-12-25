@@ -57,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     status = commands.add_parser("status", help="Read saved state and handoff results offline.")
     status.add_argument("run_id")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        # Redirected output on Windows may not be able to encode every file name.
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(errors='backslashreplace')
     try:
         workspace = args.workspace.resolve(strict=True)
         if args.command == 'inspect':

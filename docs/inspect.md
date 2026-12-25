@@ -18,7 +18,7 @@ Pass an app folder, a ZIP, or one EXE, DLL, `.node` or `.pyd` file. For a setup 
 PORTWRIGHT INSPECT
 MyApp.exe is a .NET Framework AnyCPU app; Windows on Arm runs it as emulated x64 by default
 
-Next: Add <supportedArchitectures>amd64 arm64</supportedArchitectures> to its application manifest ...
+Next: Set PreferNativeArm64 to true in the project and rebuild. ...
 
   AnyCPU  main      emulated      MyApp.exe
 ```
@@ -28,11 +28,12 @@ Next: Add <supportedArchitectures>amd64 arm64</supportedArchitectures> to its ap
 | `ok` | This file fits the process it belongs to. |
 | `emulated` | The app runs through emulation on an Arm PC. |
 | `mismatch` | The app's architecture isn't the one you passed to `--expect`. |
-| `cannot load` | The app links to this file, or you marked it `--require`, and the process can't load it. |
+| `cannot load` | The app needs this file, and this copy has the wrong architecture. |
 | `review` | The architecture differs, but Portwright can't tell whether the app loads it. A separate helper EXE can run emulated. |
 | `has another copy` | Another architecture's copy sits in its own folder, next to one that fits. Shown only in `--json`. |
+| `uses Windows copy` | Windows skips this copy and uses its own, for example `version.dll`. Shown only in `--json`. |
 
-Portwright follows the import tables from the app's EXE through the DLLs beside it. Those files have to load for the app to start, so a mismatch there is a real problem. Anything the app loads by name while running, such as a Node addon or plug-in, needs `--require`:
+Portwright follows the import tables from the app's EXE through the DLLs beside it. Windows skips a DLL built for another processor and keeps searching, so the app starts only if a matching copy is installed somewhere else. Don't rely on that: ship the right one. Anything the app loads by name while running, such as a Node addon or plug-in, needs `--require`:
 
 ```powershell
 portwright inspect .\dist\win-arm64-unpacked --require 'resources\addon.node' --strict
@@ -40,9 +41,9 @@ portwright inspect .\dist\win-arm64-unpacked --require 'resources\addon.node' --
 
 ## Why the processor field isn't enough
 
-Windows files have a processor field, but it can mislead. These rules were tested on a Windows 11 Arm64 PC by building each kind of file and loading it:
+Windows files have a processor field, but it can mislead. These rules were tested on a Windows 11 Arm64 PC by building each kind of file and loading it by path:
 
-| File | Processor field says | Arm64 app | Arm64EC app |
+| File | Processor field says | In an Arm64 app | In an Arm64EC app |
 | --- | --- | --- | --- |
 | Arm64 | Arm64 | loads | fails |
 | Arm64X | Arm64 | loads | loads |
@@ -51,9 +52,9 @@ Windows files have a processor field, but it can mislead. These rules were teste
 | .NET library, AnyCPU | x86 | loads | not tested |
 | .NET library built for x64 | x64 | fails | not tested |
 
-A **.NET Framework AnyCPU EXE** is a special case. It runs as emulated x64 unless its manifest lists `arm64` in [`supportedArchitectures`](https://learn.microsoft.com/windows/win32/sbscs/application-manifests#supportedarchitectures), which needs Windows 11 24H2 or later. We saw the same EXE switch from x64 to Arm64 with that change alone. [See the pattern](../patterns/net-framework-arm64-manifest.md).
+A **.NET Framework AnyCPU EXE** is a special case. It runs as emulated x64 unless the project sets [`PreferNativeArm64`](https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/), which adds an entry to its manifest and needs Windows 11 24H2 or later. We saw the same code switch from x64 to Arm64 with that change alone. [See the pattern](../patterns/net-framework-arm64-manifest.md).
 
-We also compared the classifier with Microsoft's `dumpbin` on 366 files from Windows, .NET, PowerShell, Git and 7-Zip. All 366 agreed.
+We also compared the classifier with Microsoft's `dumpbin` on 366 files from Windows, .NET, PowerShell, Git and 7-Zip. All 366 agreed. [Run the comparison](../scripts/compare_dumpbin.py) on your own PC.
 
 ## Use it in a build
 
@@ -72,4 +73,4 @@ Add `--strict` to fail a job when the app or a file it needs is wrong. [Copy the
 
 ## Limits
 
-A clean report doesn't prove that the app works. Portwright doesn't check signatures, .NET assembly references, delay-loaded DLLs, nested archives, ASAR contents or features. Links and junctions inside the folder are skipped. ZIP members over 1 GB are skipped. Finish by running the app's main tasks on a Windows on Arm device.
+A clean report doesn't prove that the app works. Portwright doesn't check signatures, .NET assembly references, delay-loaded DLLs, nested archives, ASAR contents or features. Links and junctions inside the folder are skipped. ZIP members over 512 MB are skipped. Finish by running the app's main tasks on a Windows on Arm device.

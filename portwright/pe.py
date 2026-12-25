@@ -1,7 +1,7 @@
 """Classify Windows binaries from their headers. Nothing is loaded or run."""
 
-import re
 import struct
+import xml.etree.ElementTree as ET
 from typing import NamedTuple
 
 MACHINES = {0xAA64: 'arm64', 0x8664: 'x64', 0x14C: 'x86'}
@@ -11,6 +11,7 @@ RT_MANIFEST = 24
 MAX_SECTIONS = 96
 MAX_IMPORTS = 4096
 MAX_MANIFEST = 1_000_000
+SUPPORTED = '{http://schemas.microsoft.com/SMI/2024/WindowsSettings}supportedArchitectures'
 INSTALLER_MANIFESTS = (('Nullsoft.NSIS', 'NSIS'), ('JR.Inno.Setup', 'Inno Setup'))
 
 
@@ -20,6 +21,7 @@ class Binary(NamedTuple):
     managed: bool = False
     # An AnyCPU .NET Framework app runs as emulated x64 on Arm unless its manifest opts in to arm64.
     arm64_opt_in: bool = False
+    has_manifest: bool = False
     imports: tuple[str, ...] = ()
     installer: str | None = None
 
@@ -139,8 +141,14 @@ def _manifest(image):
 
 
 def manifest_opts_in(text):
-    match = re.search(r'<(?:[\w.-]+:)?supportedArchitectures\b[^>]*>([^<]*)<', text)
-    return bool(match) and 'arm64' in match[1].lower().split()
+    """Windows ignores the setting when the values are separated by anything except spaces."""
+    if '<!DOCTYPE' in text or '<!ENTITY' in text:
+        return False
+    try:
+        root = ET.fromstring(text.lstrip('\ufeff').encode() if 'encoding="utf-16' not in text.lower() else text.lstrip('\ufeff').encode('utf-16'))
+    except (ET.ParseError, ValueError, LookupError):
+        return False
+    return any('arm64' in (item.text or '').lower().split(' ') for item in root.iter(SUPPORTED))
 
 
 def read_binary(stream) -> Binary:
@@ -159,7 +167,7 @@ def read_binary(stream) -> Binary:
         flags = struct.unpack_from('<I', header, 16)[0]
         if arch == 'x86' and flags & IL_ONLY and not flags & REQUIRES_32BIT:
             arch = 'anycpu'
-        return Binary(arch, True, manifest_opts_in(manifest), (), installer)
+        return Binary(arch, True, manifest_opts_in(manifest), bool(manifest), _imports(image), installer)
     if arch in ('arm64', 'x64') and _hybrid(image):
         arch = 'arm64x' if arch == 'arm64' else 'arm64ec'
-    return Binary(arch, False, False, _imports(image), installer)
+    return Binary(arch, False, False, bool(manifest), _imports(image), installer)

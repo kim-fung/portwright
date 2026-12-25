@@ -2,6 +2,8 @@ import io
 import json
 import os
 import platform
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -36,10 +38,20 @@ class ClassifierTests(unittest.TestCase):
     def test_manifest_and_imports(self):
         self.assertFalse(self.read('x86', clr=1, manifest='<assembly/>').arm64_opt_in)
         self.assertTrue(self.read('x86', clr=1, manifest=OPT_IN).arm64_opt_in)
-        self.assertFalse(manifest_opts_in('<supportedArchitectures>amd64</supportedArchitectures>'))
         self.assertEqual(self.read(imports=['KERNEL32.dll', 'Engine.dll']).imports, ('kernel32.dll', 'engine.dll'))
         self.assertEqual(self.read('x86', manifest='<assemblyIdentity name="Nullsoft.NSIS.exehead"/>').installer, 'NSIS')
         self.assertEqual(self.read('x86', section=b'.wixburn').installer, 'WiX')
+
+    def test_manifest_values_windows_accepts(self):
+        # Each case was compiled and started on a Windows 11 Arm64 device.
+        value = 'amd64 arm64'
+        for accepted in ('arm64', 'AMD64 ARM64', ' amd64  arm64 ', '\n amd64 arm64 \n', 'amd64 <!-- note --> arm64'):
+            self.assertTrue(manifest_opts_in(OPT_IN.replace(value, accepted)), accepted)
+        for rejected in ('amd64', 'amd64 arm64\n', '\namd64 arm64\n', 'amd64\tarm64'):
+            self.assertFalse(manifest_opts_in(OPT_IN.replace(value, rejected)), rejected)
+        for text in (OPT_IN.replace('SMI/2024', 'SMI/2020'), f'<a><!-- {OPT_IN} --></a>', '<broken', '<!DOCTYPE a>' + OPT_IN):
+            self.assertFalse(manifest_opts_in(text), text)
+        self.assertTrue(manifest_opts_in('<?xml version="1.0" encoding="utf-8"?>' + OPT_IN))
 
     def test_truncated_headers_are_errors(self):
         data = make_pe('x86', clr=1)
@@ -103,9 +115,30 @@ class InspectionTests(unittest.TestCase):
         self.assertEqual(found['codec.dll'], ('linked', 'required-mismatch'))
         self.assertEqual(found['plugins/codec.dll'], ('module', 'review-architecture'))
         self.assertEqual(self.cli('--strict')[0], 3)
-        self.assertIn('links to 1 file(s) it cannot load', self.cli()[1])
+        self.assertIn('needs 1 file(s) it cannot load', self.cli()[1])
         (self.root / 'codec.dll').write_bytes(b'')
         self.assertEqual(self.codes()['codec.dll'], ('linked', 'required-mismatch'))
+
+    def test_mixed_mode_app_reports_its_native_imports(self):
+        self.write(self.app.name, clr=0, imports=['engine.dll'])
+        self.write('engine.dll', 'x64')
+        self.assertEqual(self.cli('--strict')[0], 3)
+
+    def test_windows_skips_wrong_copies_of_its_own_dlls(self):
+        self.write(self.app.name, imports=['version.dll', 'VCRUNTIME140.dll'])
+        self.write('version.dll', 'x64')
+        self.assertEqual(self.codes()['version.dll'], ('linked', 'windows-copy'))
+        self.assertEqual(self.cli('--strict')[0], 0)
+        self.write('vcruntime140.dll', 'x64')
+        code, output, _ = self.cli('--strict')
+        self.assertEqual(code, 3)
+        self.assertIn('Ship the Arm64 Visual C++ runtime', output)
+
+    def test_net_launcher_needs_its_program_dll(self):
+        self.write('Demo App.dll', 'x64', clr=1)
+        self.assertEqual(self.cli('--strict')[0], 3)
+        self.write('Demo App.dll', 'x86', clr=1)
+        self.assertEqual(self.cli('--strict')[0], 0)
 
     def test_what_each_process_can_load(self):
         for name, options in {'any.dll': dict(machine='x86', clr=1), 'il64.dll': dict(machine='x64', clr=1),
@@ -123,12 +156,26 @@ class InspectionTests(unittest.TestCase):
         self.write(self.app.name, 'x86', clr=1)
         self.assertEqual(self.cli('--strict')[0], 3)
         self.assertIn('emulated x64 by default', self.cli()[1])
-        self.assertIn('Next: Add <supportedArchitectures>', self.cli()[1])
+        self.assertIn('Next: Set PreferNativeArm64', self.cli()[1])
         self.assertEqual(self.cli('--strict', '--expect', 'x64')[0], 0)
         self.write('sqlite3.dll', 'x64')
         self.assertIn('Next: Get Arm64 versions', self.cli()[1])
         self.write(self.app.name, 'x86', clr=1, manifest=OPT_IN)
         self.assertEqual(self.cli('--strict')[0], 0)
+
+    def test_external_manifest(self):
+        self.write(self.app.name, 'x86', clr=1)
+        (self.root / 'Demo App.exe.manifest').write_text(OPT_IN)
+        self.assertEqual(self.cli('--strict')[0], 0)
+        self.assertEqual(self.cli('--strict', target=self.app)[0], 0)
+        self.write(self.app.name, 'x86', clr=1, manifest='<assembly/>')
+        self.assertEqual(self.cli('--strict')[0], 3)
+
+    def test_updater_beside_a_versioned_folder(self):
+        self.app.unlink()
+        self.write('Update.exe', 'x86', clr=1)
+        self.write('app-1.0/Demo App.exe')
+        self.assertEqual(inspect_package(self.root)['main'], 'app-1.0/Demo App.exe')
 
     def test_helpers_and_other_copies_do_not_fail_strict(self):
         self.write('tools/elevate.exe', 'x86')
@@ -190,6 +237,26 @@ class InspectionTests(unittest.TestCase):
         with patch('portwright.inspection.MAX_MEMBER', 100):
             with self.assertRaisesRegex(ValueError, 'No EXE'):
                 inspect_package(archive)
+
+    def test_damaged_and_duplicate_zip_members(self):
+        for method in (zipfile.ZIP_DEFLATED, zipfile.ZIP_LZMA):
+            archive = self.root / 'damaged.zip'
+            with zipfile.ZipFile(archive, 'w', method) as output:
+                output.writestr('App.exe', make_pe())
+                output.writestr('extra.dll', make_pe())
+                output.writestr('EXTRA.dll', make_pe('x64'))
+                offset = output.getinfo('extra.dll').header_offset
+            data = bytearray(archive.read_bytes())
+            data[offset + 45:offset + 65] = b'\xff' * 20
+            archive.write_bytes(data)
+            skipped = {item['path']: item['reason'] for item in inspect_package(archive)['skipped']}
+            self.assertEqual(skipped, {'extra.dll': 'unreadable-file', 'EXTRA.dll': 'duplicate-name'})
+
+    def test_redirected_output_with_unusual_names(self):
+        self.write('\u65e5\u672c\u8a9e.dll', 'x64')
+        result = subprocess.run([sys.executable, '-m', 'portwright', 'inspect', str(self.root)], capture_output=True,
+                                cwd=Path(__file__).parents[1], env={**os.environ, 'PYTHONIOENCODING': 'cp1252', 'PYTHONUTF8': '0'})
+        self.assertEqual((result.returncode, result.stderr), (0, b''))
 
     def test_no_escape_or_missing_required_paths(self):
         for name in ('../other.node', r'C:\external.dll', '/outside.dll', 'missing.pyd', self.app.name):

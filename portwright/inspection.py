@@ -2,12 +2,14 @@
 
 import html
 import io
+import lzma
 import re
 import stat
 import zipfile
+import zlib
 from pathlib import Path, PureWindowsPath
 
-from .pe import read_binary
+from .pe import MAX_MANIFEST, manifest_opts_in, read_binary
 
 # Which modules a process can load, checked with LoadLibrary and .NET on a Windows 11 Arm64 device.
 # x64 and x86 describe Intel PCs, where Arm64EC and Arm64X files do not load.
@@ -22,9 +24,17 @@ LABELS = {'arm64': 'Arm64', 'arm64ec': 'Arm64EC', 'arm64x': 'Arm64X', 'anycpu': 
 MODULES = {'.dll', '.node', '.pyd'}
 INSTALLER = re.compile(r'(^|[ ._-])(setup|install|installer|uninstall|unins\d*|update)(?=[ ._-]|$)', re.I)
 ARCH_FOLDER = re.compile(r'(?<![a-z0-9])(x64|amd64|x86_64|win64|x86|ia32|i386|win32|arm64|aarch64|arm64ec)(?![a-z0-9])', re.I)
-MAX_MEMBER = 1 << 30
+# Windows skips a DLL built for another processor and keeps searching. These names also exist in System32.
+WINDOWS_DLL = re.compile(
+    r'(api-ms-win-.*|ext-ms-.*|advapi32|bcrypt|clbcatq|combase|comctl32|comdlg32|coml2|crypt32|cryptbase|d2d1|d3d(9|10|11|12)|'
+    r'd3dcompiler_47|dbgcore|dbghelp|dcomp|difxapi|dwmapi|dwrite|dxgi|gdi32|gdiplus|glu32|imagehlp|imm32|iphlpapi|kernel32|'
+    r'mscoree|msctf|msimg32|msvcrt|mswsock|ncrypt|netapi32|normaliz|nsi|ntdll|ole32|oleacc|oleaut32|opengl32|powrprof|'
+    r'propsys|psapi|rpcrt4|sechost|secur32|setupapi|shcore|shell32|shfolder|shlwapi|sspicli|ucrtbase|urlmon|user32|'
+    r'userenv|usp10|uxtheme|version|winhttp|wininet|winmm|winspool|wintrust|wldap32|ws2_32|wtsapi32|xinput1_4)\.dll')
+VC_RUNTIME = re.compile(r'(vcruntime|msvcp|concrt|vccorlib|vcomp|mfc)\d+\w*\.dll')
+MAX_MEMBER = 512 << 20
 MAX_TOTAL = 4 << 30
-MANIFEST_DOCS = 'https://learn.microsoft.com/windows/win32/sbscs/application-manifests#supportedarchitectures'
+NET_DOCS = 'https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/'
 LIMITS = ('Headers and import tables only. Nothing was run. Modules loaded by name at run time, files inside '
           'installers, nested archives or ASAR files, and real features still need a test on an Arm device.')
 
@@ -40,7 +50,7 @@ class _Folder:
     def __init__(self, root: Path):
         # Never open user-supplied --main/--require paths directly. Resolve them against
         # the enumerated regular files, excluding links, junctions and reparse points.
-        self.files, self.skipped = {}, []
+        self.files, self.manifests, self.skipped = {}, {}, []
         pending = [root]
         while pending:
             folder = pending.pop()
@@ -73,26 +83,31 @@ class _Folder:
             if name.casefold() in self.files:
                 raise ValueError(f'Ambiguous Windows path: {name!r}')
             self.files[name.casefold()] = (name, entry)
+        elif name.casefold().endswith('.exe.manifest'):
+            self.manifests[name.casefold()] = entry
 
     def open(self, key):
-        return self.files[key][1].open('rb')
+        return (self.files[key][1] if key in self.files else self.manifests[key]).open('rb')
 
 
 class _File(_Folder):
     def __init__(self, path: Path):
-        self.files, self.skipped = {path.name.casefold(): (path.name, path)}, []
+        self.files, self.manifests, self.skipped = {path.name.casefold(): (path.name, path)}, {}, []
+        manifest = path.with_name(path.name + '.manifest')
+        if manifest.is_file() and not manifest.is_symlink():
+            self.manifests[manifest.name.casefold()] = manifest
 
 
 class _Archive(_Folder):
     """Read members in memory. Nothing is extracted to disk."""
 
     def __init__(self, path: Path):
-        self.files, self.skipped = {}, []
+        self.files, self.manifests, self.skipped = {}, {}, []
         self.archive = zipfile.ZipFile(path)
         total = 0
         for info in self.archive.infolist():
             name = info.filename.replace('\\', '/')
-            if info.is_dir() or PureWindowsPath(name).suffix.lower() not in MODULES | {'.exe'}:
+            if info.is_dir() or PureWindowsPath(name).suffix.lower() not in MODULES | {'.exe', '.manifest'}:
                 continue
             total += info.file_size
             if PureWindowsPath(name).anchor or '..' in name.split('/') or ':' in name:
@@ -101,13 +116,15 @@ class _Archive(_Folder):
                 self._skip(name, 'encrypted')
             elif info.file_size > MAX_MEMBER or total > MAX_TOTAL:
                 self._skip(name, 'too-large')
+            elif name.casefold() in self.files:
+                self._skip(name, 'duplicate-name')
             else:
                 self._add(name, info)
 
     def open(self, key):
         try:
-            return io.BytesIO(self.archive.read(self.files[key][1]))
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError) as error:
+            return io.BytesIO(self.archive.read(self.files[key][1] if key in self.files else self.manifests[key]))
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error, lzma.LZMAError) as error:
             raise OSError(str(error)) from error
 
 
@@ -131,10 +148,27 @@ def _process(binary):
     return 'arm64' if binary.arch == 'arm64x' else binary.arch
 
 
+def _external_manifest(container, key, binary):
+    """Windows reads App.exe.manifest only when the EXE has no manifest of its own."""
+    if binary.arch != 'anycpu' or binary.has_manifest or f'{key}.manifest' not in container.manifests:
+        return binary
+    try:
+        with container.open(f'{key}.manifest') as stream:
+            data = stream.read(MAX_MANIFEST)
+    except OSError:
+        return binary
+    text = data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig', 'replace')
+    return binary._replace(arm64_opt_in=manifest_opts_in(text))
+
+
 def _linked(main, files, binaries, seeds):
-    """Follow import tables through the files next to the app. Those DLLs must load for it to start."""
+    """Follow import tables through the files next to the app. Windows needs those DLLs to start it."""
     folder = main.rpartition('/')[0]
     found, pending = set(), [main, *seeds]
+    # A modern .NET app is a native launcher, App.exe, that loads its own code from App.dll.
+    program = main[:-4] + '.dll'
+    if program in binaries and binaries[program].managed and not binaries[main].managed:
+        found.add(program)
     while pending:
         current = pending.pop()
         for name in binaries[current].imports if current in binaries else ():
@@ -163,7 +197,7 @@ def inspect_package(target, main=None, expect='arm64', required=()):
     for key, (name, _) in files.items():
         try:
             with container.open(key) as stream:
-                binaries[key] = read_binary(stream)
+                binaries[key] = _external_manifest(container, key, read_binary(stream))
         except OSError:
             broken[key] = 'unreadable file'
             skipped.append({'path': name, 'reason': 'unreadable-file'})
@@ -174,8 +208,9 @@ def inspect_package(target, main=None, expect='arm64', required=()):
         return key in binaries and binaries[key].installer or INSTALLER.search(PureWindowsPath(key).name)
 
     executables = [key for key in files if key.endswith('.exe')]
-    depth = min((key.count('/') for key in executables), default=0)
-    choices = sorted(key for key in executables if key.count('/') == depth and not is_installer(key))
+    apps = [key for key in executables if not is_installer(key)]
+    depth = min((key.count('/') for key in apps), default=0)
+    choices = sorted(key for key in apps if key.count('/') == depth)
     if main is not None:
         selected = _relative(main)
         if selected not in files or not selected.endswith('.exe'):
@@ -214,6 +249,8 @@ def inspect_package(target, main=None, expect='arm64', required=()):
             code = 'match' if _process(binary) == expect else 'review-architecture'
         elif arch in LOADS[expect]:
             code = 'match'
+        elif role == 'linked' and WINDOWS_DLL.fullmatch(PureWindowsPath(key).name):
+            code = 'windows-copy'
         elif role in ('required', 'linked'):
             code = 'required-mismatch'
         elif _folder_arch(key) == arch and PureWindowsPath(key).name in native_copies:
@@ -263,19 +300,20 @@ def _advice(report, main, entries):
         if main.arch == 'anycpu' and report['expected'] == 'arm64':
             native = any(item['arch'] in ('x64', 'x86', 'arm64ec') for item in entries if item['role'] not in ('helper', 'installer'))
             return (f'{name} is a .NET Framework AnyCPU app; Windows on Arm runs it as emulated x64 by default',
-                    ('Get Arm64 versions of the DLLs listed for review. Then add' if native else 'Add') +
-                    ' <supportedArchitectures>amd64 arm64</supportedArchitectures> to its application manifest '
-                    f'(Windows 11 24H2 or later), or build it for ARM64. See {MANIFEST_DOCS}')
+                    ('Get Arm64 versions of the DLLs listed for review. Then set' if native else 'Set') +
+                    f' PreferNativeArm64 to true in the project and rebuild. It takes effect on Windows 11 24H2 or later. See {NET_DOCS}')
         if main.arch == 'arm64ec' and report['expected'] == 'arm64':
             return (f'{name} is Arm64EC: its own code runs natively and it can load x64 DLLs',
                     'If that is intended, check it with --expect arm64ec.')
         if report['expected'] == 'arm64' and main.arch in ('x64', 'x86'):
             return (f'{name} is {label(main.arch)}, so Windows on Arm runs it with emulation',
-                    'Run `portwright check` on the source to find the smallest change that produces an Arm64 build.')
+                    'If it is an Electron app, run `portwright check` on its source to see what an Arm64 build needs.')
         return f'{name} is {label(main.arch)}, not {expect}', f'Build or select the {expect} version.'
     if blocked:
-        return (f'{name} is {expect}, but it links to {len(blocked)} file(s) it cannot load',
-                f'Replace the listed files with {expect} builds. The app is likely to fail at startup.')
+        runtime = all(VC_RUNTIME.fullmatch(PureWindowsPath(item['path']).name.lower()) for item in blocked)
+        return (f'{name} is {expect}, but it needs {len(blocked)} file(s) it cannot load',
+                f'Ship the {expect} Visual C++ runtime instead of the listed files.' if runtime else
+                f'Replace the listed files with {expect} builds. The app starts only if Windows finds a matching copy elsewhere.')
     if report['review']:
         return (f"{name} is {expect}; {report['review']} other file(s) need a look",
                 'Check whether the app loads the listed DLLs or addons itself. Separate helper programs can run emulated.')
@@ -291,7 +329,7 @@ def _visible(value, markdown):
 
 WORDS = {
     'match': 'ok', 'required-mismatch': 'cannot load', 'review-architecture': 'review', 'invalid-pe': 'not readable',
-    'other-architecture': 'has another copy', 'not-assessed': 'installer',
+    'other-architecture': 'has another copy', 'windows-copy': 'uses Windows copy', 'not-assessed': 'installer',
 }
 
 
@@ -300,7 +338,7 @@ def render_inspection(report, markdown=False, limit=30):
         return _visible(value, markdown)
 
     lines = [('## ' if markdown else 'PORTWRIGHT INSPECT\n') + show(report['result']), '', f"Next: {show(report['next'])}"]
-    listed = [item for item in report['files'] if item['role'] == 'main' or item['code'] not in ('match', 'other-architecture')]
+    listed = [item for item in report['files'] if item['role'] == 'main' or item['code'] not in ('match', 'other-architecture', 'windows-copy')]
     if report['candidates']:
         listed = [item for item in report['files'] if item['path'] in report['candidates']] + listed
         listed = list({item['path']: item for item in listed}.values())
@@ -316,7 +354,7 @@ def render_inspection(report, markdown=False, limit=30):
                 result = 'emulated' if emulated else 'mismatch'
             fields = [label(item['arch']), item['role'], result]
             lines.append(f"| {show(item['path'])} | {' | '.join(fields)} |" if markdown else
-                         f"  {fields[0]:<{width}}  {fields[1]:<9} {fields[2]:<13} {show(item['path'])}")
+                         f"  {fields[0]:<{width}}  {fields[1]:<9} {fields[2]:<12} {show(item['path'])}")
         if len(listed) > limit:
             lines.append(f"{'' if markdown else '  '}{len(listed) - limit} more; use --json for the full list")
     matched = sum(item['code'] == 'match' for item in report['files'])

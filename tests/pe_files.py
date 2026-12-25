@@ -3,8 +3,8 @@
 import struct
 
 MACHINES = {'arm64': 0xAA64, 'x64': 0x8664, 'x86': 0x14C}
-OPT_IN = ('<assembly><application><s:windowsSettings xmlns:s="http://schemas.microsoft.com/SMI/2024/WindowsSettings">'
-          '<s:supportedArchitectures>amd64 arm64</s:supportedArchitectures></s:windowsSettings></application></assembly>')
+OPT_IN = ('<assembly><application><windowsSettings xmlns:s="http://schemas.microsoft.com/SMI/2024/WindowsSettings">'
+          '<s:supportedArchitectures>amd64 arm64</s:supportedArchitectures></windowsSettings></application></assembly>')
 
 
 def make_pe(machine='arm64', *, clr=None, hybrid=False, imports=(), manifest=None, section=b'.rdata'):

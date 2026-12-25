@@ -11,7 +11,14 @@ On a Windows 11 Arm64 PC (build 26200, .NET Framework 4.8.1), test EXEs compiled
 
 ## Remediation
 
-Add the documented `supportedArchitectures` setting to the application manifest embedded in the EXE:
+In Visual Studio 2022 17.11 or later, clear **Prefer 32-bit** and select **Prefer native ARM64** in the project's Build settings. In the project file, that is:
+
+```xml
+<Prefer32Bit>false</Prefer32Bit>
+<PreferNativeArm64>true</PreferNativeArm64>
+```
+
+If the project has its own manifest, add the setting there instead:
 
 ```xml
 <application xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -21,11 +28,13 @@ Add the documented `supportedArchitectures` setting to the application manifest 
 </application>
 ```
 
+Keep the values on one line, separated by spaces. In our tests, a tab or line break touching a value made Windows ignore that value.
+
 The same EXEs, including one targeting 4.5 and a small Windows Forms app, then ran as native Arm64. The single AnyCPU file still serves x64 PCs.
 
 ## Applicability
 
-IL-only .NET Framework executables built as AnyCPU, on Windows 11 24H2 or later. Turn off **Prefer 32-bit** first. An alternative is a separate build with `PlatformTarget` set to `ARM64`.
+IL-only .NET Framework executables built as AnyCPU, on Windows 11 24H2 or later. Older Windows versions keep running them emulated. An alternative is a separate build with `PlatformTarget` set to `ARM64`.
 
 ## Exclusions
 
@@ -35,4 +44,7 @@ Do not apply this while the app still loads x64 or x86 native DLLs, COM servers 
 
 Start the app on a Windows on Arm device and confirm that its process is Arm64, for example in the Architecture column of Task Manager. Then exercise every feature that calls native code.
 
-Source: https://learn.microsoft.com/windows/win32/sbscs/application-manifests#supportedarchitectures
+Sources:
+
+- https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/
+- https://learn.microsoft.com/windows/win32/sbscs/application-manifests#supportedarchitectures

@@ -3,6 +3,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="https://kim-fung.github.io/portwright/">Website</a> ·
+  <a href="docs/field-report.md">Field report</a> ·
   <a href="https://github.com/kim-fung/portwright/releases/latest">Download</a> ·
   <a href="case-studies/github-stars-manager">Case study</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>

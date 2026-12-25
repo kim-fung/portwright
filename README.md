@@ -46,7 +46,7 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 
 ```powershell
 py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.3.0/portwright-0.3.0-py3-none-any.whl'
+$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.4.0/portwright-0.4.0-py3-none-any.whl'
 .\.pw\Scripts\python -m pip install --no-deps $wheel
 $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
 & $pw check C:\src\my-app

@@ -227,6 +227,12 @@ class FrameworkTests(unittest.TestCase):
             self.write('App.vcxproj', vcxproj('x64', settings=settings.format(name), body=body))
             self.write('main.cpp', code)
             self.assertEqual('x64-library' in self.codes('blocker'), linked, (name, body, code))
+        # The browser reads only some files of a large project, so it cannot rule this library out.
+        self.write('App.vcxproj', vcxproj('x64', settings=settings.format('')))
+        self.write('main.cpp', '#pragma comment(lib, "core_x64")\n')
+        source = LocalSource(self.root)
+        source.chosen, source.load_all = None, lambda: False
+        self.assertIn("1 library in the project's library folders is x64 only", [item['title'] for item in check_source(source)['findings'] if item['level'] == 'blocker'])
         # An Arm64 copy only helps a build that asks for it.
         self.library('lib/core_arm64.lib', 0xAA64)
         for name, linked in (('core_x64.lib', True), ('core_$(Platform).lib', False)):

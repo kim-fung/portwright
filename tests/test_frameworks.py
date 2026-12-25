@@ -306,6 +306,12 @@ class FrameworkTests(unittest.TestCase):
             self.write('App.csproj', csproj([*properties, extra]))
             with self.assertRaisesRegex(ValueError, reason):
                 suggest(str(self.root))
+        debug = "  <PropertyGroup Condition=\"'$(Configuration)' == 'Debug'\">\n    <NoWin32Manifest>true</NoWin32Manifest>\n  </PropertyGroup>\n"
+        self.refused('MSB9903', properties, debug)
+        self.write('App.csproj', csproj([*properties, '<PreferNativeArm64>true</PreferNativeArm64>'], debug))
+        self.assertEqual(self.check()['route'], 'publish')
+        self.write('App.csproj', csproj([*properties, '<PreferNativeArm64>true</PreferNativeArm64>', '<NoWin32Manifest>true</NoWin32Manifest>']))
+        self.assertEqual((self.check()['route'], self.codes('action')), ('setting', ['native-setting-conflict']))
         self.write('App.csproj', csproj(properties))
         self.write('Directory.Build.props', '<Project>\n  <PropertyGroup>\n    <Prefer32Bit>true</Prefer32Bit>\n  </PropertyGroup>\n</Project>\n')
         self.apply()

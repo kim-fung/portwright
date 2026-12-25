@@ -89,6 +89,8 @@ def _verify(source, files, project, texts):
         state = framework_state(project, files, project.build(name, "AnyCPU", texts), read)
         if state["setting"] and state["narrow"]:
             raise ValueError(f"{path}: the {name} build would stop with MSB9902, because it turns on Prefer32Bit. Turn it off there first.")
+        if state["setting"] and project.build(name, "AnyCPU", texts).on("NoWin32Manifest"):
+            raise ValueError(f"{path}: the {name} build would stop with MSB9903, because it turns on NoWin32Manifest. Give the app a manifest first.")
         if not state["native"]:
             emulated.append(name if state["native"] is False else f"{name} (not certain)")
         for platform in _others(project):

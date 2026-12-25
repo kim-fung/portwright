@@ -358,6 +358,10 @@ def _framework(source, files, main):
         return [], [finding("native-setting-conflict", "action", "PreferNativeArm64 and Prefer32Bit cannot both be on" if setting
                             else "The app is built as 32-bit, so the Arm64 setting in its manifest has no effect",
                             f"Set Prefer32Bit to false.{stops}", [*forced, *targets, *setting], "setting")]
+    bare = [where for value, _, where in main.all("NoWin32Manifest") if value.lower() == "true"]
+    if setting and bare and main.build().on("NoWin32Manifest"):
+        return [], [finding("native-setting-conflict", "action", "PreferNativeArm64 and NoWin32Manifest cannot both be on",
+                            "Give the app a manifest with supportedArchitectures instead. The build stops with MSB9903 until then.", [*bare, *setting], "setting")]
     if state["wanted"]:
         # The setting is on. It still has to be in the build that people get.
         missing = _solution_without_anycpu(source, files, main)

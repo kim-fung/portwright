@@ -32,7 +32,7 @@ X64_PLUGINS = {
 
 # What is known about the most used ones. The first needs one file replaced, so it does not have to wait for anyone.
 SWAP = {"media_kit_libs_windows_audio": "media-kit publishes an Arm64 libmpv separately. After the build, replace libmpv-2.dll with the one from an mpv-dev-aarch64 archive: https://github.com/media-kit/libmpv-win32-video-cmake/releases"}
-WAITS = {"media_kit_libs_windows_video": "media-kit publishes an Arm64 libmpv, but the plugin does not use it yet: https://github.com/media-kit/media-kit/issues/867. Some apps use a fork that does.",
+WAITS = {"media_kit_libs_windows_video": "An open pull request adds Arm64, and explains how to use it before it is merged: https://github.com/media-kit/media-kit/pull/1481. A small test app built that way starts natively.",
          "firebase_core": "Google has no Arm64 version of its C++ libraries for Windows yet: https://github.com/firebase/firebase-cpp-sdk/issues/1470. Leave Firebase out of the Arm64 build, or use its web API there."}
 
 

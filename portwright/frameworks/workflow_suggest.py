@@ -44,7 +44,7 @@ KNOWN = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
 MACHINE = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"Program Files(?: \(x86\))?([\\/]+Microsoft Visual Studio[\\/]+)20\d\d(?=[\\/])", r"Program Files\g<1>18"),
     (r"Visual Studio 1[4-7]( 20\d\d)?", lambda match: "Visual Studio 18" + (" 2026" if match[1] else "")))]
-OLD_RANGE = re.compile(r"\[1[4-7](\.\d+)*\s*,")
+OLD_RANGE = re.compile(r"\[1[4-7](\.\d+)*\s*,|\bvs-?version:\s*[\"']?(20[01]\d|202[0-5]|1[4-7])\b", re.I)
 PROMPT = re.compile(r"\s*(?:-\s*)?uses:\s*[\"']?(ilammy/msvc-dev-cmd|egor-tensin/vs-shell|seanmiddleditch/gha-setup-vsdevenv|TheMrMilchmann/setup-msvc-dev)@", re.I)
 NINJA = re.compile(r"-G[ =]?[\"']?(Ninja|MinGW|Unix)|CMAKE_GENERATOR\S*[:= ]+[\"']?(Ninja|MinGW|Unix)", re.I)
 COMPILER = re.compile(r"vcvars|vsdevcmd|vs-?dev|msvc-dev|vs-shell|clang|msys2|\bCC\b|C(XX)?_COMPILER|toolchain|--?preset", re.I)

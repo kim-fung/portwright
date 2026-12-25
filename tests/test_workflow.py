@@ -153,6 +153,8 @@ class WorkflowTests(unittest.TestCase):
             lines, steps = self.added(self.steps_job('run: cmake .', f'run: {before}'))
             self.assertEqual(lines[-1].strip(), f'- run: {after}')
             self.assertTrue(any('only Visual Studio 2026' in step for step in steps), steps)
+        for old in ('uses: ilammy/msvc-dev-cmd@v1\n        with:\n          vsversion: 2022', 'run: vswhere -version "[17.0,18.0)" -property installationPath'):
+            self.assertTrue(any('asks for an older version in' in step for step in self.added(self.steps_job('run: cmake .', old))[1]), old)
         vswhere = r'run: \"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe\" -latest'
         self.assertFalse(any('only Visual Studio' in step for step in self.added(self.steps_job('run: cmake .', vswhere))[1]))
 

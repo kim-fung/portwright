@@ -123,12 +123,12 @@
         </div>
         <div>
           <h3>Suggest</h3>
-          <p>Get a small patch for C++, .NET or Electron. You review it and apply it.</p>
+          <p>Get a small patch, or the GitHub Actions job that builds your app for Arm64. You review it and apply it.</p>
           <code>portwright suggest .</code>
         </div>
         <div>
           <h3>Inspect</h3>
-          <p>Confirm that the app you built, and the DLLs beside it, are really Arm64.</p>
+          <p>Confirm that the app you built, and the DLLs beside it, are really Arm64. It can check every build in GitHub Actions.</p>
           <code>portwright inspect dist</code>
         </div>
       </section>
@@ -149,10 +149,10 @@
             <tr><th scope="row">C++ with Visual Studio</th><td>Check and patch</td></tr>
             <tr><th scope="row">.NET and .NET Framework</th><td>Check and patch</td></tr>
             <tr><th scope="row">Electron</th><td>Check and patch</td></tr>
-            <tr><th scope="row">Flutter</th><td class="preview">Check, in preview</td></tr>
-            <tr><th scope="row">Rust, Tauri and Go</th><td class="preview">Check, in preview</td></tr>
-            <tr><th scope="row">C++ with CMake, Meson or qmake</th><td class="preview">Check, in preview</td></tr>
-            <tr><th scope="row">Python apps</th><td class="preview">Check, in preview</td></tr>
+            <tr><th scope="row">Flutter</th><td class="preview">Check and build job, in preview</td></tr>
+            <tr><th scope="row">Rust, Tauri and Go</th><td class="preview">Check and build job, in preview</td></tr>
+            <tr><th scope="row">C++ with CMake, Meson or qmake</th><td class="preview">Check and build job, in preview</td></tr>
+            <tr><th scope="row">Python apps</th><td class="preview">Check and build job, in preview</td></tr>
           </tbody>
         </table>
       </section>
@@ -212,7 +212,7 @@ $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
           works. Test the app on a Windows on Arm PC before you publish.
         </p>
         <a href="https://github.com/kim-fung/portwright/blob/main/docs/validation.md"
-          >See how it did on 26 real apps →</a
+          >See how it did on 50 real apps →</a
         >
       </aside>
     </main>

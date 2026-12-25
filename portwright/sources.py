@@ -60,7 +60,7 @@ class LocalSource:
             raise ValueError("The target must be a directory.")
         self.label = str(self.root)
         self.release = None
-        self.files, self.sizes, self.skipped = [], {}, 0
+        self.files, self.sizes, self.skipped, self.cache = [], {}, 0, {}
         # MSBuild also uses these when they are in a parent folder.
         self.outside = {path.name.lower() for parent in self.root.parents for path in (parent / name for name in SHARED_SETTINGS) if path.is_file()}
         for directory, dirs, files in os.walk(self.root, followlinks=False):
@@ -81,7 +81,20 @@ class LocalSource:
                 self.sizes[relative] = size
 
     def prefetch(self, names):
-        pass
+        """Read many files at once. Windows scans each one when it is opened, which is slow one at a time."""
+        missing = [name for name in names if name not in self.cache and self.sizes.get(name, MAX_FILE) < MAX_FILE]
+        if len(missing) < 50 or sum(self.sizes[name] for name in (*self.cache, *missing)) > MAX_REPOSITORY:
+            return
+        with concurrent.futures.ThreadPoolExecutor(16) as pool:
+            for name, data in zip(missing, pool.map(self._try, missing)):
+                if data is not None:
+                    self.cache[name] = data
+
+    def _try(self, name):
+        try:
+            return (self.root / name).read_bytes()
+        except OSError:
+            return None
 
     def load_all(self) -> bool:
         return True
@@ -91,6 +104,8 @@ class LocalSource:
         return {}
 
     def read_bytes(self, name: str) -> bytes:
+        if name in self.cache:
+            return self.cache[name]
         if self.sizes.get(name, 0) > MAX_FILE:
             raise ValueError(f"File is too large to inspect: {name}")
         return (self.root / name).read_bytes()

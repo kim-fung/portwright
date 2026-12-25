@@ -156,7 +156,9 @@ class FrameworkTests(unittest.TestCase):
     def test_cpp_suggestion_never_shares_a_folder_silently(self):
         for tag, value, expected in (('OutDir', '$(SolutionDir)', '$(SolutionDir)ARM64\\'), ('OutDir', '$(SolutionDir)$(Configuration)', '$(SolutionDir)ARM64\\$(Configuration)'),
                                      ('OutDir', '$(Root)$(Configuration)\\', '$(Root)$(Configuration)\\ARM64\\'), ('OutDir', '$(Root)', '$(Root)\\ARM64\\'),
-                                     ('OutDir', 'bin\\$(PlatformToolset)\\', 'bin\\$(PlatformToolset)\\ARM64\\'), ('OutDir', '$(Configuration)', 'ARM64\\$(Configuration)')):
+                                     ('OutDir', 'bin\\$(PlatformToolset)\\', 'bin\\$(PlatformToolset)\\ARM64\\'), ('OutDir', '$(Configuration)', 'ARM64\\$(Configuration)'),
+                                     ('OutDir', 'bin\\$(Configuration)64\\', 'bin\\$(Configuration)ARM64\\'), ('IntDir', 'obj\\Release_64', 'obj\\Release_ARM64'),
+                                     ('OutDir', 'bin64\\release\\', 'binARM64\\release\\'), ('OutDir', 'out\\base64\\', 'out\\base64\\ARM64\\')):
             with self.subTest(value=value):
                 self.write('App.vcxproj', vcxproj('x64', body=f'  <PropertyGroup Condition="{PLATFORM.format("x64")}">\n    <{tag}>{value}</{tag}>\n  </PropertyGroup>\n'))
                 self.assertFalse([step for step in suggest(str(self.root))['steps'] if 'own output folder' in step])
@@ -439,8 +441,33 @@ class FrameworkTests(unittest.TestCase):
         text = steps()
         for expected in ('x64 settings in Feature.props', 'build events in App.vcxproj', 'ARM64 platform to App.slnx'):
             self.assertIn(expected, text)
+
+    def test_cpp_suggestion_changes_a_slnx_solution(self):
+        for name, platforms in (('App', ('x64', 'Win32')), ('Tool', ('Win32',)), ('AppTests', ('x64',))):
+            self.write(f'{name}/{name}.vcxproj', vcxproj(*platforms))
+        head = '<Solution>\n  <Configurations>\n    <Platform Name="x64" />\n    <Platform Name="x86" />\n  </Configurations>\n'
+        for end in ('\n', '\r\n'):
+            before = (head + '  <Project Path="App/App.vcxproj" />\n  <Project Path="AppTests\\AppTests.vcxproj">\n    <BuildType Project="Release" />\n  </Project>\n'
+                      '  <Project Path="Tool/Tool.vcxproj">\n    <Platform Solution="*|x64" Project="Win32" />\n  </Project>\n'
+                      '  <Project Path="Net/Net.csproj">\n    <Platform Solution="*|x64" Project="x64" />\n  </Project>\n</Solution>\n').replace('\n', end)
+            self.write('App.slnx', '')
+            (self.root / 'App.slnx').write_bytes(before.encode())
+            result = suggest(str(self.root), 'App/App.vcxproj')
+            added = [line[1:].strip() for line in result['diff'].split('+++ b/App.slnx')[1].splitlines() if line.startswith('+')]
+            self.assertEqual(added, ['<Platform Name="ARM64" />', '<Build Solution="*|ARM64" Project="false" />', '<Platform Solution="*|ARM64" Project="Win32" />',
+                                     '<Build Solution="*|ARM64" Project="false" />', '<Platform Solution="*|ARM64" Project="x64" />'])
+            self.assertNotIn('\n-', result['diff'].split('+++ b/App.slnx')[1])
+            self.assertTrue(any('leaves out AppTests, Net for ARM64' in step for step in result['steps']), result['steps'])
+
+    def test_cpp_suggestion_leaves_an_unusual_slnx_alone(self):
+        self.write('App.vcxproj', vcxproj('x64'))
+        self.write('App.slnx', '<Solution>\n  <!-- by hand -->\n  <Configurations>\n    <Platform Name="x64" />\n  </Configurations>\n  <Project Path="App.vcxproj" />\n</Solution>\n')
+        result = suggest(str(self.root))
+        self.assertNotIn('App.slnx', result['diff'])
+        self.assertTrue(any('ARM64 platform to App.slnx' in step for step in result['steps']))
+    def test_cpp_suggestion_reports_other_conditions(self):
         self.write('App.vcxproj', vcxproj('x64', body='  <PropertyGroup Condition="\'$(PlatformTarget)\'==\'x64\'"><A>1</A></PropertyGroup>\n'))
-        self.assertIn('x64 settings in App.vcxproj', steps())
+        self.assertIn('x64 settings in App.vcxproj', ' '.join(suggest(str(self.root))['steps']))
         self.assertNotIn('stay the same', suggest(str(self.root))['effect'])
 
     def test_code_that_only_a_32_bit_or_excluded_build_uses(self):
@@ -909,12 +936,41 @@ class FrameworkTests(unittest.TestCase):
             self.write('setup.iss', f'[Setup]\nArchitecturesAllowed={value}\n')
             self.assertEqual('installer-refuses-arm' in self.codes(), expected, value)
 
+    def test_build_files_of_a_bundled_library_do_not_count(self):
+        self.write('CMakeLists.txt', 'project(app)\nadd_executable(app WIN32 main.c)\n')
+        self.write('main.c', 'int main(void) { return 0; }\n')
+        self.write('vendor/png/.appveyor.yml', 'build_script:\n  - cmake -A ARM64 .\n')
+        self.assertFalse(self.check()['targets'])
+        self.write('.appveyor.yml', 'build_script:\n  - cmake -A ARM64 .\n')
+        self.assertTrue(self.check()['targets'])
+
+    def test_many_files_are_read_at_once(self):
+        for number in range(60):
+            self.write(f'src/{number}.txt', str(number))
+        source = LocalSource(self.root)
+        source.prefetch(source.files + ['missing.txt'])
+        self.assertEqual(len(source.cache), 60)
+        self.assertEqual(source.read('src/7.txt'), '7')
+
     def test_installer_that_lists_x64_files(self):
         self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
         self.write('Setup/Product.wxs', '<File Source="$(var.Out)Magick.Native-Q16-x64.dll" />\n<File Source="App.exe" />\n')
         self.assertEqual(self.codes('review'), ['installer-x64-files'])
         self.write('Setup/Product.wxs', '<File Source="App.exe" Platform="x64" />\n')
         self.assertEqual(self.codes('review'), [])
+
+    def test_installer_with_rules_only_for_x64(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
+        rule = '<?if $(var.Platform) = "x64" ?>\n<?define Folder = "ProgramFiles64Folder" ?>\n<?else ?>\n<?define Folder = "ProgramFilesFolder" ?>\n<?endif ?>\n'
+        package = '<Package>\n  <Identity Name="App" ProcessorArchitecture="{}" Version="1.0.0.0" />\n</Package>\n'
+        for name, text, wanted in (('Setup/Setup.wxs', rule, True), ('Setup/Setup.wxs', rule + '<?if $(var.Platform) = "arm64" ?>\n<?endif ?>\n', False),
+                                   ('Setup/Setup.wxs', '<!-- <?if $(var.Platform) = "x64" ?> -->\n', False), ('Setup/v4.wxs', '<?if $(sys.BUILDARCH) = x64 ?>\n<?endif ?>\n', True),
+                                   ('Setup/AppXManifest.xml.in', package.format('x64'), True), ('Setup/AppxManifest.xml', package.format('neutral'), False),
+                                   ('third_party/tool/Setup.wxs', rule, False)):
+            with self.subTest(name=name, text=text):
+                self.write(name, text)
+                self.assertEqual('installer-x64-rules' in self.codes('review'), wanted)
+                (self.root / name).unlink()
 
     def test_driver_without_arm64(self):
         self.write('App.vcxproj', vcxproj('x64'))

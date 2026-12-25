@@ -10,6 +10,8 @@ from .msbuild import Build
 TAG = re.compile(r"<(/?)([\w:.-]+)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
 X64 = re.compile(r"(\|\s*|==\s*['\"]\s*)x64(?=\s*['\"])", re.I)
 X64_WORD = re.compile(r"(?<![a-z0-9])_?(x64|x86_64|amd64|win64)_?(?![a-z0-9])", re.I)
+# Folders such as Release64 or $(Configuration)64.
+FOLDER_64 = re.compile(r"(\$\(Configuration(?:Name)?\)|(?<![a-z])(?:release|debug|bin|obj|out|output|build|lib)[_-]?)64(?=[\\/]|\s*$)", re.I)
 FOLDERS = re.compile(r"(<(OutDir|IntDir|OutputFile|ImportLibrary|ProgramDatabaseFile|ObjectFileName|ProgramDataBaseFileName|PrecompiledHeaderOutputFile"
                      r"|AssemblerListingLocation|BrowseInformationFile)(?:\s[^<>]*)?>)([^<]+)(</)")
 # These already differ between x64 and ARM64, or follow the output folder.
@@ -66,7 +68,7 @@ def _own_folder(match):
     value = match[3]
     if not value.strip() or OWN_FOLDER.search(value):
         return match[0]
-    changed = X64_WORD.sub("ARM64", value)
+    changed = FOLDER_64.sub(r"\1ARM64", X64_WORD.sub("ARM64", value))
     if changed == value:
         value = value.strip()
         cut = max(value.rfind("\\"), value.rfind("/")) + 1
@@ -134,6 +136,46 @@ def _solution(text, folder, ready):
             if match[2].lower() == "activecfg":
                 result.append(copy)
     return "".join(result), skipped
+
+
+def _modern_solution(text, folder, ready):
+    """Add ARM64 to a .slnx file. Its projects use the platform with the same name, unless a line says otherwise."""
+    platform = re.search(r'^[ \t]*<Platform Name="x64"[ \t]*/>[ \t]*\r?\n', text, re.M)
+    if not platform or "<!--" in text:
+        return text, set()
+    newline, skipped = "\r\n" if "\r\n" in text else "\n", set()
+
+    def project(match):
+        indent, attributes, body = match.groups()
+        path = re.search(r'\bPath="([^"]+)"', attributes)
+        if not path or not path[1].lower().endswith("proj"):
+            return match[0]
+        name, inner = path[1].replace("\\", "/"), indent + "  "
+        native = posixpath.normpath(posixpath.join(folder, name)).casefold() in ready
+        lines, left_out = [], not native and name.lower().endswith(".vcxproj")
+        for line in (body or "").splitlines():
+            lines.append(line)
+            rule = re.match(r'\s*<(BuildType|Platform|Build|Deploy)\s[^<>]*Solution="[^"|]*\|x64"', line)
+            if not rule:
+                continue
+            copy = line.replace('|x64"', '|ARM64"', 1)
+            if rule[1] == "Platform" and 'Project="x64"' in line:
+                left_out = left_out or not native
+                copy = copy.replace('Project="x64"', 'Project="ARM64"') if native else copy
+            elif rule[1] == "Platform":
+                left_out = False
+            lines.append(copy)
+        if left_out:
+            skipped.add(name.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+            lines = [line for line in lines if not re.match(r'\s*<(Build|Deploy)\s[^<>]*\|ARM64"', line)]
+            lines[1:1] = [f'{inner}<Build Solution="*|ARM64" Project="false" />']
+        lines = [line for line in lines if line.strip()]
+        if not lines or lines == [line for line in (body or "").splitlines() if line.strip()]:
+            return match[0]
+        return newline.join([f"{indent}<Project{attributes.rstrip()}>", *lines, f"{indent}</Project>"])
+
+    after = text[:platform.end()] + platform[0].replace("x64", "ARM64") + text[platform.end():]
+    return re.sub(r'^([ \t]*)<Project\b([^<>]*?)(?:/>|>(.*?)</Project>)', project, after, flags=re.S | re.M), skipped
 
 
 def _shared_output(source, files, item, texts):
@@ -215,11 +257,11 @@ def suggest(source, files, report):
         toolsets.update(item.old_toolsets)
         mfc = mfc or bool(re.search(r"<UseOfMfc>\s*(Dynamic|Static)", before))
     build, skipped = chosen, set()
-    for path in (path for path in files if path.lower().endswith(".sln") and not NOT_AN_APP.search(path)):
+    for path in (path for path in files if path.lower().endswith((".sln", ".slnx")) and not NOT_AN_APP.search(path)):
         before = _text(source, path)
-        if main.path.rsplit("/", 1)[-1] not in before or "ARM64" in before:
+        if main.path.rsplit("/", 1)[-1] not in before or "arm64" in before.lower():
             continue
-        after, left_out = _solution(before, path.rpartition("/")[0], ready)
+        after, left_out = (_modern_solution if path.lower().endswith("x") else _solution)(before, path.rpartition("/")[0], ready)
         if after != before:
             edits.append((path, before, after))
             skipped |= left_out
@@ -231,7 +273,7 @@ def suggest(source, files, report):
     unread = list(dict.fromkeys(name for item in changed for name in Build(source, files, item.path, "Release", "x64").unread))
     copying = [item.path for item in changed if _copies_files(item)]
     modern = [path for path in files if path.lower().endswith(".slnx") and not NOT_AN_APP.search(path) and main.path.rsplit("/", 1)[-1] in source.read(path)
-              and not re.search("arm64", source.read(path), re.I)]
+              and path not in texts and not re.search("arm64", source.read(path), re.I)]
     steps = []
     if shared:
         path, place = next(iter(shared.items()))
@@ -247,7 +289,7 @@ def suggest(source, files, report):
     if any(item["code"] == "framework-cpp-cli" for item in report["findings"]):
         steps.insert(len(steps) - 1, "Install the .NET Framework 4.8.1 SDK as well. The C++/CLI code needs its ARM64 libraries.")
     if modern:
-        steps.insert(len(steps) - 1, f"Add the ARM64 platform to {_names(modern)} in Configuration Manager. This change does not edit .slnx files.")
+        steps.insert(len(steps) - 1, f"Add the ARM64 platform to {_names(modern)} in Configuration Manager. Portwright could not do it.")
     if missed:
         steps.append(f"Check the x64 settings in {_names(missed)}. They come from a shared file or another kind of condition, so they were not copied to ARM64.")
     if unread:

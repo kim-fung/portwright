@@ -268,7 +268,8 @@ def arm_runner_jobs(source, files, build) -> list[dict]:
 def build_lines(source, files, pattern) -> list[dict]:
     """Script lines that really build something the pattern names, or list it for a build. Naming it is not enough."""
     found, scripts = [], {}
-    for item in script_lines(source, files, pattern):
+    # A bundled library's own build files say nothing about the app.
+    for item in script_lines(source, [path for path in files if not THIRD_PARTY.search(path)], pattern):
         path = item["path"]
         if path not in scripts:
             text = source.read(path)
@@ -496,10 +497,17 @@ def download_findings(source, files, name="", electron=False) -> list[dict]:
     return list({item["title"]: item for item in result}.values())
 
 
+PACKAGE_RULES = re.compile(r"\.(wxs|wxi)$|appx_?manifest[^/]*(\.xml(\.in)?)?$", re.I)
+X64_RULE = re.compile(r"<\?\s*(else)?if\b[^?]*=\s*\"?(x64|amd64)\b|\bProcessorArchitecture\s*=\s*\"x64\"", re.I)
+
+
 def installer_findings(source, files) -> list[dict]:
-    """Installers that refuse Windows on Arm, or that list x64 files by name."""
-    found, named = [], []
+    """Installers that refuse Windows on Arm, list x64 files by name, or have rules only for x64."""
+    found, named, ruled = [], [], []
     for path in files:
+        if PACKAGE_RULES.search(path) and source.sizes.get(path, 0) < 1_000_000 and not THIRD_PARTY.search(path) and "arm64" not in source.read(path).lower():
+            ruled += [evidence(path, number, line) for number, line in enumerate(source.read(path).splitlines(), 1)
+                      if X64_RULE.search(line) and not is_comment(line)][:1]
         if path.lower().endswith((".wxs", ".iss", ".nsi")) and source.sizes.get(path, 0) < 1_000_000:
             for number, line in enumerate(source.read(path).splitlines(), 1):
                 if re.search(r"(?<![a-z0-9])(x64|amd64|win64)(?![a-z0-9])[\w.-]*\.(dll|exe|sys)\b", line, re.I) and not is_comment(line):
@@ -514,6 +522,9 @@ def installer_findings(source, files) -> list[dict]:
     if named:
         result.append(finding("installer-x64-files", "review", "The installer lists x64 files by name",
                               "An Arm64 installer needs the Arm64 version of each one.", named, "delivery"))
+    if ruled:
+        result.append(finding("installer-x64-rules", "review", "The installer knows x64 but not Arm64",
+                              "Add the same rules for arm64. Without them, an Arm64 installer can use the x86 settings or be marked as x64.", ruled, "delivery"))
     if not found:
         return result
     return [*result, finding("installer-refuses-arm", "action", "The installer refuses to run on Windows on Arm",

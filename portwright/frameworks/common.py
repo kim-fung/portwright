@@ -6,7 +6,7 @@ import re
 from xml.parsers import expat
 
 from ..pe import read_binary
-from ..sources import ARM64, WINDOWS_WORD
+from ..sources import ARM64, OTHER_SYSTEM, WINDOWS_WORD
 
 IGNORED = re.compile(r"(^|/)(tests?|__tests__|unittests?|fixtures?|testdata|examples?|samples?|demos?|docs?|benchmarks?)/|\.(test|spec)\.", re.I)
 THIRD_PARTY = re.compile(r"(^|/)(third[_-]?party|3rd[_-]?party|externals?|extern|ext|vendor(ed)?|deps|dependencies|submodules|contrib|libs?|libraries)/|(^|/)packages/[^/]+\.\d+\.\d+[^/]*/", re.I)
@@ -367,6 +367,41 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
         coverage += ", chosen by name. Check a local copy to scan them all"
     source.x86_code = result, coverage
     return source.x86_code
+
+
+X64_WORD = r"(?<![a-z0-9])(x64|x86_64|amd64|win64|x86|win32|i686)(?![a-z0-9])"
+X64_FILE = re.compile(rf"[^\s\"'`()]*{X64_WORD}[^\s\"'`()/\\]*\.(zip|7z|exe|msi|dll|nupkg|whl|tar\.\w+|tgz)\b", re.I)
+DOWNLOADS = re.compile(r"(?<!\w)(curl|wget|invoke-webrequest|iwr|start-bitstransfer|downloadfile|gh release download|bitsadmin|aria2c|urlretrieve|urlopen|fetch|https\.get|axios)\b", re.I)
+BUILD_TOOL = re.compile(r"nsis|inno|cmake|ninja|python-?\d|llvm|nasm|yasm|jom|wix|s?ccache|node-v|upx|vswhere|rustup|nuget\.exe|flex_?bison|msys|mingw|jdk|perl|git-|7z\d|dotnet-|sdk|signtool|codecov", re.I)
+DOWNLOAD_SCRIPT = re.compile(r"^(scripts?|build|tools?|ci|packaging|installer)/([^/]+/)?[^/]+\.([cm]?js|ts|py)$", re.I)
+
+
+def download_findings(source, files, name="") -> list[dict]:
+    """Files for x64 or x86 PCs that a build script downloads. An app that ships one needs the Arm64 version."""
+    found = []
+    paths = [path for path in files if SCRIPTS.search(path) and not OTHER_SYSTEM_SCRIPT.search(path.rsplit("/", 1)[-1])]
+    paths += [path for path in files if DOWNLOAD_SCRIPT.search(path) and source.sizes.get(path, 0) < 200_000][:25]
+    source.prefetch(paths)
+    for path in paths:
+        text = source.read(path)
+        if not DOWNLOADS.search(text) or not X64_FILE.search(text):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            match = X64_FILE.search(line)
+            if not match or is_comment(line) or ARM64.search(line):
+                continue
+            named = match[0].rsplit("/", 1)[-1]
+            # An address, the target of a download command, or a variable that holds nothing but the file name.
+            if not ("://" in match[0] or DOWNLOADS.search(line) or re.fullmatch(rf"\s*(\$|set |const |let )?[\w:]+\s*=\s*[\"']?{re.escape(match[0])}[\"']?;?\s*", line, re.I)):
+                continue
+            # Skip the app's own downloads, and files that the script also gets for Arm64.
+            if BUILD_TOOL.search(named) or OTHER_SYSTEM.search(named) and not WINDOWS_WORD.search(named) or name and simple(name) in simple(match[0]) or re.sub(X64_WORD, "arm64", match[0], flags=re.I).lower() in text.lower():
+                continue
+            found.append(evidence(path, number, line))
+    if not found:
+        return []
+    return [finding("x64-download", "review", f"The build downloads {count(len(found), 'file', 'files')} for x64 or x86 PCs",
+                    "If the app ships or links one, it needs the Arm64 version. A separate EXE can run emulated.", found, "dependency")]
 
 
 def installer_findings(source, files) -> list[dict]:

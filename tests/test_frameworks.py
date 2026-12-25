@@ -1,4 +1,5 @@
 import io
+import struct
 import subprocess
 import tempfile
 import time
@@ -181,6 +182,52 @@ class FrameworkTests(unittest.TestCase):
         self.assertTrue(any('LNK1112' in step for step in suggest(str(self.root))['steps']))
         self.write('App.vcxproj', vcxproj('x64', settings=machine))
         self.assertFalse(any('LNK1112' in step for step in suggest(str(self.root))['steps']))
+
+    def library(self, path, machine, anonymous=False):
+        members = [('/', bytes(9)), ('//', b'name'), ('/0', (struct.pack('<HHHH', 0, 0xFFFF, 1, machine) if anonymous else struct.pack('<H', machine)) + bytes(20))]
+        data = b'!<arch>\n'
+        for name, body in members:
+            data += name.encode().ljust(48) + str(len(body)).encode().ljust(10) + b'`\n' + body + b'\n' * (len(body) % 2)
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_bytes(data)
+
+    def test_libraries_in_the_repository_need_an_arm64_version(self):
+        folder = '<Link><AdditionalLibraryDirectories>$(OutDir);{};%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories></Link>'
+        self.library('lib/one.lib', 0x8664)
+        self.library('lib/two.lib', 0x8664, anonymous=True)
+        self.library('lib/old.lib', 0x14C)
+        for place, route, level in (('$(SolutionDir)lib', 'dependency', 'blocker'), ('..\\lib', 'dependency', 'blocker'), ('$(SolutionDir)other', 'add-target', 'review')):
+            self.write('app/App.vcxproj', vcxproj('x64', settings=folder.format(place)))
+            report = self.check()
+            item = next(item for item in report['findings'] if item['code'] == 'x64-library')
+            self.assertEqual((report['route'], item['level'], [e['path'] for e in item['evidence']]), (route, level, ['lib/one.lib', 'lib/two.lib']))
+        self.write('app/App.vcxproj', vcxproj('x64', settings=folder.format('$(SolutionDir)libs\\$(Platform)')))
+        for name in ('one', 'two'):
+            (self.root / f'lib/{name}.lib').unlink()
+        self.library('libs/x64/one.lib', 0x8664)
+        self.assertEqual(self.check()['route'], 'dependency')
+        self.library('libs/arm64/one.lib', 0xAA64)
+        self.assertEqual(self.check()['route'], 'add-target')
+        (self.root / 'libs/x64/two.lib').write_bytes(b'version https://git-lfs.github.com/spec/v1')
+        self.assertEqual(self.check()['route'], 'add-target')
+
+    def test_x64_files_that_the_build_downloads(self):
+        self.write('App.vcxproj', vcxproj('x64'))
+        host = 'https://example.com'
+        for line, wanted in ((f'curl -LO {host}/runtime-win-x64.zip', 1), (f'curl -LO {host}/runtime-linux-amd64.tar.gz', 0), (f'curl -LO {host}/cmake-3.30-windows-x86_64.zip', 0),
+                             (f'curl -LO {host}/runtime-win-x64.zip\ncurl -LO {host}/runtime-win-arm64.zip', 0), ('$name = "gtk-x86-windows.7z"\ncurl -LO $base$name', 1),
+                             ('if (Test-Path "out-x64.zip") { }\ncurl -LO $base', 0), (f'# curl {host}/runtime-win-x64.zip', 0)):
+            self.write('build.ps1', line + '\n')
+            self.assertEqual(len([item for item in self.check()['findings'] if item['code'] == 'x64-download']), wanted, line)
+
+    def test_an_unknown_manifest_leaves_the_result_open(self):
+        # two.manifest is used only when the build sets Other, so nobody can tell from the files which one applies.
+        extra = "  <PropertyGroup Condition=\"'$(Other)' == '1'\">\n    <ApplicationManifest>two.manifest</ApplicationManifest>\n  </PropertyGroup>\n"
+        for name in ('one', 'two'):
+            self.write(f'{name}.manifest', '<assembly xmlns="urn:schemas-microsoft-com:asm.v1">\n</assembly>\n')
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>', '<ApplicationManifest>one.manifest</ApplicationManifest>',
+                                         '<PreferNativeArm64>true</PreferNativeArm64>'], extra))
+        self.assertIn('native-setting-unclear', self.codes('review'))
 
     def test_cpp_suggestion_lists_what_it_did_not_copy(self):
         def steps():

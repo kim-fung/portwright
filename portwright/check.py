@@ -4,7 +4,7 @@ import posixpath
 import re
 
 from .frameworks import cpp, dotnet, electron, python, rust
-from .frameworks.common import bundled_finding, count, driver_findings, installer_findings, source_files
+from .frameworks.common import bundled_finding, count, download_findings, driver_findings, installer_findings, source_files
 from .sources import open_source, release_state
 
 FRAMEWORKS = (electron.assess, dotnet.assess, cpp.assess_msbuild, cpp.assess_cmake, rust.assess, python.assess)
@@ -14,7 +14,7 @@ LANGUAGES = {
 }
 # Ordered from the least work to the most.
 ROUTES = {
-    "already-shipping": ("None. A Windows Arm64 download is already published", "Inspect its contents and try the app on a Windows on Arm device."),
+    "already-shipping": ("Probably none. The latest release has a download labelled Arm64", "Run `portwright inspect` on what it contains. A label can be wrong. Then try the app on a Windows on Arm PC."),
     "publish": ("Publish the Arm64 build. The source already targets it", "Build that target, inspect the result, then add it to the release."),
     "setting": ("Turn on one project setting", "Change the setting, rebuild, and check that Task Manager shows the app as Arm64."),
     "add-target": ("Add an Arm64 build target", "Add the target, build it, then run `portwright inspect` on the result."),
@@ -87,6 +87,8 @@ def check_source(source) -> dict:
     shared = []
     if primary:
         shared = installer_findings(source, files) + driver_findings(source, files) + bundled_finding(source, files)
+        if release["state"] != "labelled" and not primary["targets"]:
+            shared += download_findings(source, files, name)
     route = _route(primary, shared, release)
     if route == "already-shipping" and primary:
         # The release answers the question of whether a build exists, even if its target is set somewhere else.

@@ -1,11 +1,14 @@
 """C and C++ projects: Visual Studio (MSBuild) and CMake."""
 
+import posixpath
 import re
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
 from ..discovery import _project
-from .common import (HELPER, NOT_AN_APP, THIRD_PARTY, at, build_lines, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
+from ..pe import library_arch
+from ..sources import ARM64
+from .common import (BUILD_OUTPUT, HELPER, MAX_NATIVE_READ, NOT_AN_APP, THIRD_PARTY, at, build_lines, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
                      node_at, read_xml, script_lines, simple, technology)
 from .msbuild import Build
 
@@ -57,6 +60,52 @@ class Project:
         return bool(ARM_PLATFORMS & self.platforms)
 
 
+def _library_folders(source, files, main):
+    """Patterns for the repository folders and files that the project gives to the linker."""
+    for path in [main.path, *imported(source, files, main.path)]:
+        root = read_xml(source, path)
+        for node in root.iter() if root else ():
+            if node.name not in ("AdditionalLibraryDirectories", "LibraryPath", "AdditionalDependencies"):
+                continue
+            for part in node.text.split(";"):
+                part = part.strip().strip('"').replace("\\", "/")
+                start = re.match(r"\$\(\w+\)/?", part)
+                part = part[start.end():] if start else posixpath.normpath(posixpath.join(posixpath.dirname(path), part)) if "/" in part else ""
+                if part.strip("/") and "%(" not in part:
+                    plain = "[^/]*".join(map(re.escape, re.split(r"\$\(\w+\)", part.strip("/"))))
+                    yield re.compile(("(.*/)?" if start else "") + plain, re.I)
+
+
+def _libraries(source, files, main=None):
+    """Libraries kept in the repository. The Arm64 linker rejects an x64 one."""
+    def base(path):
+        return path.rsplit("/", 1)[-1].lower()
+
+    names = [path for path in files if path.lower().endswith(".lib") and not BUILD_OUTPUT.search(path)]
+    arm = {base(path) for path in names if ARM64.search(path)}
+    names = [path for path in names if base(path) not in arm]
+    readable = [path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)][:12 if source.remote else 200]
+    source.prefetch(readable)
+    wanted, found, unread = "x64" if not main or "x64" in main.platforms else "x86", [], len(names) - len(readable)
+    for path in readable:
+        try:
+            arch = library_arch(source.read_bytes(path))
+        except (ValueError, LookupError):
+            unread += 1
+            continue
+        if arch == wanted:
+            found.append({"path": path, "line": None, "excerpt": arch})
+    if not found:
+        return []
+    folders = list(_library_folders(source, files, main)) if main else []
+    used = [item for item in found if any(folder.fullmatch(item["path"]) or folder.fullmatch(item["path"].rpartition("/")[0]) for folder in folders)]
+    if used:
+        return [finding("x64-library", "blocker", f"{count(len(used), 'library', 'libraries')} in the project's library folders {'is' if len(used) == 1 else 'are'} {wanted} only",
+                        "Build or download the Arm64 version of each one. The Arm64 linker rejects the others.", used, "dependency")]
+    return [finding("x64-library", "review", f"{count(len(found), 'library', 'libraries')} in the repository {'is' if len(found) == 1 else 'are'} {wanted} only",
+                    "Find out which ones the app links, and build or download their Arm64 versions.", found, "dependency")]
+
+
 def assess_msbuild(source, files, repository_name=""):
     paths = [path for path in files if path.lower().endswith(".vcxproj")][:200]
     if not paths:
@@ -106,6 +155,7 @@ def assess_msbuild(source, files, repository_name=""):
             findings.append(finding("framework-cpp-cli", "review", "The project mixes C++ with .NET Framework (C++/CLI)",
                                     "An Arm64 build needs the .NET Framework 4.8.1 SDK from the Visual Studio Installer, and .NET libraries built as AnyCPU.",
                                     [node_at(source, main.path, node) for node in main.managed], "dependency"))
+        findings += _libraries(source, files, main)
         if main.linked:
             findings.append(finding("x64-library-path", "review", f"{count(len(main.linked), 'library setting names', 'library settings name')} an x64 folder or file",
                                     "Build or download the Arm64 version of each library and point the ARM64 configuration at it.",
@@ -190,6 +240,7 @@ def assess_cmake(source, files, repository_name=""):
         findings.append(finding("add-arm64-generator", "action", "No Windows Arm64 build was found",
                                 "Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.",
                                 (x64 or [main])[:4], "target"))
+        findings += _libraries(source, files)
     if flags:
         findings.append(finding("x86-compiler-flags", "review", "The build sets x86 SIMD compiler flags", "Apply them only when the target processor is x86 or x64.", flags[:4], "code"))
     code, coverage = cpu_specific_code(source, files)

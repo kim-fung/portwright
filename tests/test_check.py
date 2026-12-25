@@ -61,7 +61,7 @@ class CheckTests(unittest.TestCase):
         report = check_source(source)
         self.assertEqual(report['route'], 'already-shipping')
         self.assertNotIn('add-electron-target', codes(report))
-        self.assertIn('Inspect its contents', render_check(report))
+        self.assertIn('A label can be wrong', render_check(report))
         self.assertIn('ps-list', render_check(report))
 
     def test_partial_metadata_never_implies_a_clean_scan(self):

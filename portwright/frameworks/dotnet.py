@@ -314,7 +314,8 @@ def framework_state(project, files, build, read):
         return {**state, "native": False}
     if processor and processor.lower() == "arm64":
         return {**state, "native": True}
-    known = None not in (processor, narrow) and (opted or setting or None not in (opted, setting))
+    # An unknown manifest can carry the setting, or cancel the project's own.
+    known = None not in (processor, narrow, opted) and (opted or setting is not None)
     return {**state, "native": bool(opted or setting) and not narrow if known else None}
 
 

@@ -115,6 +115,9 @@ class GitHubSource:
             headers["Authorization"] = f"Bearer {token}"
         return json.loads(self._open(f"https://api.github.com/{path}", headers))
 
+    def _raw(self, name: str) -> str:
+        return f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
+
     def prefetch(self, names):
         """Fetch several files at once. Reads still work one at a time where threads are unavailable."""
         missing = [name for name in names if name not in self.cache]
@@ -142,7 +145,7 @@ class GitHubSource:
     def read_bytes(self, name: str) -> bytes:
         if name in self.cache:
             return self.cache[name]
-        url = f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
+        url = self._raw(name)
         try:
             data = self._open(url, {})
         except ValueError as error:

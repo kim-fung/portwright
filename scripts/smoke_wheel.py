@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as folder:
     version = run(cli, '--version').strip().split()[-1]
     assert wheel.name.startswith(f'portwright-{version}-')
     report = json.loads(run(python, '-I', '-m', 'portwright', 'check', demo, '--json'))
-    assert report['verdict'] == 'check-native-code'
+    assert report['route'] == 'dependency'
     assert 'ps-list' in run(cli, 'suggest', demo)
     # Use the actual Windows runner's Python executable as an offline PE fixture.
     package = cwd / 'sample package'

@@ -3,9 +3,9 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'portwright/**', 'scripts/build_site.py', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'portwright/**', 'scripts/build_site.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,17 +18,21 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check the static site
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build the site and the browser checker
+        run: python scripts/build_site.py _site
+      - name: Check the result
         run: |
-          node --check site/page.js
-          test -s site/index.html
-          test -s site/style.css
-          test -s site/brand/portwright.svg
-          test -s site/brand/social.png
-          test -s site/brand/wave.svg
+          node --check _site/page.js
+          node --check _site/engine/worker.js
+          for file in index.html style.css brand/portwright.svg brand/social.png brand/wave.svg engine/portwright.zip engine/pyodide/pyodide.asm.wasm; do
+            test -s "_site/$file"
+          done
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: package

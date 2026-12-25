@@ -338,6 +338,13 @@ WORDS = {
 }
 
 
+def describe(report, item):
+    """The result for one file, in a word or two."""
+    if item['role'] == 'main' and item['code'] == 'required-mismatch':
+        return 'emulated' if report['expected'] == 'arm64' and item['arch'] in ('x64', 'x86', 'anycpu') else 'mismatch'
+    return WORDS[item['code']]
+
+
 def render_inspection(report, markdown=False, limit=30):
     def show(value):
         return _visible(value, markdown)
@@ -353,11 +360,7 @@ def render_inspection(report, markdown=False, limit=30):
             lines += ['| File | Architecture | Role | Result |', '| --- | --- | --- | --- |']
         width = max(len(label(item['arch'])) for item in listed[:limit])
         for item in listed[:limit]:
-            result = WORDS[item['code']]
-            if item['role'] == 'main' and item['code'] == 'required-mismatch':
-                emulated = report['expected'] == 'arm64' and item['arch'] in ('x64', 'x86', 'anycpu')
-                result = 'emulated' if emulated else 'mismatch'
-            fields = [label(item['arch']), item['role'], result]
+            fields = [label(item['arch']), item['role'], describe(report, item)]
             lines.append(f"| {show(item['path'])} | {' | '.join(fields)} |" if markdown else
                          f"  {fields[0]:<{width}}  {fields[1]:<9} {fields[2]:<12} {show(item['path'])}")
         if len(listed) > limit:

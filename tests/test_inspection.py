@@ -14,7 +14,7 @@ from unittest.mock import patch
 from portwright.cli import main
 from portwright.inspection import inspect_package, render_inspection
 from portwright.pe import manifest_opts_in, read_binary
-from tests.pe_files import OPT_IN, make_pe
+from tests.pe_files import MISPLACED, OPT_IN, make_pe
 
 
 class ClassifierTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class ClassifierTests(unittest.TestCase):
             self.assertTrue(manifest_opts_in(OPT_IN.replace(value, accepted)), accepted)
         for rejected in ('amd64', 'amd64 arm64\n', '\namd64 arm64\n', 'amd64\tarm64'):
             self.assertFalse(manifest_opts_in(OPT_IN.replace(value, rejected)), rejected)
-        for text in (OPT_IN.replace('SMI/2024', 'SMI/2020'), f'<a><!-- {OPT_IN} --></a>', '<broken', '<!DOCTYPE a>' + OPT_IN):
+        for text in (MISPLACED, OPT_IN.replace('SMI/2024', 'SMI/2020'), f'<a><!-- {OPT_IN} --></a>', '<broken', '<!DOCTYPE a>' + OPT_IN):
             self.assertFalse(manifest_opts_in(text), text)
         self.assertTrue(manifest_opts_in('<?xml version="1.0" encoding="utf-8"?>' + OPT_IN))
 
@@ -162,6 +162,12 @@ class InspectionTests(unittest.TestCase):
         self.assertIn('Next: Get Arm64 versions', self.cli()[1])
         self.write(self.app.name, 'x86', clr=1, manifest=OPT_IN)
         self.assertEqual(self.cli('--strict')[0], 0)
+
+    def test_setting_that_windows_ignores(self):
+        self.write(self.app.name, 'x86', clr=1, manifest=MISPLACED)
+        code, output, _ = self.cli('--strict')
+        self.assertEqual(code, 3)
+        self.assertIn('Windows ignores the setting', output)
 
     def test_external_manifest(self):
         self.write(self.app.name, 'x86', clr=1)

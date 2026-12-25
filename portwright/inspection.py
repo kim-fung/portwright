@@ -35,6 +35,7 @@ VC_RUNTIME = re.compile(r'(vcruntime|msvcp|concrt|vccorlib|vcomp|mfc)\d+\w*\.dll
 MAX_MEMBER = 512 << 20
 MAX_TOTAL = 4 << 30
 NET_DOCS = 'https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/'
+MSBUILD_BUG = 'https://github.com/dotnet/msbuild/issues/15543'
 LIMITS = ('Headers and import tables only. Nothing was run. Modules loaded by name at run time, files inside '
           'installers, nested archives or ASAR files, and real features still need a test on an Arm device.')
 
@@ -297,6 +298,10 @@ def _advice(report, main, entries):
         return 'No app was found', 'Pass the folder that contains the app and its DLLs.'
     name = report['main']
     if entries[0]['code'] == 'required-mismatch':
+        if main.opt_in_ignored and main.arch == 'anycpu' and report['expected'] == 'arm64':
+            return (f'{name} asks for Arm64 in its manifest, but Windows ignores the setting and runs it as emulated x64',
+                    'Add supportedArchitectures to the app.manifest file yourself, inside its existing windowsSettings, and turn off '
+                    f'PreferNativeArm64. Some Visual Studio versions write it in the wrong place: {MSBUILD_BUG}')
         if main.arch == 'anycpu' and report['expected'] == 'arm64':
             native = any(item['arch'] in ('x64', 'x86', 'arm64ec') for item in entries if item['role'] not in ('helper', 'installer'))
             return (f'{name} is a .NET Framework AnyCPU app; Windows on Arm runs it as emulated x64 by default',

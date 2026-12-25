@@ -12,6 +12,7 @@ MAX_SECTIONS = 96
 MAX_IMPORTS = 4096
 MAX_MANIFEST = 1_000_000
 SUPPORTED = '{http://schemas.microsoft.com/SMI/2024/WindowsSettings}supportedArchitectures'
+SETTINGS = {'{urn:schemas-microsoft-com:asm.v1}windowsSettings', '{urn:schemas-microsoft-com:asm.v3}windowsSettings'}
 INSTALLER_MANIFESTS = (('Nullsoft.NSIS', 'NSIS'), ('JR.Inno.Setup', 'Inno Setup'))
 
 
@@ -22,6 +23,8 @@ class Binary(NamedTuple):
     # An AnyCPU .NET Framework app runs as emulated x64 on Arm unless its manifest opts in to arm64.
     arm64_opt_in: bool = False
     has_manifest: bool = False
+    # The manifest names arm64 in a form that Windows ignores.
+    opt_in_ignored: bool = False
     imports: tuple[str, ...] = ()
     installer: str | None = None
 
@@ -141,14 +144,21 @@ def _manifest(image):
 
 
 def manifest_opts_in(text):
-    """Windows ignores the setting when the values are separated by anything except spaces."""
+    """Windows ignores the setting inside a windowsSettings element of another namespace, or with tabs or line breaks around a value."""
     if '<!DOCTYPE' in text or '<!ENTITY' in text:
         return False
     try:
         root = ET.fromstring(text.lstrip('\ufeff').encode() if 'encoding="utf-16' not in text.lower() else text.lstrip('\ufeff').encode('utf-16'))
     except (ET.ParseError, ValueError, LookupError):
         return False
-    return any('arm64' in (item.text or '').lower().split(' ') for item in root.iter(SUPPORTED))
+    return any('arm64' in (item.text or '').lower().split(' ')
+               for settings in root.iter() if settings.tag in SETTINGS for item in settings.findall(SUPPORTED))
+
+
+def _opt_in(text):
+    active = manifest_opts_in(text)
+    return {'arm64_opt_in': active, 'has_manifest': bool(text),
+            'opt_in_ignored': not active and 'supportedArchitectures' in text and 'arm64' in text.lower()}
 
 
 def read_binary(stream) -> Binary:
@@ -167,7 +177,7 @@ def read_binary(stream) -> Binary:
         flags = struct.unpack_from('<I', header, 16)[0]
         if arch == 'x86' and flags & IL_ONLY and not flags & REQUIRES_32BIT:
             arch = 'anycpu'
-        return Binary(arch, True, manifest_opts_in(manifest), bool(manifest), _imports(image), installer)
+        return Binary(arch, True, **_opt_in(manifest), imports=_imports(image), installer=installer)
     if arch in ('arm64', 'x64') and _hybrid(image):
         arch = 'arm64x' if arch == 'arm64' else 'arm64ec'
-    return Binary(arch, False, False, bool(manifest), _imports(image), installer)
+    return Binary(arch, has_manifest=bool(manifest), imports=_imports(image), installer=installer)

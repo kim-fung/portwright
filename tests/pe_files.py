@@ -3,8 +3,11 @@
 import struct
 
 MACHINES = {'arm64': 0xAA64, 'x64': 0x8664, 'x86': 0x14C}
-OPT_IN = ('<assembly><application><windowsSettings xmlns:s="http://schemas.microsoft.com/SMI/2024/WindowsSettings">'
-          '<s:supportedArchitectures>amd64 arm64</s:supportedArchitectures></windowsSettings></application></assembly>')
+OPT_IN = ('<assembly xmlns="urn:schemas-microsoft-com:asm.v1"><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>'
+          '<supportedArchitectures xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">amd64 arm64</supportedArchitectures>'
+          '</windowsSettings></application></assembly>')
+# What Visual Studio 18.13 writes for PreferNativeArm64 when app.manifest already has windowsSettings. Windows ignores it.
+MISPLACED = OPT_IN.replace('<windowsSettings>', '<windowsSettings xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">')
 
 
 def make_pe(machine='arm64', *, clr=None, hybrid=False, imports=(), manifest=None, section=b'.rdata'):

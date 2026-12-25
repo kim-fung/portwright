@@ -54,6 +54,8 @@ Windows files have a processor field, but it can mislead. These rules were teste
 
 A **.NET Framework AnyCPU EXE** is a special case. It runs as emulated x64 unless the project sets [`PreferNativeArm64`](https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/), which adds an entry to its manifest and needs Windows 11 24H2 or later. We saw the same code switch from x64 to Arm64 with that change alone. [See the pattern](../patterns/net-framework-arm64-manifest.md).
 
+Check the result even after you turn the setting on. Some Visual Studio versions [write it in the wrong place](https://github.com/dotnet/msbuild/issues/15543) when the app has its own manifest. The build succeeds and the app stays emulated. `inspect` reports that case.
+
 We also compared the classifier with Microsoft's `dumpbin` on 366 files from Windows, .NET, PowerShell, Git and 7-Zip. All 366 agreed. [Run the comparison](../scripts/compare_dumpbin.py) on your own PC.
 
 ## Use it in a build

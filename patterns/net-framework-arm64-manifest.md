@@ -18,7 +18,7 @@ In Visual Studio 2022 17.11 or later, clear **Prefer 32-bit** and select **Prefe
 <PreferNativeArm64>true</PreferNativeArm64>
 ```
 
-If the project has its own manifest, add the setting there instead:
+If the project already has an `app.manifest` with a `windowsSettings` element, leave `PreferNativeArm64` off and add the setting there instead:
 
 ```xml
 <application xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -27,6 +27,8 @@ If the project has its own manifest, add the setting there instead:
   </windowsSettings>
 </application>
 ```
+
+This avoids a [Visual Studio build bug](https://github.com/dotnet/msbuild/issues/15543) that we reproduced with 18.13.1. `PreferNativeArm64` moved the existing element to the wrong namespace, the build gave no warning, and the app stayed emulated. `portwright inspect` reports it.
 
 Keep the values on one line, separated by spaces. In our tests, a tab or line break touching a value made Windows ignore that value.
 

@@ -9,3 +9,12 @@ dd590a30ad3b75e5a0109c171781df4648889c7057dff5522339fe39761fdf58  hidden-repos.t
 ```
 
 These are SHA-256 hashes of the answers, the list of apps with their commits, and the rules for picking and judging them.
+
+## The reports
+
+On 25 December 2026 we ran `check` once on all 50 apps, with version 0.4.0 and with the new version ([commit `e9638ac`](https://github.com/kim-fung/portwright/commit/e9638ac)). We publish both reports here before we open the answers:
+
+```text
+53dc2c90c6bb46b883014a89deefc020e7942a8654ede4f2ca8b362d2b270c9f  validation-3-predictions.txt
+22cee5a3308c31a39a61c91d1ecdefe623e06f8794698ac1a7c243af849f4121  validation-3-predictions-v0.4.0.txt
+```

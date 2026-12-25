@@ -131,7 +131,7 @@ class CheckTests(unittest.TestCase):
     def test_manifest_reads_use_one_commit_and_retry_transient_raw_failure(self):
         source = GitHubSource.__new__(GitHubSource)
         source.repository, source.revision = 'owner/repo', 'a' * 40
-        source.blobs, source.cache = {'package.json': 'blob'}, {}
+        source.blobs, source.cache, source.sizes, source.truncated = {'package.json': 'blob'}, {}, {}, True
         failure = ValueError('transient')
         failure.__cause__ = sources.urllib.error.HTTPError('url', 503, 'busy', {}, None)
         with patch.object(source, '_open', side_effect=failure) as raw, patch.object(source, '_api', return_value={'content': 'e30='}) as api:

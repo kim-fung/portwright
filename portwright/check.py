@@ -3,14 +3,16 @@
 import posixpath
 import re
 
-from .frameworks import cpp, dotnet, electron, python, rust
-from .frameworks.common import bundled_finding, count, download_findings, driver_findings, installer_findings, source_files
-from .sources import open_source, release_state
+from .frameworks import cpp, dotnet, electron, go, python, rust
+from .frameworks.common import bundled_finding, count, download_findings, driver_findings, finding, installer_findings, source_files
+from .frameworks.vcpkg import vcpkg_findings
+from .inspection import label
+from .sources import open_source, release_state, store_listing
 
-FRAMEWORKS = (electron.assess, dotnet.assess, cpp.assess_msbuild, cpp.assess_cmake, rust.assess, python.assess)
+FRAMEWORKS = (electron.assess, dotnet.assess, cpp.assess_msbuild, cpp.assess_cmake, rust.assess, python.assess, go.assess, cpp.assess_other)
 LANGUAGES = {
     "electron": r"\.([cm]?[jt]sx?|vue|svelte)$", "dotnet": r"\.(cs|vb|fs|xaml)$", "msbuild": r"\.(c|cc|cpp|cxx|h|hpp|rc)$",
-    "cmake": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "rust": r"\.rs$", "python": r"\.pyw?$",
+    "cmake": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "cpp": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "rust": r"\.rs$", "python": r"\.pyw?$", "go": r"\.go$",
 }
 # Ordered from the least work to the most.
 ROUTES = {
@@ -21,13 +23,17 @@ ROUTES = {
     "runtime": ("Move to a newer .NET version first", "Retarget the project, test it on x64, then check again."),
     "dependency": ("Get Arm64 versions of the dependencies below first", "Sort out the blockers before changing the build."),
     "code": ("Write an Arm64 path for processor-specific code", "Start with the listed files. The rest of the app may only need a rebuild."),
-    "unknown": ("Not assessed", "Portwright recognizes C++, .NET, Electron, Rust and packaged Python apps. For other projects, inspect a built app folder."),
+    "unknown": ("Not assessed", "Portwright recognizes C++, .NET, Electron, Rust, Go and packaged Python apps. For other projects, inspect a built app folder."),
 }
 
 
 def check(target: str, app: str | None = None) -> dict:
     source = open_source(target)
     source.chosen = choice(source, app)
+    if source.remote:
+        # Not at the top: a web page cannot read release files, and its Python has no LZMA.
+        from .downloads import look_inside
+        source.inside = look_inside(source, release_state(source.release))
     return check_source(source)
 
 
@@ -44,17 +50,25 @@ def _primary(technologies, files):
     def weight(item):
         share = sum(bool(re.search(LANGUAGES[item["id"]], path, re.I)) for path in files) / max(len(files), 1)
         # A desktop shell is the app even when most of the code is its backend or engine.
-        shell = 1.2 * (item["id"] == "electron" or item["name"].startswith("Tauri"))
+        shell = 1.2 * (item["id"] == "electron" or item.get("shell", False))
         # Visual Studio and CMake files often describe the same C++ code. Prefer the one with detailed rules.
-        return (share + shell + 0.2 * item["program"] + 0.1 * item["desktop"] + (0.05 if item["id"] == "msbuild" else 0)
+        return (share + shell + 0.2 * item["program"] + 0.1 * item["desktop"] + {"msbuild": 0.05, "cpp": -0.3}.get(item["id"], 0)
                 - 0.05 * item["app"].count("/"))
 
     apps = [item for item in technologies if item["app"]]
     return max(apps, key=weight) if apps else None
 
 
+def _ships(release):
+    """Whether the latest release has an Arm64 app. What a file contains counts for more than its name."""
+    inside = release["inside"]
+    if inside and inside["certain"] and inside["arch"] in ("arm64", "x64") and (inside["arch"] == "arm64" or release["state"] == "labelled"):
+        return inside["arch"] == "arm64"
+    return release["state"] == "labelled" or bool(release["store"] and release["store"]["arm64"])
+
+
 def _route(primary, shared, release):
-    if release["state"] == "labelled":
+    if _ships(release):
         return "already-shipping"
     if primary is None:
         return "unknown"
@@ -73,7 +87,10 @@ def _route(primary, shared, release):
 def check_source(source) -> dict:
     files = source_files(source)
     name = source.label.rstrip("/").replace("\\", "/").rsplit("/", 1)[-1]
-    release = release_state(source.release)
+    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "store": None}
+    if source.remote and not _ships(release):
+        release["store"] = store_listing(source)
+    ships = _ships(release)
     chosen = getattr(source, "chosen", None)
     technologies = [item for item in (assess(source, files, name) for assess in FRAMEWORKS) if item]
     if not any(item["app"] for item in technologies) and len(files) < len(source.files):
@@ -87,13 +104,19 @@ def check_source(source) -> dict:
     shared = []
     if primary:
         shared = installer_findings(source, files) + driver_findings(source, files) + bundled_finding(source, files)
-        if release["state"] != "labelled" and not primary["targets"]:
-            shared += download_findings(source, files, name)
+        if primary["id"] in ("msbuild", "cmake", "cpp"):
+            shared += vcpkg_findings(source, files)
+        if not ships and not primary["targets"]:
+            shared += download_findings(source, files, name, primary["id"] == "electron")
+    if release["state"] == "labelled" and not ships:
+        shared.append(finding("wrong-label", "action", f"The download labelled Arm64 contains an x64 app: {release['inside']['file']}",
+                              "Find out which build the release uses, and rename or replace this file. People with an Arm64 PC get an emulated app.", needs="delivery"))
     route = _route(primary, shared, release)
     if route == "already-shipping" and primary:
         # The release answers the question of whether a build exists, even if its target is set somewhere else.
         primary["findings"] = [item for item in primary["findings"] if not (item["level"] == "action" and item["needs"] in ("target", "setting"))]
     limits = ["Static check. Nothing was installed, built or run."]
+    limits += getattr(source, "notes", [])
     if source.truncated:
         limits.append("GitHub returned a partial file list for this large repository.")
     if getattr(source, "skipped", 0):
@@ -102,11 +125,20 @@ def check_source(source) -> dict:
         limits.append(f"{count(len(source.submodules), 'Git submodule was', 'Git submodules were')} not checked: {', '.join(source.submodules[:3])}{' and more' if len(source.submodules) > 3 else ''}.")
     if source.outside:
         limits.append("A Directory.Build file in a parent folder also changes this build. Check the whole repository instead of one folder.")
-    if release["state"] == "not-labelled":
+    if release["state"] == "not-labelled" and not release["inside"]:
         limits.append("A download without Arm64 in its name can still contain Arm64 files; installers were not opened.")
     if primary:
         limits += primary["limits"]
     title, step = ROUTES[route]
+    if release["state"] == "labelled" and route in ("unknown", "add-target"):
+        route, step = "add-target", ROUTES["add-target"][1]
+        title = "Build a real Arm64 version. The download labelled Arm64 contains an x64 app"
+    if route == "already-shipping" and release["store"]:
+        title = "Probably none. The Microsoft Store already has an Arm64 package"
+        step = "Add the same Arm64 build to the GitHub release, so that people who download the app there get it too."
+    elif route == "already-shipping" and release["inside"]:
+        title = "Probably none. The latest release contains an Arm64 app"
+        step = "Run `portwright inspect` on the unpacked download to check its other files. Then try the app on a Windows on Arm PC."
     if route == "publish" and release["state"] == "unknown":
         title, step = "None in the project. The source already targets Arm64", "Build that target, inspect the result, and check that the release includes it."
     if route == "publish" and any(item["code"] == "native-setting-unclear" for item in primary["findings"]):
@@ -157,6 +189,13 @@ def render_check(report: dict) -> str:
              "not-labelled": f"{release['tag']}: {count(len(release['windows']), 'Windows download')}, none labelled Arm64",
              "no-windows-download": f"{release['tag']}: no Windows download", "unknown": "not checked"}
     lines.append(f"Release   {names[release['state']]}")
+    if release["inside"]:
+        inside = release["inside"]
+        program = inside["program"].rsplit("/", 1)[-1]
+        lines.append(f"Contains  {label(inside['arch'])} app{f' {program}' if program and program != inside['file'] else ''} in {inside['file']}")
+
+    if release["store"]:
+        lines.append(f"Store     {release['store']['title']}: {'has an' if release['store']['arm64'] else 'no'} Arm64 package")
 
     def section(title, items):
         if items:

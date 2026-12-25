@@ -11,7 +11,7 @@
 
 **Portwright finds the smallest change your Windows app needs to run natively on Windows on Arm, and shows you where to make it.**
 
-Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Rust or Python.
+Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Rust, Go or Python.
 
 ## See it work
 
@@ -46,7 +46,7 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 
 ```powershell
 py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.3.0/portwright-0.3.0-py3-none-any.whl'
+$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.4.0/portwright-0.4.0-py3-none-any.whl'
 .\.pw\Scripts\python -m pip install --no-deps $wheel
 $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
 & $pw check C:\src\my-app
@@ -62,7 +62,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 | `suggest` | Prints that change as a patch. You review it and apply it. |
 | `inspect` | Looks at an app you built and tells you if its files are Arm64 and can run together. |
 
-`check` and `suggest` never run your code or change your files.
+`check` and `suggest` never run your code or change your files. For a public repository, `check` also looks inside the latest release and the app's Microsoft Store page, because some apps already have an Arm64 version that few people know about.
 
 ## What it supports
 
@@ -71,13 +71,13 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 | C++ with Visual Studio | Yes | Adds ARM64 to projects and solutions |
 | .NET and .NET Framework | Yes | Adds the native setting or `win-arm64` |
 | Electron | Yes | Adds Arm64 to electron-builder |
-| Rust, Tauri, C++ with CMake, packaged Python | Preview | Not yet |
+| Rust, Tauri, Go, packaged Python, C++ with CMake, Meson or qmake | Preview | Not yet |
 
 `inspect` works on any Windows app, whatever it's written in. [See what each check covers](docs/quickstart.md#coverage).
 
 ## Does it get it right?
 
-We tested `check` on 20 apps it had never seen, and saved its answers before we looked at the right ones. **It was right for 15 of 20.** All five misses made the job look easier than it is, mostly because the app first needs Arm64 files from another project. [See every app and every miss](docs/validation.md).
+We tested `check` on 26 apps that we hadn't used before, and saved its answers before we looked at the right ones. **It was right for 22 of 26.** A simple rule of thumb gets 18, because many apps only need a build target. Three of the four misses made the job look easier than it is. [See every app and every miss](docs/validation.md).
 
 `suggest` is stricter. If your project files don't show that a change will work, it warns you or stops, and says why. In our last test with real builds, no patch failed without a warning.
 

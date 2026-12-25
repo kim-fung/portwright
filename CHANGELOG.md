@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- `check` opens the latest release of a public repository and says if the app inside is Arm64, x64 or x86. It notices downloads with a wrong Arm64 label, and Arm64 apps that no file name mentions.
+- `check` finds Arm64 packages in the Microsoft Store through the link in the README.
+- `check` finds more of what an app needs from other projects first: DLLs that .NET code loads, ready-made libraries that the build downloads, vcpkg libraries, and about 80 more NuGet and npm packages.
+- For packaged Python apps, `check` reads lock files and looks up packages on PyPI. It says when a newer version has an Arm64 wheel.
+- `check` warns about LibreHardwareMonitorLib, which crashes native Arm64 apps when CPU sensors are on, and about .NET apps that run machine code of their own and need an x64 process.
+- In a [new test](docs/validation.md), `check` was right for 22 of 26 apps that we hadn't used before. Version 0.3.0 was right for 20 of them, and a simple rule of thumb for 18.
+- Added checks in preview for Go and Wails apps, and for C++ apps with qmake, Meson, Premake, xmake, SCons or Make.
+- `check` counts build jobs that run on a Windows Arm64 machine, such as `windows-11-arm`.
+- `check` keeps working when GitHub's hourly limit is reached, and finds the right release when the newest one has no Windows files.
+- Fixed .NET Framework targets written as `net4.8`, which were reported as an old .NET Core version.
+- Checks of a local folder still work offline and send nothing.
+
 ## 0.3.0
 
 Portwright is now for Windows apps in general, not only Electron.

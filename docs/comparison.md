@@ -14,7 +14,7 @@ There are several good ways to bring a Windows app to Arm64. This page should he
 | | Portwright | WoS Porter | Copilot upgrade agent |
 | --- | --- | --- | --- |
 | Main job | Find the smallest change, write small patches, check the build | Port, build, test and optimize a whole project | Assess and upgrade a .NET solution |
-| Works on | C++, .NET, Electron. Rust, CMake and Python in preview | Many build systems, including MSBuild, CMake and .NET | .NET |
+| Works on | C++, .NET, Electron. Rust, Go, CMake and Python in preview | Many build systems, including MSBuild, CMake and .NET | .NET |
 | Needs | A browser, or Python 3.11 | A Copilot, Claude Code or Codex account and a build environment | A GitHub Copilot plan |
 | Changes your code | No. It prints a patch | Yes | Yes |
 | Same answer every time | Yes, for the same source and release | Not guaranteed, it uses an AI model | Not guaranteed, it uses an AI model |
@@ -26,6 +26,7 @@ These tools work well together. Portwright can tell you whether you need a full 
 - **It starts with the size of the job.** Some apps already ship for Arm64. Others need one setting. You learn that before you set up an agent or a build machine.
 - **It knows details that decide whether an app is really native.** For example, Windows runs .NET Framework AnyCPU apps through emulation unless the app opts in, and some Visual Studio versions [write that setting where Windows ignores it](https://github.com/dotnet/msbuild/issues/15543). We tested these rules on a Windows on Arm PC.
 - **It checks its own advice.** Before it offers a .NET Framework patch, it works out the settings of the changed project. If the app would still be emulated, it doesn't offer the patch.
+- **It looks at what people can already download.** It opens the latest release and the app's Microsoft Store page. That finds Arm64 versions that no file name mentions, and "arm64" downloads that contain an x64 app.
 - **It covers delivery, not only code.** It looks at Electron installers, updaters that could pick the wrong download, packages that refuse to run on Arm64, and Inno Setup scripts that refuse to install.
 - **It runs in a browser tab.** You can check a public repository or a built app without installing anything.
 

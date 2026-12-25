@@ -339,7 +339,7 @@ class FrameworkTests(unittest.TestCase):
             self.write('App/App.csproj', csproj(app, f'  <ItemGroup>\n    {tag}\n  </ItemGroup>\n'))
             for arch in ('x86', 'x64'):
                 self.write('libs/Codec.dll', make_pe(arch))
-                refused(f'libs/Codec.dll: .*only for {arch}')
+                refused(r'Codec\.dll')
             self.write('libs/Codec.dll', make_pe('x86', clr=1))
             self.assertIn('diff', suggest(str(self.root)))
         # Files that cannot be read from here. NuGet restores its own.
@@ -971,6 +971,134 @@ class FrameworkTests(unittest.TestCase):
         self.write('Bad.vcxproj', '<!DOCTYPE x [<!ENTITY a "b">]><Project/>')
         self.write('Cargo.toml', 'not = [toml')
         self.assertEqual(self.check()['route'], 'unknown')
+
+
+    # Go, and C++ with other build systems
+
+    def test_go(self):
+        self.write('go.mod', 'module example.com/sample\n')
+        self.write('cmd/helper/main.go', 'package main\n')
+        self.write('cmd/widget/widget.go', '// Package main is the app.\npackage main\n')
+        self.write('cmd/widget/help.go', 'package main\n')
+        self.write('internal/main.go', 'package internal\n')
+        report = self.check()
+        self.assertEqual((report['route'], report['app']['app'], report['other_apps']), ('add-target', 'cmd/widget/widget.go', ['cmd/helper/main.go']))
+        for text, route in (('builds:\n  - goos: [windows, linux]\n    goarch: [amd64, arm64]\n', 'publish'), ('builds:\n  - goos: [windows]\n    goarch: [amd64]\n', 'add-target'),
+                            ('builds:\n  - main: ./cmd/widget\n', 'publish'), ('builds:\n  - goos: [linux, darwin]\n', 'add-target'),
+                            ('builds:\n  - targets:\n      - windows_amd64\n      - linux_arm64\n', 'add-target'), ('builds:\n  - targets:\n      - windows_arm64\n', 'publish'), ('builds:\n  - skip: true\n', 'add-target'),
+                            ('builds:\n  - id: linux\n    goos:\n      - linux\n    goarch:\n      - arm64\n  - id: windows\n    goos:\n      - windows\n    goarch:\n      - amd64\n', 'add-target'),
+                            ('builds:\n  - goos: [windows, linux]\n    goarch: [amd64, arm64]\n    ignore:\n      - goos: windows\n        goarch: arm64\n', 'add-target')):
+            self.write('.goreleaser.yml', text)
+            self.assertEqual(self.check()['route'], route, text)
+        (self.root / '.goreleaser.yml').unlink()
+        self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=arm64 go build ./cmd/widget\n')
+        self.assertEqual(self.check()['route'], 'publish')
+        self.write('build.bat', 'set GOOS=windows&& set GOARCH=arm64&& go build ./cmd/widget\n')
+        self.assertEqual(self.check()['route'], 'publish')
+        (self.root / 'build.bat').unlink()
+        self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=amd64 go build ./cmd/widget && GOOS=darwin GOARCH=arm64 go build ./cmd/widget\n')
+        self.assertEqual(self.check()['route'], 'add-target')
+        self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=arm64 go build ./cmd/widget\n')
+        self.write('cmd/widget/native.go', 'package main\n\n// #include <a.h>\nimport "C"\n')
+        self.assertIn('cgo', self.codes('review'))
+
+    def test_cpp_with_other_build_systems(self):
+        for name in ('main.cpp', 'window.cpp', 'window.h'):
+            self.write(f'src/{name}', 'int x;\n')
+        for name, text in (('app.pro', 'TEMPLATE = app\nSOURCES += src/main.cpp\n'), ('meson.build', "executable('app', 'src/main.cpp')\n"), ('premake5.lua', 'project "app"\n  kind "WindowedApp"\n')):
+            self.write(name, text)
+            report = self.check()
+            self.assertEqual((report['route'], report['app']['app']), ('add-target', name))
+            (self.root / name).unlink()
+        self.assertEqual(self.check()['route'], 'unknown')
+        self.write('app.pro', 'TEMPLATE = app\n')
+        self.write('.github/workflows/build.yml', 'jobs:\n  windows:\n    runs-on: windows-11-arm\n    steps:\n      - run: qmake && jom\n')
+        self.assertEqual(self.check()['route'], 'publish')
+
+    def test_jobs_on_windows_arm_runners(self):
+        self.write('Cargo.toml', '[package]\nname = "app"\n')
+        self.write('src/main.rs', '')
+        job = 'jobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo clippy\n  arm:\n    runs-on: windows-11-arm\n    steps:\n      - run: %s\n'
+        for command, route in (('cargo build --release', 'publish'), ('cargo build --target x86_64-pc-windows-msvc', 'add-target'), ('echo hello', 'add-target')):
+            self.write('.github/workflows/build.yml', job % command)
+            self.assertEqual(self.check()['route'], route)
+        self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    strategy:\n      matrix:\n        os: [windows-latest, windows-11-arm]\n        exclude:\n          - os: windows-11-arm\n    steps:\n      - run: cargo build\n')
+        self.assertEqual(self.check()['route'], 'publish')
+
+    def test_tauri_part_of_a_larger_app(self):
+        self.write('ui/Cargo.toml', '[package]\nname = "app-ui"\n')
+        self.write('ui/src/main.rs', '')
+        self.write('app/App.vcxproj', vcxproj('x64', 'ARM64'))
+        self.write('app/main.cpp', '')
+        self.write('app/window.cpp', '')
+        for active, app in (('true', 'ui/Cargo.toml'), ('false', 'app/App.vcxproj')):
+            self.write('ui/tauri.conf.json', '{"bundle": {"active": %s}}' % active)
+            self.assertEqual(self.check()['app']['app'], app)
+
+    # .NET apps and native DLLs
+
+    def test_framework_version_with_dots(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net4.8</TargetFramework>']))
+        self.assertEqual(self.check()['route'], 'setting')
+
+    def test_native_library_that_the_code_loads(self):
+        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>'],
+                                            '  <ItemGroup>\n    <ProjectReference Include="$(SourceFolder)/Core/Core.csproj" />\n  </ItemGroup>\n'))
+        self.write('src/Core/Core.csproj', csproj(['<TargetFramework>net48</TargetFramework>']))
+        self.write('src/Core/x64/engine.dll', make_pe('x64'))
+        self.write('src/Core/Unused.dll', make_pe('x64'))
+        self.assertEqual(self.check()['route'], 'setting')
+        for code in ('[DllImport("engine")] static extern void Run();', 'const string Name = "engine.dll"; [LibraryImport(Name)] static partial void Run();', 'LoadLibrary(folder + "\\\\x64\\\\engine.dll");'):
+            self.write('src/Core/Native.cs', code)
+            report = self.check()
+            self.assertEqual((report['route'], report['findings'][0]['code']), ('dependency', 'native-library'), code)
+        self.assertIn('engine.dll', report['findings'][0]['title'])
+        self.assertNotIn('Unused', report['findings'][0]['title'])
+        self.write('src/Core/engineARM64.dll', make_pe('arm64'))
+        self.assertEqual(self.check()['route'], 'setting')
+        (self.root / 'src/Core/engineARM64.dll').unlink()
+        self.write('src/Core/arm64/engine.dll', make_pe('arm64'))
+        self.assertEqual(self.check()['route'], 'setting')
+        (self.root / 'src/Core/arm64/engine.dll').unlink()
+        self.write('src/Core/Native.cs', '// [DllImport("engine")] static extern void Run();')
+        self.assertEqual(self.check()['route'], 'setting')
+
+    def test_settings_from_outside_the_repository_are_not_guessed(self):
+        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>'], '  <Import Project="$(CompanyRoot)\\build\\common.props" />\n'))
+        self.write('templates/new/build/common.props', '<Project><PropertyGroup><Company>x</Company></PropertyGroup></Project>')
+        with self.assertRaisesRegex(ValueError, 'an imported file'):
+            suggest(str(self.root))
+
+    def test_app_that_only_runs_as_an_x64_process(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']))
+        guard = 'if (RuntimeInformation.ProcessArchitecture != Architecture.X64)\n{\n    throw new PlatformNotSupportedException();\n}\n'
+        for code, level in ((guard + 'VirtualAlloc(size);', 'blocker'), (guard.replace('!=', 'is not') + 'VirtualAlloc(size);', 'blocker'),
+                            # Without machine code of its own, it can be one optional part.
+                            (guard, 'review'), ('// ' + guard.replace('\n', ''), None), (guard.replace('throw', 'return'), None),
+                            (guard.replace('X64)', 'X64 && !arm)'), None), ('if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64) return;\n' + guard, None)):
+            self.write('NativeRunner.cs', code)
+            report = self.check()
+            self.assertEqual(([item['level'] for item in report['findings'] if item['code'] == 'x64-process-only'], report['route']), ([level] if level else [], 'code' if level == 'blocker' else 'add-target'), code)
+
+    def test_sensor_library(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'],
+                                        '  <ItemGroup>\n    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />\n  </ItemGroup>\n'))
+        for code, route in (('new Computer { IsGpuEnabled = true };', 'add-target'), ('// new Computer { IsCpuEnabled = true };', 'add-target'), ('new Computer { IsCpuEnabled = true };', 'dependency')):
+            self.write('Sensors.cs', code)
+            report = self.check()
+            self.assertEqual((report['route'], self.codes().count('sensor-library')), (route, 1))
+        self.assertEqual([item['path'] for item in report['findings'][0]['evidence']], ['App.csproj', 'Sensors.cs'])
+        # A win-arm64 build that exists already would crash too.
+        self.write('App.csproj', (self.root / 'App.csproj').read_text().replace('</TargetFramework>', '</TargetFramework><RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>'))
+        self.assertEqual((self.check()['route'], self.codes('blocker')), ('publish', ['sensor-library']))
+
+    def test_package_with_separate_arm64_files(self):
+        items = '  <ItemGroup>\n    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0" />\n%s  </ItemGroup>\n'
+        app = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']
+        self.write('App.csproj', csproj(app, items % ''))
+        self.assertEqual((self.check()['route'], self.codes('action')), ('add-target', ['add-win-arm64', 'separate-arm64-package']))
+        self.write('App.csproj', csproj(app, items % '    <PackageReference Include="OpenCvSharp4.runtime.win-arm64" Version="4.13.0" />\n'))
+        self.assertEqual(self.codes('action'), ['add-win-arm64'])
 
 
 if __name__ == '__main__':

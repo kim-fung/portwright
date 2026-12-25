@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -15,12 +16,13 @@ import zipfile
 from pathlib import Path
 
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
-ARM64 = re.compile(r"(?<![a-z0-9])(arm64|aarch64)(?![0-9])", re.I)
+ARM64 = re.compile(r"(?<![a-z0-9])(?:win(?:dows)?)?(arm64|aarch64)(?![0-9])", re.I)
 WINDOWS_ASSET = re.compile(r"\.(exe|msi|msix|msixbundle|appx|appxbundle)$", re.I)
 ARCHIVE_ASSET = re.compile(r"\.(zip|7z|tar\.gz|tgz|nupkg)$", re.I)
 WINDOWS_WORD = re.compile(r"(?<![a-z])(windows|win32|win64|win|msvc)(?![a-z])", re.I)
 NOT_DOWNLOADS = re.compile(r"blockmap|symbols|debug|(?<![a-z])pdb(?![a-z])|sbom|(?<![a-z])(src|source)(?![a-z])", re.I)
 OTHER_SYSTEM = re.compile(r"(?<![a-z])(macos|mac|osx|darwin|linux|ubuntu|debian|android|ios|freebsd|musl|gnu)(?![a-z])|\.(dmg|pkg|deb|rpm|appimage|apk|snap|flatpak)$", re.I)
+STORE_LINK = re.compile(r"(?:(?:www|apps|get)\.microsoft\.com/|ms-windows-store://)[^\s\"'<>)]*?(?<![0-9a-z])(9[0-9a-z]{11})(?![0-9a-z])", re.I)
 SHARED_SETTINGS = ("Directory.Build.props", "Directory.Build.targets", "Directory.Build.rsp")
 MAX_FILE = 30_000_000
 MAX_REPOSITORY = 150_000_000
@@ -84,6 +86,10 @@ class LocalSource:
     def load_all(self) -> bool:
         return True
 
+    def look_up(self, urls) -> dict:
+        """Nothing: the names of a local project's packages stay on this PC."""
+        return {}
+
     def read_bytes(self, name: str) -> bytes:
         if self.sizes.get(name, 0) > MAX_FILE:
             raise ValueError(f"File is too large to inspect: {name}")
@@ -93,13 +99,61 @@ class LocalSource:
         return decode(self.read_bytes(name))
 
 
+ARCHIVE = threading.Lock()
+
+
+class RateLimited(ValueError):
+    pass
+
+
+def _busy(error) -> bool:
+    return isinstance(error.__cause__, urllib.error.HTTPError) and error.__cause__.code >= 500
+
+
 class GitHubSource:
     remote = True
     outside = ()
+    # A web page cannot download these.
+    archives = True
 
     def __init__(self, repository: str):
         self.label = f"https://github.com/{repository}"
         self.repository = repository
+        self.cache, self.release, self.notes = {}, None, []
+        try:
+            self._list()
+        except RateLimited as error:
+            if not self.archives:
+                raise
+            try:
+                self._list_archive()
+            except (ValueError, zipfile.BadZipFile):
+                raise error from None
+        self.files = list(self.blobs)
+        try:
+            self._find_release()
+        except RateLimited as error:
+            if not self.archives:
+                raise
+            self.notes.append(f"The latest release was not checked. {error}")
+
+    def _list_archive(self):
+        """The same list from GitHub's ZIP download, which has no hourly limit."""
+        data = self._open(f"https://codeload.github.com/{self.repository}/zip/HEAD", {}, MAX_REPOSITORY)
+        self.truncated, self.submodules, self.sizes, unpacked = False, [], {}, 0
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.revision = archive.comment.decode("ascii", "replace") or "HEAD"
+            for item in archive.infolist():
+                name = item.filename.partition("/")[2]
+                if name and not item.is_dir() and not SKIP_DIRS.intersection(name.split("/")[:-1]):
+                    self.sizes[name] = item.file_size
+                    if item.file_size <= MAX_FILE and unpacked + item.file_size <= 4 * MAX_REPOSITORY:
+                        self.cache[name] = archive.read(item)
+                        unpacked += item.file_size
+        self.blobs = dict.fromkeys(self.sizes)
+
+    def _list(self):
+        repository = self.repository
         self.revision = self._api(f"repos/{repository}/commits/HEAD")["sha"]
         tree = self._api(f"repos/{repository}/git/trees/{self.revision}?recursive=1")
         self.truncated = bool(tree.get("truncated"))
@@ -109,12 +163,20 @@ class GitHubSource:
         }
         self.submodules = [item["path"] for item in tree["tree"] if item["type"] == "commit"]
         self.sizes = {item["path"]: item.get("size", 0) for item in tree["tree"] if item["path"] in self.blobs}
-        self.files = list(self.blobs)
-        self.cache = {}
+
+    def _find_release(self):
+        repository = self.repository
         try:
             self.release = self._api(f"repos/{repository}/releases/latest")
         except LookupError:
             self.release = None
+        if not self.release or release_state(self.release)["state"] == "no-windows-download":
+            # Some projects only publish previews, or release other parts on their own.
+            try:
+                recent = [item for item in self._api(f"repos/{repository}/releases?per_page=15") if release_state(item)["windows"]]
+            except LookupError:
+                recent = []
+            self.release = next((item for item in recent if not item.get("prerelease")), recent[0] if recent else self.release)
 
     @staticmethod
     def _open(url: str, headers: dict, limit: int = MAX_FILE) -> bytes:
@@ -130,7 +192,7 @@ class GitHubSource:
                 minutes = max(1, math.ceil((int(reset) - time.time()) / 60)) if reset.isdigit() else 0
                 wait = f"Try again in {minutes} minute{'s' if minutes > 1 else ''}" if minutes else "Try again later"
                 more = "" if "Authorization" in headers else ", or set GITHUB_TOKEN for a higher limit"
-                raise ValueError(f"GitHub's rate limit was reached. {wait}{more}.") from error
+                raise RateLimited(f"GitHub's rate limit was reached. {wait}{more}.") from error
             raise ValueError(f"GitHub request failed with HTTP {error.code}: {url}") from error
         except urllib.error.URLError as error:
             raise ValueError(f"GitHub could not be reached: {error.reason}") from error
@@ -157,10 +219,29 @@ class GitHubSource:
         except RuntimeError:
             pass
 
+    def look_up(self, urls) -> dict:
+        """Public package information as {url: data}. An address that does not answer is left out."""
+        def fetch(url):
+            try:
+                api = "https://api.github.com/"
+                return url, self._api(url[len(api):]) if url.startswith(api) else json.loads(self._open(url, {}))
+            except (ValueError, LookupError, OSError):
+                return url, None
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor(8) as pool:
+                found = list(pool.map(fetch, urls))
+        except RuntimeError:
+            found = [fetch(url) for url in urls]
+        return {url: data for url, data in found if data is not None}
+
     def load_all(self) -> bool:
         """Download the whole repository in one request when it is small enough. False means only named files can be read."""
-        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY:
+        if all(name in self.cache for name in self.blobs):
+            return True
+        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY or self.__dict__.get("downloaded"):
             return False
+        self.downloaded = True
         try:
             data = self._open(f"https://codeload.github.com/{self.repository}/zip/{self.revision}", {}, MAX_REPOSITORY)
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -172,14 +253,32 @@ class GitHubSource:
             return False
         return True
 
+    def _open_again(self, url: str) -> bytes:
+        """GitHub's file server sometimes fails for a moment."""
+        try:
+            return self._open(url, {})
+        except ValueError as error:
+            if not _busy(error):
+                raise
+        time.sleep(0.5)
+        return self._open(url, {})
+
     def read_bytes(self, name: str) -> bytes:
         if name in self.cache:
             return self.cache[name]
         url = self._raw(name)
         try:
-            data = self._open(url, {})
+            data = self._open_again(url)
         except ValueError as error:
-            if not isinstance(error.__cause__, urllib.error.HTTPError) or error.__cause__.code < 500:
+            if not _busy(error):
+                raise
+            # One download for everything uses less of the hourly limit than one request for each file.
+            with ARCHIVE:
+                if name not in self.cache:
+                    self.load_all()
+            if name in self.cache:
+                return self.cache[name]
+            if not self.blobs[name]:
                 raise
             blob = self._api(f'repos/{self.repository}/git/blobs/{self.blobs[name]}')
             data = base64.b64decode(blob['content'])
@@ -201,6 +300,25 @@ def open_source(target: str):
         return GitHubSource(match.group(1))
     except LookupError as error:
         raise ValueError(f"GitHub repository not found: {match.group(1)}") from error
+
+
+def store_listing(source) -> dict | None:
+    """The Microsoft Store page that the README links to, and whether it has an Arm64 package."""
+    readme = next((name for name in source.files if name.lower() in ("readme.md", ".github/readme.md", "docs/readme.md")), None)
+    if not readme:
+        return None
+    name = re.sub(r"[^a-z0-9]", "", source.repository.split("/")[1].lower())
+    products = dict.fromkeys(match.upper() for match in STORE_LINK.findall(source.read(readme)))
+    urls = {f"https://displaycatalog.mp.microsoft.com/v7.0/products/{product}?market=US&languages=en-us": product for product in list(products)[:3]}
+    for url, data in source.look_up(list(urls)).items():
+        product = data.get("Product") or {}
+        title = ((product.get("LocalizedProperties") or [{}])[0].get("ProductTitle")) or ""
+        packages = [package for item in product.get("DisplaySkuAvailabilities") or [] for package in ((item.get("Sku") or {}).get("Properties") or {}).get("Packages") or []]
+        # The README can link to other apps too.
+        known = re.sub(r"[^a-z0-9]", "", title.lower() + " ".join(str(package.get("PackageFullName")) for package in packages).lower())
+        if packages and name in known:
+            return {"id": urls[url], "title": title, "arm64": any("arm64" in (package.get("Architectures") or []) for package in packages)}
+    return None
 
 
 def release_state(release: dict | None) -> dict:

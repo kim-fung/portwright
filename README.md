@@ -30,7 +30,7 @@ Review
 - The installer lists x64 files by name (Product.wxs:122)
 ```
 
-We made those changes, plus one fix in the app's code, and [sent them to the project](https://github.com/Tichau/FileConverter/pull/873). The same installer now gives Arm PCs a native app. On our test PC, converting a large PNG to JPG took 1.8 seconds natively and 2.8 seconds through emulation. [See what we changed and tested](case-studies/file-converter).
+We made those changes, plus one fix in the app's code, and [sent them to the project](https://github.com/Tichau/FileConverter/pull/873). With them, the same installer gives Arm PCs a native app. On our test PC, converting a large PNG to JPG took 1.8 seconds natively and 2.8 seconds through emulation. [See what we changed and tested](case-studies/file-converter).
 
 Some apps need less. This example takes two lines, which `suggest` writes for you:
 

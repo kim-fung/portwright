@@ -1,14 +1,17 @@
 # Changelog
 
-## Unreleased — 0.3.0rc1
+## 0.3.0
 
-- Added `inspect` for app folders, ZIPs and single EXE or DLL files, with JSON and Markdown reports. Nothing is run or extracted.
-- Recognizes AnyCPU .NET, Arm64EC and Arm64X files. A processor field alone mislabels all three.
-- Follows import tables from the app's EXE, so a wrong DLL that it needs at startup is reported without extra options.
-- Reports .NET Framework AnyCPU apps that Windows on Arm runs as emulated x64, and the project setting that changes it.
-- Added `--strict` for builds. Helper programs and other architectures' copies remain advisory.
+Portwright is now for Windows apps in general, not only Electron.
 
-## 0.2.0 (release candidate)
+- `check` recognizes C++ with Visual Studio, .NET, .NET Framework and Electron, with previews for Rust, Tauri, CMake and packaged Python apps. Each report starts with the smallest likely change.
+- `suggest` can add ARM64 to Visual Studio C++ projects and solutions, turn on native Arm64 for .NET Framework apps, and add `win-arm64` to .NET projects.
+- Added `inspect` for app folders, ZIPs and single EXE or DLL files. It recognizes AnyCPU .NET, Arm64EC and Arm64X files, and follows the DLLs that the app needs at startup. `--strict` fails a build when they don't fit.
+- `inspect` reports .NET Framework apps that ask for native Arm64 in a form that Windows ignores. Some Visual Studio versions build them that way.
+- Added a browser version of `check` and `inspect`. Files stay on your computer.
+- Changed the `check --json` format. `schema_version` is now 2: `verdict` became `route`, and problems are in one `findings` list.
+
+## 0.2.0
 
 - Added `--version`, `suggest --format patch` and `init` for installed workflow resources.
 - Pinned GitHub source reads to a commit; reported lockfile coverage and separated release labels from runtime evidence.

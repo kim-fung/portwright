@@ -1,3 +1,3 @@
-"""Portwright's read-only discovery and run bookkeeping."""
+"""Find the smallest change that gives a Windows app a native Arm64 build."""
 
-__version__ = "0.3.0rc1"
+__version__ = "0.3.0"

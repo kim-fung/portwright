@@ -1,47 +1,82 @@
-# Reading a Portwright report
+# Guide
 
-[Install on Windows](../README.md#quickstart) or run the [offline example](../examples/desktop) from a Portwright clone. The wheel does not include `examples/desktop`. The commands below use `portwright` on PATH. With the README virtual environment, use `& $pw` in its place.
+[Install Portwright](../README.md#install) first, or [use it in your browser](https://kim-fung.github.io/portwright/). The commands below use `portwright`. If you installed it as the README shows, type `& $pw` instead.
 
-## 1. Start with the evidence
+## 1. Check your project
 
 ```powershell
+portwright check C:\src\my-app
 portwright check owner/repo
-portwright check C:\src\my-app --json
 ```
 
-GitHub checks inspect one commit on the default branch and the latest release separately. They may correspond to different revisions. `GITHUB_TOKEN` is optional for API rate limits. Local checks read a folder and skip the release lookup.
+The first line of the report is the answer:
 
-The offline example shows `ps-list` in `package.json:10`. That dependency rejects native Windows Arm64 through 9.0.0. Exercise any feature that lists processes. Also check installed packages: the example has no lockfile, so Portwright cannot inspect transitive dependencies.
+| Smallest likely change | What it means |
+| --- | --- |
+| None. A Windows Arm64 download is already published | You may only need to test it. |
+| Publish the Arm64 build. The source already targets it | The build exists but the latest release doesn't seem to include it. |
+| Turn on one project setting | A .NET Framework app that Windows runs through emulation by default. |
+| Add an Arm64 build target | No large obstacle was found. Add the target and see what the build says. |
+| Get Arm64 versions of the dependencies below first | A library or package has no Arm64 version, or refuses to run. |
+| Write an Arm64 path for processor-specific code | Some code uses x86 instructions, assembly or a kernel driver. |
+| Not assessed | No supported Windows app was found. |
 
-## 2. Review a proposed diff
+Below it you'll find:
+
+- **Fix first**: a native build or a feature is unlikely to work until this is solved.
+- **Change**: the edit itself.
+- **Review**: something that may or may not matter. You know your app best.
+
+Checks of a GitHub repository read the default branch and the latest release. The two may not match. Set `GITHUB_TOKEN` if you reach GitHub's hourly limit. Checks of a local folder work offline and skip the release.
+
+Add `--json` for scripts. `check` exits with 0 whenever it produces a report, even if it found problems.
+
+## 2. Get a patch
 
 ```powershell
 portwright suggest C:\src\my-app
 ```
 
-The demo adds an Arm64 NSIS target and requests separate installers. The `ps-list` warning remains. `suggest` never applies a change.
-
-To save only the diff, run these commands **inside your app checkout**, in PowerShell 7.4+ or `cmd.exe`. Older Windows PowerShell can re-encode redirected text. Choose a new filename so redirection doesn't overwrite a file you need.
+This prints the change and what to do next. It never edits your files. To save the patch, run this inside your project in PowerShell 7.4 or newer:
 
 ```powershell
 portwright suggest . --format patch > arm64.diff
 git apply --check arm64.diff
 ```
 
-Warnings go to stderr. Check that the command succeeded before using the patch. Look for overrides such as `--x64`, naming collisions and update paths used by previous releases.
+If a project is too unusual to change safely, `suggest` says why and stops.
 
-## 3. Test what ships
+## 3. Build it, then inspect it
 
-Verify the executable **inside** the package. Check loaded DLLs and `.node` addons, test external helpers and exercise an upgrade from a previous release. A separate child process may work under emulation. Finding its file does not prove the app loads it in-process.
+```powershell
+portwright inspect C:\src\my-app\dist
+```
+
+This reads the built files and tells you if the app and its DLLs can run together as Arm64. [Learn more about `inspect`](inspect.md).
+
+## 4. Try it on a real device
+
+Start the app on a Windows on Arm PC and use its main features. In Task Manager's **Details** tab, add the **Architecture** column. It should show Arm64. Then test an update from an older version, if your app has them.
 
 ## Coverage
 
-| Input | What Portwright can see | Limits |
+| Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |
-| Release assets | Windows filenames and architecture labels | No archive inspection or runtime tests |
-| Source | Electron manifests, build targets, scripts, GitHub Actions and selected updater patterns | Custom updaters, build downloads and computed flags can be missed |
-| npm locks with `packages` | Install scripts, known native names, platform siblings | Some dependencies are optional or unused |
-| pnpm, Yarn, Bun, legacy npm | Partial coverage, including some pnpm build flags | Verify transitive dependencies and runtime scope |
-| NSIS suggestions | Round-trippable `package.json`, simple YAML lists, literal JS/TS exports | No Forge edits. Dynamic scripts, existing installer policies and ambiguous settings require manual review. |
+| **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, x64 library paths, x86-only code | Copies x64 settings to ARM64 in projects and solutions |
+| **.NET** | Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files | Adds `win-arm64` to the project's runtime identifiers |
+| **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively | Turns on the native Arm64 setting, or edits the app's manifest |
+| **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, YAML and simple JavaScript files. No Forge changes. |
+| **Rust and Tauri** (preview) | Cargo files, release targets, a few crates known to matter | |
+| **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | |
+| **Packaged Python** (preview) | PyInstaller and similar scripts, direct requirements known to lack Arm64 wheels | |
 
-In JSON reports, look at `verdict`, `coverage`, `revision`, findings and `limits` together. `check` returns 0 when it produces a report, even with findings. Errors and refused suggestions return 1. These exit codes do not certify a build.
+For every app, `check` also looks for Windows binaries kept in the repository, drivers without an Arm64 version, and Inno Setup scripts that refuse to install on Arm.
+
+## Limits
+
+- Portwright doesn't run MSBuild, CMake or your scripts, so it can miss settings that are computed.
+- It doesn't look inside Git submodules on GitHub, or inside installers.
+- Package lists are a snapshot. The report shows when a package was checked.
+- Very large repositories are only partly read. The report says so.
+
+A good result is a starting point. Only a test on a device shows that your app works.

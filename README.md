@@ -43,7 +43,7 @@ In the same PowerShell window, replace `C:\src\my-app` with your project folder:
 
 **`check`** reports what it found, the file and line, and what to verify next. **`suggest`** previews changes for projects using electron-builder with NSIS, a Windows installer builder. Review the warnings first: a packaging change alone can't fix a runtime dependency.
 
-![Offline walkthrough: Portwright flags ps-list in package.json, previews an Arm64 NSIS change and recommends testing the affected feature.](docs/demo.gif)
+![Offline walkthrough: Portwright flags ps-list in package.json, previews an Arm64 NSIS change and recommends testing the affected feature.](site/brand/walkthrough.gif)
 
 [Run this example offline](examples/desktop) · [Read the walkthrough](docs/quickstart.md) · [See supported configurations](docs/quickstart.md#coverage)
 

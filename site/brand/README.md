@@ -10,7 +10,7 @@ Use **Portwright** in prose and `portwright` for the CLI and repository. The fol
 | [README banner](banner.png) | 1920 × 495, rounded transparent corners |
 | [Social preview](social.png) | 1280 × 640, GitHub Settings → General → Social preview and Open Graph |
 | [Ribbon](wave.svg) | Decorative background only |
-| [Walkthrough](../../docs/demo.gif) | 1200 × 540, annotated CLI excerpts |
+| [Walkthrough](walkthrough.gif) | 1200 × 540, annotated CLI excerpts |
 
 **Palette:** ink `#0B1526`, paper `#F6FAFF`, mint `#73EFD1`, sky `#42A2FF`, violet `#9486FF`. Reserve amber `#FFCF91` for warnings on ink. Use dark teal `#006F61` for links on light backgrounds.
 

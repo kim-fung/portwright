@@ -1,6 +1,6 @@
 # Reading a Portwright report
 
-[Install on Windows](../README.md#quickstart) or run the [offline example](../examples/desktop) from a checkout. The commands below use `portwright` on PATH. With the README virtual environment, use `& $pw` in its place.
+[Install on Windows](../README.md#quickstart) or run the [offline example](../examples/desktop) from a Portwright clone. The wheel does not include `examples/desktop`. The commands below use `portwright` on PATH. With the README virtual environment, use `& $pw` in its place.
 
 ## 1. Start with the evidence
 

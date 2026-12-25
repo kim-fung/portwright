@@ -1,89 +1,169 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Portwright — Electron release checks for Windows on Arm</title>
-  <meta name="description" content="Check an Electron app for Windows Arm64 build targets, native dependencies and updater risks. Preview an NSIS patch without running the app.">
-  <link rel="canonical" href="https://kim-fung.github.io/portwright/">
-  <link rel="icon" href="brand/portwright.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="brand/icon.png">
-  <meta property="og:title" content="Portwright — Check your Electron app for Windows on Arm">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://kim-fung.github.io/portwright/">
-  <meta property="og:description" content="Find release risks and preview a packaging change. Free, open source and read-only.">
-  <meta property="og:image" content="https://kim-fung.github.io/portwright/brand/social.png">
-  <meta property="og:image:width" content="1280"><meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="Portwright: Check your Electron app for Windows on Arm">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="style.css">
-  <script src="page.js" defer></script>
-</head>
-<body>
-  <header>
-    <a class="wordmark" href="./"><img src="brand/portwright.svg" alt="" width="38" height="38">Portwright</a>
-    <nav aria-label="Primary">
-      <a class="guide" href="https://github.com/kim-fung/portwright/blob/main/docs/quickstart.md">Guide</a>
-      <a href="#install">Install</a>
-      <a class="github" href="https://github.com/kim-fung/portwright">GitHub <span aria-hidden="true">↗</span></a>
-    </nav>
-  </header>
-  <main>
-    <section class="hero" aria-labelledby="headline">
-      <div class="intro">
-        <a class="release" href="https://github.com/kim-fung/portwright/releases/tag/v0.2.0">v0.2.0 <span>Release notes →</span></a>
-        <h1 id="headline">Check your Electron app for <em>Windows on Arm.</em></h1>
-        <p>Find missing build targets, native dependencies and update risks before you ship. Preview a change without running the app or editing its files.</p>
-        <div class="buttons"><a class="primary" href="#install">Get started <span aria-hidden="true">↓</span></a><a href="#example">See a shipped fix →</a></div>
-      </div>
-      <div class="terminal">
-        <div class="bar"><img src="brand/portwright.svg" alt="" width="35" height="35">Example output
-          <div id="modes" hidden role="group" aria-label="Example command">
-            <button aria-pressed="true" aria-controls="check">Check</button>
-            <button aria-pressed="false" aria-controls="suggest">Suggest</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portwright — Electron release checks for Windows on Arm</title>
+    <meta
+      name="description"
+      content="Check an Electron app for Windows Arm64 build targets, native dependencies and updater risks. Preview an NSIS patch without running the app."
+    />
+    <link rel="canonical" href="https://kim-fung.github.io/portwright/" />
+    <link rel="icon" href="brand/portwright.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="brand/icon.png" />
+    <meta property="og:title" content="Portwright — Check your Electron app for Windows on Arm" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kim-fung.github.io/portwright/" />
+    <meta
+      property="og:description"
+      content="Find release risks and preview a packaging change. Free, open source and read-only."
+    />
+    <meta property="og:image" content="https://kim-fung.github.io/portwright/brand/social.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Portwright: Check your Electron app for Windows on Arm"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="page.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a class="wordmark" href="./"
+        ><img src="brand/portwright.svg" alt="" width="38" height="38" />Portwright</a
+      >
+      <nav aria-label="Primary">
+        <a class="guide" href="https://github.com/kim-fung/portwright/blob/main/docs/quickstart.md"
+          >Guide</a
+        >
+        <a href="#install">Install</a>
+        <a class="github" href="https://github.com/kim-fung/portwright"
+          >GitHub <span aria-hidden="true">↗</span></a
+        >
+      </nav>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <div class="intro">
+          <a class="release" href="https://github.com/kim-fung/portwright/releases/tag/v0.2.0"
+            >v0.2.0 <span>Release notes →</span></a
+          >
+          <h1 id="headline">Check your Electron app for <em>Windows on Arm.</em></h1>
+          <p>
+            Find missing build targets, native dependencies and update risks before you ship.
+            Preview a change without running the app or editing its files.
+          </p>
+          <div class="buttons">
+            <a class="primary" href="#install">Get started <span aria-hidden="true">↓</span></a
+            ><a href="#example">See a shipped fix →</a>
           </div>
         </div>
-        <div class="screen" aria-live="polite">
-          <div id="check">
-            <code><b>&gt;</b> portwright check .</code>
-            <p>Windows Arm64: review native dependencies</p>
-            <code class="warning">ps-list (package.json:10)</code>
-            <p>Throws on Windows Arm64 through version 9.0.0</p>
-            <p class="comment"># Test features that list running apps.</p>
+        <div class="terminal">
+          <div class="bar">
+            <img src="brand/portwright.svg" alt="" width="35" height="35" />Example output
+            <div id="modes" hidden role="group" aria-label="Example command">
+              <button aria-pressed="true" aria-controls="check">Check</button>
+              <button aria-pressed="false" aria-controls="suggest">Suggest</button>
+            </div>
           </div>
-          <div id="suggest" hidden>
-            <code><b>&gt;</b> portwright suggest .</code>
-            <p>package.json · preview</p>
-            <code class="diff">+ "arch": ["x64", "arm64"]<br>+ "buildUniversalInstaller": false</code>
-            <p class="comment"># The ps-list warning still applies.</p>
+          <div class="screen" aria-live="polite">
+            <div id="check">
+              <code><b>&gt;</b> portwright check .</code>
+              <p>Windows Arm64: review native dependencies</p>
+              <code class="warning">ps-list (package.json:10)</code>
+              <p>Throws on Windows Arm64 through version 9.0.0</p>
+              <p class="comment"># Test features that list running apps.</p>
+            </div>
+            <div id="suggest" hidden>
+              <code><b>&gt;</b> portwright suggest .</code>
+              <p>package.json · preview</p>
+              <code class="diff"
+                >+ "arch": ["x64", "arm64"]<br />+ "buildUniversalInstaller": false</code
+              >
+              <p class="comment"># The ps-list warning still applies.</p>
+            </div>
           </div>
+          <a class="demo" href="https://github.com/kim-fung/portwright/tree/main/examples/desktop"
+            >Annotated excerpts · Run the offline demo ↗</a
+          >
         </div>
-        <a class="demo" href="https://github.com/kim-fung/portwright/tree/main/examples/desktop">Annotated excerpts · Run the offline demo ↗</a>
-      </div>
-    </section>
-    <section id="install" class="row">
-      <div><div class="eyebrow">Quickstart</div><h2>Run your first check</h2><p>Paste into PowerShell on Windows with Python 3.11 or newer. Replace <code>hovancik/stretchly</code> with any public GitHub repo.</p><p>Then, in the same window, preview a packaging change for your local project:</p><code>&amp; $pw suggest C:\src\my-app</code></div>
-      <div>
-        <div class="snippet"><button id="copy" hidden>Copy</button><pre><code id="commands">py -m venv .pw
+      </section>
+      <section id="install" class="row">
+        <div>
+          <div class="eyebrow">Quickstart</div>
+          <h2>Run your first check</h2>
+          <p>
+            Paste into PowerShell on Windows with Python 3.11 or newer. Replace
+            <code>hovancik/stretchly</code> with any public GitHub repo.
+          </p>
+          <p>Then, in the same window, preview a packaging change for your local project:</p>
+          <code>&amp; $pw suggest C:\src\my-app</code>
+        </div>
+        <div>
+          <div class="snippet">
+            <button id="copy" hidden>Copy</button>
+            <pre><code id="commands">py -m venv .pw
 $wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.2.0/portwright-0.2.0-py3-none-any.whl'
 .\.pw\Scripts\python -m pip install --no-deps $wheel
 $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
-&amp; $pw check hovancik/stretchly</code></pre></div>
-        <div class="hint" role="status">Local checks work offline. No AI account required.</div>
-      </div>
-    </section>
-    <section id="example" class="row">
-      <div><div class="eyebrow">GitHub Stars Manager</div><h2>Two lines. Two installers.</h2><p>We proposed two settings from Portwright. The project adopted them and added a CI check for both installers. We verified the architecture of the apps inside the released packages without running the installers.</p><a href="https://github.com/kim-fung/portwright/tree/main/case-studies/github-stars-manager">Read the case study →</a></div>
-      <pre class="yaml"><code>win:
-  target:
-    - target: nsis
-      arch:
-        - x64
-<strong>+       - arm64</strong>nsis:
-<strong>+ buildUniversalInstaller: false</strong></code></pre>
-    </section>
-    <aside><h2>What still needs a device?</h2><p>Portwright reads source and release labels. Test the packaged app, native modules and upgrades on Windows on Arm. A successful launch can still hide a broken feature.</p><a href="https://github.com/kim-fung/portwright/blob/main/docs/trial.md">Explore the 20-project trial →</a></aside>
-  </main>
-  <footer><span>Portwright · <a href="https://github.com/kim-fung/portwright/blob/main/LICENSE">MIT license</a></span><a href="https://github.com/kim-fung/portwright/issues/new?template=check-report.md">Report a missed result ↗</a></footer>
-</body>
+&amp; $pw check hovancik/stretchly</code></pre>
+          </div>
+          <div class="hint" role="status">Local checks work offline. No AI account required.</div>
+          <div class="hint">
+            Install from
+            <a href="https://github.com/kim-fung/portwright/releases/latest">GitHub Releases</a>.
+            The PyPI package named <code>portwright</code> is unrelated.
+          </div>
+        </div>
+      </section>
+      <section id="example" class="row">
+        <div>
+          <div class="eyebrow">GitHub Stars Manager</div>
+          <h2>Two lines. Two installers.</h2>
+          <p>
+            We
+            <a href="https://github.com/AmintaCCCP/GithubStarsManager/issues/855"
+              >proposed two settings</a
+            >
+            from Portwright. The project
+            <a href="https://github.com/AmintaCCCP/GithubStarsManager/pull/857">adopted them</a> and
+            added a CI check for both installers. We verified the architecture of the apps inside
+            the released packages without running the installers.
+          </p>
+          <a
+            href="https://github.com/kim-fung/portwright/tree/main/case-studies/github-stars-manager"
+            >Read the case study →</a
+          >
+        </div>
+        <pre class="yaml"><code>  win:
+    target:
+      - target: nsis
+        arch:
+          - x64
+<strong>+         - arm64</strong>
+  nsis:
+<strong>+   buildUniversalInstaller: false</strong></code></pre>
+      </section>
+      <aside>
+        <h2>What still needs a device?</h2>
+        <p>
+          Portwright reads source and release labels. Test the packaged app, native modules and
+          upgrades on Windows on Arm. A successful launch can still hide a broken feature.
+        </p>
+        <a href="https://github.com/kim-fung/portwright/blob/main/docs/trial.md"
+          >Explore the 20-project trial →</a
+        >
+      </aside>
+    </main>
+    <footer>
+      <span
+        >Portwright ·
+        <a href="https://github.com/kim-fung/portwright/blob/main/LICENSE">MIT license</a></span
+      ><a href="https://github.com/kim-fung/portwright/issues/new?template=check-report.md"
+        >Report a missed result ↗</a
+      >
+    </footer>
+  </body>
 </html>

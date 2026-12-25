@@ -1,5 +1,6 @@
 """Generate a rounded, animated walkthrough from the offline fixture (Windows + Pillow)."""
 from pathlib import Path
+import json
 import subprocess
 import sys
 
@@ -8,19 +9,19 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 INK, TEXT, MINT, MUTED = '#0b1526', '#f6faff', '#73efd1', '#a6bbd5'
 SIZE = (1200, 540)
-COMMAND = 'python -m portwright suggest examples/desktop'
-output = subprocess.check_output([sys.executable, *COMMAND.split()[1:]], cwd=ROOT, text=True)
+COMMAND = 'portwright suggest .'
+output = subprocess.check_output([sys.executable, '-m', 'portwright', 'suggest', 'examples/desktop'], cwd=ROOT, text=True)
 report, patch = output.split('PORTWRIGHT SUGGESTION ')
 warning = next(line.split(';')[0] for line in report.splitlines() if 'ps-list' in line)
-lines = patch.split('Before merging:')[0].splitlines()
-additions = [line for line in lines if line.startswith('+ ') and any(
-    key in line for key in ('"target"', '"arch"', '"arm64"', '"x64"', 'buildUniversalInstaller'))]
-assert len(additions) == 5
+config = ['{', '  "win": {', '    "target": [{"target": "nsis", "arch": ["x64", "arm64"]}]',
+          '  },', '  "nsis": {"buildUniversalInstaller": false}', '}']
+json.loads(''.join(config))
+assert all(s in patch for s in ('"arm64"', '"buildUniversalInstaller": false', '"target": "nsis"'))
 scenes = [
     ('Read the report', [(report.splitlines()[1], TEXT), ('', TEXT), (warning.split(' throws')[0], '#ffcf91'),
                          ('  Throws' + warning.split(' throws')[1], '#ffcf91'),
                          ('No lockfile in this example. Check transitive dependencies.', MUTED)]),
-    ('Diff excerpt · selected additions', [(line, MINT) for line in additions]),
+    ('Proposed build settings · compact JSON', [(line, MINT if i in (2, 4) else TEXT) for i, line in enumerate(config)]),
     ('Test on hardware', [(patch.splitlines()[1], TEXT), ('', TEXT),
                           ('The packaging change leaves the ps-list issue unresolved.', '#ffcf91'),
                           ('Test the feature that lists running apps.', MUTED)]),
@@ -51,7 +52,7 @@ def render(index, typed, count):
         draw.rectangle((x, 135, x+12, 165), MINT)
     for j, (line, color) in enumerate(rows[:count]):
         assert mono.getlength(line) < 1104, line
-        draw.text((48, 207 + j*44), line, color, mono)
+        draw.text((48, 202 + j*40), line, color, mono)
     draw.text((48, 466), 'Offline walkthrough   /   Excerpts and annotations', MUTED, label)
     draw.text((1152, 466), 'No files changed', MINT, label, anchor='ra')
     return frame
@@ -79,5 +80,5 @@ if __name__ == '__main__':
             if rows[j-1][0]:
                 add(render(i, len(COMMAND), j), 230)
         add(stills[i], 4200)
-    frames[0].save(ROOT / 'docs/demo.gif', save_all=True, append_images=frames[1:], duration=delays,
+    frames[0].save(ROOT / 'site/brand/walkthrough.gif', save_all=True, append_images=frames[1:], duration=delays,
                    loop=0, transparency=255, optimize=False, disposal=1)

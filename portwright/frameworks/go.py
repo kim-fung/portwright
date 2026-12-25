@@ -4,7 +4,7 @@ import re
 
 from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, finding, likeness, simple, technology
 
-ARM = re.compile(r"GOOS=[\"']?windows\b(?:(?!GO(?:OS|ARCH)=|&&|;).)*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b(?:(?!GO(?:OS|ARCH)=|&&|;).)*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
+ARM = re.compile(r"GOOS=[\"']?windows\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
 IGNORED_PAIR = re.compile(r"-\s*goos:\s*[\"']?windows[\"']?\s+goarch:\s*[\"']?arm64|-\s*goarch:\s*[\"']?arm64[\"']?\s+goos:\s*[\"']?windows", re.I)
 C_CODE = re.compile(r'^import "C"|^\t"C"$', re.M)
 
@@ -24,6 +24,10 @@ def _goreleaser(text):
 
 
 def _builds_arm64(text):
+    if re.search(r"\btargets:", text):
+        return bool(re.search(r"windows_arm64", text))
+    if re.search(r"\bskip:\s*[\"']?true", text):
+        return False
     systems, processors = re.search(r"\bgoos:", text), re.search(r"\bgoarch:", text)
     return (not systems or bool(re.search(r"\bwindows\b", text))) and (not processors or bool(re.search(r"\barm64\b", text)))
 

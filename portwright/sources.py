@@ -106,6 +106,10 @@ class RateLimited(ValueError):
     pass
 
 
+def _busy(error) -> bool:
+    return isinstance(error.__cause__, urllib.error.HTTPError) and error.__cause__.code >= 500
+
+
 class GitHubSource:
     remote = True
     outside = ()
@@ -235,8 +239,9 @@ class GitHubSource:
         """Download the whole repository in one request when it is small enough. False means only named files can be read."""
         if all(name in self.cache for name in self.blobs):
             return True
-        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY:
+        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY or self.__dict__.get("downloaded"):
             return False
+        self.downloaded = True
         try:
             data = self._open(f"https://codeload.github.com/{self.repository}/zip/{self.revision}", {}, MAX_REPOSITORY)
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -248,14 +253,24 @@ class GitHubSource:
             return False
         return True
 
+    def _open_again(self, url: str) -> bytes:
+        """GitHub's file server sometimes fails for a moment."""
+        try:
+            return self._open(url, {})
+        except ValueError as error:
+            if not _busy(error):
+                raise
+        time.sleep(0.5)
+        return self._open(url, {})
+
     def read_bytes(self, name: str) -> bytes:
         if name in self.cache:
             return self.cache[name]
         url = self._raw(name)
         try:
-            data = self._open(url, {})
+            data = self._open_again(url)
         except ValueError as error:
-            if not isinstance(error.__cause__, urllib.error.HTTPError) or error.__cause__.code < 500:
+            if not _busy(error):
                 raise
             # One download for everything uses less of the hourly limit than one request for each file.
             with ARCHIVE:

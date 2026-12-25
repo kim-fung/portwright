@@ -77,7 +77,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 
 ## Does it get it right?
 
-We tested `check` on 26 apps it had never been tried on, and saved its answers before we looked at the right ones. **It was right for 22 of 26.** Most misses made the job look easier than it is, because a part of the app only works on x64. [See every app and every miss](docs/validation.md).
+We tested `check` on 26 apps that we hadn't used before, and saved its answers before we looked at the right ones. **It was right for 22 of 26.** A simple rule of thumb gets 18, because many apps only need a build target. Three of the four misses made the job look easier than it is. [See every app and every miss](docs/validation.md).
 
 `suggest` is stricter. If your project files don't show that a change will work, it warns you or stops, and says why. In our last test with real builds, no patch failed without a warning.
 

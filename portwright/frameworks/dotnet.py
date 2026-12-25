@@ -308,27 +308,40 @@ def _code(source, files, used, chosen):
 
 
 X64_ONLY = re.compile(r"ProcessArchitecture\s*(?:!=|is\s+not)\s*Architecture\.X64\s*\)\s*\{?\s*throw\b")
+MACHINE_CODE = re.compile(r"VirtualAlloc|PAGE_EXECUTE|mprotect|PROT_EXEC|FlushInstructionCache")
 CPU_SENSORS = re.compile(r"\bIsCpuEnabled\s*=\s*true\b")
 
 
-def _processor_findings(source, files, used, packages):
-    """Machine code for x64 that a .NET app runs, itself or through a library."""
+def _without_comments(text):
+    return re.sub(r"^[ \t]*//.*", "", text, flags=re.M)
+
+
+def _processor_findings(source, files, used):
+    """Parts of a .NET app that stop with an error unless the process is x64."""
     result = []
     for path in _code(source, files, used, re.compile(r"native|cpu|jit|emit|recompil|execut", re.I).search):
-        text = source.read(path)
-        if match := X64_ONLY.search(text):
-            result.append(finding("x64-process-only", "blocker", "The app stops with an error when it is not an x64 process",
-                                  "It probably runs x64 machine code. Write an Arm64 version of that part first.", [at(path, text, match[0].split("\n")[0].strip())], "code"))
-            break
-    if "librehardwaremonitorlib" in packages:
-        # Tried on an Arm64 PC with version 0.9.6: it crashes with CPU sensors on, and works with them off.
-        source.load_all()
-        sensors = [at(path, text, match[0]) for path in _code(source, files, used, re.compile(r"hardware|sensor|monitor|computer|cpu|temperature", re.I).search)
-                   if (match := CPU_SENSORS.search(text := source.read(path)))]
-        result.append(finding("sensor-library", "blocker" if sensors else "review", "LibreHardwareMonitorLib crashes a native Arm64 app when CPU sensors are on",
-                              f"It runs x64 machine code to identify the processor. Version 0.9.6 was tried on {CHECKED}. Turn CPU sensors off in the Arm64 build, or wait for a version with Arm64 support.",
-                              [packages["librehardwaremonitorlib"][3], *sensors[:3]], "dependency"))
+        text = _without_comments(source.read(path))
+        match = X64_ONLY.search(text)
+        if match and not re.search(r"Architecture\.Arm64|IsLinux", text[max(0, match.start() - 200):match.start()]):
+            where = [at(path, text, match[0].split("\n")[0].strip())]
+            if MACHINE_CODE.search(text):
+                return [finding("x64-process-only", "blocker", "The app stops with an error when it is not an x64 process",
+                                "It runs machine code that it writes itself. Add an Arm64 version of that part first.", where, "code")]
+            result = result or [finding("x64-process-only", "review", "A part of the app works only in an x64 process",
+                                        "Find out whether the app needs this part. It may load an x64 DLL.", where, "dependency")]
     return result
+
+
+def _sensor_findings(source, files, used, packages):
+    """LibreHardwareMonitorLib 0.9.6 was tried on an Arm64 PC. It crashes with CPU sensors on, and works with them off."""
+    if "librehardwaremonitorlib" not in packages:
+        return []
+    source.load_all()
+    sensors = [at(path, text, match[0]) for path in _code(source, files, used, re.compile(r"hardware|sensor|monitor|computer|cpu|temperature", re.I).search)
+               if (match := CPU_SENSORS.search(text := _without_comments(source.read(path))))]
+    return [finding("sensor-library", "blocker" if sensors else "review", "LibreHardwareMonitorLib crashes a native Arm64 app when CPU sensors are on",
+                    f"It runs x64 machine code to identify the processor. Version 0.9.6 was tried on {CHECKED}. Turn CPU sensors off in the Arm64 build, or wait for a version with Arm64 support.",
+                    [packages["librehardwaremonitorlib"][3], *sensors[:3]], "dependency")]
 
 
 def _native_library_findings(source, files, used):
@@ -343,7 +356,7 @@ def _native_library_findings(source, files, used):
     if libraries:
         source.load_all()
         for path in _code(source, files, used, lambda name: LOADER_FILE.search(name) or any(library in simple(name) for library in map(simple, libraries))):
-            text = re.sub(r"^[ \t]*//.*", "", source.read(path), flags=re.M)
+            text = _without_comments(source.read(path))
             if not LOADS.search(text):
                 continue
             for match in re.finditer(r'"(?:[^"\n]*[\\/])?([\w.+-]+?)(?:\.dll)?"', text, re.I):
@@ -724,7 +737,8 @@ def assess(source, files, repository_name=""):
     packages = _packages(source, files, used, {posixpath.dirname(item.path) for item in used})
     findings += _package_findings(_packages(source, files, own), packages)
     if not targets and main.family != "outdated":
-        findings += _native_library_findings(source, files, used) + _processor_findings(source, files, used, packages)
+        findings += _native_library_findings(source, files, used) + _processor_findings(source, files, used)
+    findings += _sensor_findings(source, files, used, packages)
     for item in findings:
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")

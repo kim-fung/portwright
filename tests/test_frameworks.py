@@ -985,6 +985,7 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual((report['route'], report['app']['app'], report['other_apps']), ('add-target', 'cmd/widget/widget.go', ['cmd/helper/main.go']))
         for text, route in (('builds:\n  - goos: [windows, linux]\n    goarch: [amd64, arm64]\n', 'publish'), ('builds:\n  - goos: [windows]\n    goarch: [amd64]\n', 'add-target'),
                             ('builds:\n  - main: ./cmd/widget\n', 'publish'), ('builds:\n  - goos: [linux, darwin]\n', 'add-target'),
+                            ('builds:\n  - targets:\n      - windows_amd64\n      - linux_arm64\n', 'add-target'), ('builds:\n  - targets:\n      - windows_arm64\n', 'publish'), ('builds:\n  - skip: true\n', 'add-target'),
                             ('builds:\n  - id: linux\n    goos:\n      - linux\n    goarch:\n      - arm64\n  - id: windows\n    goos:\n      - windows\n    goarch:\n      - amd64\n', 'add-target'),
                             ('builds:\n  - goos: [windows, linux]\n    goarch: [amd64, arm64]\n    ignore:\n      - goos: windows\n        goarch: arm64\n', 'add-target')):
             self.write('.goreleaser.yml', text)
@@ -992,6 +993,9 @@ class FrameworkTests(unittest.TestCase):
         (self.root / '.goreleaser.yml').unlink()
         self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=arm64 go build ./cmd/widget\n')
         self.assertEqual(self.check()['route'], 'publish')
+        self.write('build.bat', 'set GOOS=windows&& set GOARCH=arm64&& go build ./cmd/widget\n')
+        self.assertEqual(self.check()['route'], 'publish')
+        (self.root / 'build.bat').unlink()
         self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=amd64 go build ./cmd/widget && GOOS=darwin GOARCH=arm64 go build ./cmd/widget\n')
         self.assertEqual(self.check()['route'], 'add-target')
         self.write('Makefile', 'release:\n\tGOOS=windows GOARCH=arm64 go build ./cmd/widget\n')
@@ -1067,21 +1071,26 @@ class FrameworkTests(unittest.TestCase):
 
     def test_app_that_only_runs_as_an_x64_process(self):
         self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']))
-        for code, route in (('if (RuntimeInformation.ProcessArchitecture != Architecture.X64)\n{\n    throw new PlatformNotSupportedException();\n}', 'code'),
-                            ('if (RuntimeInformation.ProcessArchitecture is not Architecture.X64) throw new Exception();', 'code'),
-                            ('if (RuntimeInformation.ProcessArchitecture != Architecture.X64) return "arm64";', 'add-target'),
-                            ('if (RuntimeInformation.ProcessArchitecture != Architecture.X64 && !arm) throw new Exception();', 'add-target')):
+        guard = 'if (RuntimeInformation.ProcessArchitecture != Architecture.X64)\n{\n    throw new PlatformNotSupportedException();\n}\n'
+        for code, level in ((guard + 'VirtualAlloc(size);', 'blocker'), (guard.replace('!=', 'is not') + 'VirtualAlloc(size);', 'blocker'),
+                            # Without machine code of its own, it can be one optional part.
+                            (guard, 'review'), ('// ' + guard.replace('\n', ''), None), (guard.replace('throw', 'return'), None),
+                            (guard.replace('X64)', 'X64 && !arm)'), None), ('if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64) return;\n' + guard, None)):
             self.write('NativeRunner.cs', code)
-            self.assertEqual(self.check()['route'], route, code)
+            report = self.check()
+            self.assertEqual(([item['level'] for item in report['findings'] if item['code'] == 'x64-process-only'], report['route']), ([level] if level else [], 'code' if level == 'blocker' else 'add-target'), code)
 
     def test_sensor_library(self):
         self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'],
                                         '  <ItemGroup>\n    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />\n  </ItemGroup>\n'))
-        for code, route in (('new Computer { IsGpuEnabled = true };', 'add-target'), ('new Computer { IsCpuEnabled = true };', 'dependency')):
+        for code, route in (('new Computer { IsGpuEnabled = true };', 'add-target'), ('// new Computer { IsCpuEnabled = true };', 'add-target'), ('new Computer { IsCpuEnabled = true };', 'dependency')):
             self.write('Sensors.cs', code)
             report = self.check()
             self.assertEqual((report['route'], self.codes().count('sensor-library')), (route, 1))
         self.assertEqual([item['path'] for item in report['findings'][0]['evidence']], ['App.csproj', 'Sensors.cs'])
+        # A win-arm64 build that exists already would crash too.
+        self.write('App.csproj', (self.root / 'App.csproj').read_text().replace('</TargetFramework>', '</TargetFramework><RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>'))
+        self.assertEqual((self.check()['route'], self.codes('blocker')), ('publish', ['sensor-library']))
 
     def test_package_with_separate_arm64_files(self):
         items = '  <ItemGroup>\n    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0" />\n%s  </ItemGroup>\n'

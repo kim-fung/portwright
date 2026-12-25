@@ -4,6 +4,7 @@ import io
 import json
 import lzma
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -186,12 +187,21 @@ class LookupTests(unittest.TestCase):
 
     def test_optional_python_packages(self):
         self.write('app.py', '')
-        self.write('pyproject.toml', '[project]\nname = "sample"\ndependencies = ["ready"]\n[project.optional-dependencies]\ngpu = ["alone"]\n')
+        self.write('pyproject.toml', '[project]\nname = "sample"\ndependencies = ["ready"]\n[project.optional-dependencies]\ngpu = ["alone"]\nall = ["alone"]\n')
         address = 'https://pypi.org/pypi/{}/json'.format
         answers = {address('alone'): wheels('2.0', 'win_amd64'), address('ready'): wheels('2.0', 'win_amd64', 'win_arm64')}
-        for command, level in (('pyinstaller app.py', 'review'), ('pip install .[gpu]\npyinstaller app.py', 'blocker'), ('uv sync --extra gpu\npyinstaller app.py', 'blocker'), ('uv sync --all-extras\npyinstaller app.py', 'blocker')):
+        for command, level in (('pyinstaller app.py', 'review'), ('pip install .[gpu]\npyinstaller app.py', 'blocker'), ('uv sync --extra gpu\npyinstaller app.py', 'blocker'), ('uv sync --all-extras\npyinstaller app.py', 'blocker'),
+                               ('poetry install --extras "other gpu"\npyinstaller app.py', 'blocker'), ('uv sync --group gpu\npyinstaller app.py', 'blocker')):
             self.write('build.bat', command + '\n')
             self.assertEqual(self.levels(self.public(answers)).get('wheel-without-arm64'), level, command)
+
+    def test_long_script_lines_are_read_quickly(self):
+        self.write('app.py', '')
+        self.write('requirements.txt', 'ready\n')
+        self.write('build.bat', 'pyinstaller app.py\nrem ' + 'pip ' * 25_000 + '\n')
+        start = time.perf_counter()
+        check(str(self.root))
+        self.assertLess(time.perf_counter() - start, 5)
 
     def test_unusual_python_files_do_not_stop_the_check(self):
         self.write('build.bat', 'pyinstaller app.py\n')
@@ -279,6 +289,23 @@ class LookupTests(unittest.TestCase):
             report = check('owner/sample')
         self.assertEqual((report['route'], report['revision'], report['release']['state']), ('setting', 'c' * 40, 'unknown'))
         self.assertTrue(any('release was not checked' in item for item in report['limits']))
+
+    def test_busy_file_server(self):
+        source = sources.GitHubSource.__new__(sources.GitHubSource)
+        source.repository, source.revision, source.truncated = 'owner/sample', 'c' * 40, False
+        source.blobs, source.sizes, source.cache = {'a': '1', 'b': '2'}, {}, {}
+        asked = []
+
+        def answer(url, headers, limit=0):
+            asked.append(url)
+            error = ValueError('busy')
+            error.__cause__ = sources.urllib.error.HTTPError(url, 503, 'busy', {}, None)
+            raise error
+
+        with patch.object(source, '_open', side_effect=answer), patch.object(source, '_api', return_value={'content': 'e30='}), patch.object(sources.time, 'sleep'):
+            self.assertEqual((source.read('a'), source.read('b')), ('{}', '{}'))
+        # Two tries for each file, and one download of everything.
+        self.assertEqual((len(asked), sum('codeload' in url for url in asked)), (5, 1))
 
     def test_release_with_windows_files_is_found(self):
         def release(tag, name, preview=False):

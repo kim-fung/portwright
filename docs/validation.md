@@ -1,6 +1,8 @@
 # How often is `check` right?
 
-In our latest test, `check` named the right kind of change for **22 of 26 apps (85%)** it had never been tried on. Version 0.3.0 got 20 of the same 26.
+In our latest test, `check` named the right kind of change for **22 of 26 apps (85%)** that we hadn't used before. Version 0.3.0 got 20 of the same 26.
+
+Many of these apps are easy. A simple rule of thumb gets 18: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. On the eight apps where that rule fails, Portwright got five right, and version 0.3.0 got three.
 
 We test in rounds, always with new apps, and we publish every miss.
 
@@ -16,14 +18,14 @@ These numbers are small. Two more right answers out of 26 can be partly luck, an
 
 ### How we tested
 
-1. A separate AI agent picked 30 apps by a fixed rule: the most starred GitHub projects per language, 300 to 15,000 stars, recent changes and a Windows program. Eight use C++, eight .NET, six Electron, four Rust and four Python. It left out every app that we had listed as used before. At most eight could already have an Arm64 download.
+1. A separate AI agent picked 30 apps by a fixed rule: the most starred GitHub projects per language with the topic `windows` or `electron`, 300 to 15,000 stars, recent changes and a Windows program. Eight use C++, eight .NET, six Electron, four Rust and four Python. At most eight could already have an Arm64 download. It left out every app that we had listed as used before. While it worked, it added one more rule, to leave out apps that had a work folder on our PC.
 2. It worked out each answer from the source and by opening the release files. It didn't use Portwright, and the answers stayed closed to us.
-3. We finished the new version, then ran it once on every app. We did the same with version 0.3.0.
+3. We finished the new checks, then ran them once on every app ([commit `fa2b304`](https://github.com/kim-fung/portwright/commit/fa2b304)). We did the same with version 0.3.0. Version 0.4.0 also has the changes listed [below](#what-we-changed-afterwards).
 4. We saved [the new reports](validation-2-predictions.txt) and [the ones from 0.3.0](validation-2-predictions-v0.3.0.txt), and then opened [the answers](validation-2-answers.json).
 
 **Four apps don't count.** We and our AI reviewer try the tool on many real projects, and four of the 30 turned up there by chance. We checked for that before the test and decided to leave them out of the score. They have a star in the table. With them, the score is 26 of 30, and 24 of 30 for version 0.3.0.
 
-**What this doesn't prove.** The agent read files but built nothing. It marked 11 of the 30 answers as medium confidence, and for those it also accepted a second answer. If those second answers count too, both versions get 24 of 26. So the new version is better at naming the best answer, not at avoiding answers that are plainly wrong. Unlike in the first test, we didn't publish the hashes before we opened the answers, so you have to take our word for the order.
+**What this doesn't prove.** The agent read files but built nothing. It marked 11 of the 30 answers as medium confidence, and for those it also accepted a second answer. If those second answers count too, both versions get 24 of 26. So the new version is better at naming the best answer, not at avoiding answers that are plainly wrong. Unlike in the first test, we didn't publish the hashes before we opened the answers, so you have to take our word for the order. We also didn't write down the names of about 200 projects from earlier surveys, so a few of these apps could have been in one of them.
 
 ### Results
 
@@ -79,11 +81,11 @@ Four of the 26 apps first need Arm64 files from another project. That was the we
 ### What we changed afterwards
 
 - `check` now warns about LibreHardwareMonitorLib. We tried it on an Arm64 PC: a native app crashed with CPU sensors on, and worked with them off.
-- `check` now notices .NET apps that stop when they aren't an x64 process.
+- `check` now notices .NET apps that run machine code of their own and stop when they aren't an x64 process.
 - `check` now lists Python packages that install on Arm64 without their Windows library, for you to review.
 - `check` now names the newer SQLite package. Its main answer for 1Remote is still "get Arm64 parts first".
 
-We made these changes after we saw the answers, so the score above stays at 22.
+With these changes, `check` gives the right answer for LiteMonitor and SharpEmu too, and still gets the other 22 right. We made them after we saw the answers, so the score stays at 22.
 
 ## First test, 24 December 2026
 

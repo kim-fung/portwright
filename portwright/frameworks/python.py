@@ -22,7 +22,7 @@ REQUIREMENTS = re.compile(r"(^|/)(requirements[^/]*\.(txt|in)|pyproject\.toml|se
 LOCKS = re.compile(r"(^|/)(uv|poetry|pdm)\.lock$")
 # Requirements of the project's own checks and documents, or of another system.
 NOT_SHIPPED = re.compile(r"(?<![a-z])(dev\w*|tests?|testing|docs?|documentation|(py)?lint\w*|flake8|mypy|sphinx|vulture|tox|check\w*|typing|types|ci|bench\w*|linux|mac(os)?|osx|darwin|unix|android|colab|docker|server)(?![a-z])", re.I)
-EXTRAS = re.compile(r"\b(?:pip|uv|pipx)\b.*?(?:\.|\w)[\"']?\[([\w, -]+)\]|(?:--extras?|-E)[= ][\"']?([\w,-]+)|--all-extras")
+EXTRAS = re.compile(r"\b(?:pip|uv|pipx)\b.{0,150}?(?:\.|\w)[\"']?\[([\w, -]+)\]|(?:--(?:extras?|group)|-E)[= ](?:[\"']([\w, -]+)[\"']|([\w,-]+))|--all-extras")
 MAX_LOOKUPS = 60
 # Other requirement files, such as requirements-pyqt5.txt, are often alternatives.
 MAIN_REQUIREMENTS = re.compile(r"(^|/)(requirements([-_.](win\w*|app|main|base|build|gui|prod\w*|release|runtime))?\.(txt|in)|pyproject\.toml)$", re.I)
@@ -90,7 +90,8 @@ def _direct(source, declared, extras_used=()):
             extras = {**(project.get("optional-dependencies") or {}), **(data.get("dependency-groups") or {})}
             optional.update(_plain(re.match(r"[\w.-]*", item)[0]) for group, items in extras.items() if group not in extras_used and "*" not in extras_used for item in items if isinstance(item, str))
             optional.update(_plain(item) for item, options in (poetry.get("dependencies") or {}).items() if isinstance(options, dict) and options.get("optional"))
-            optional.difference_update(_plain(re.match(r"[\w.-]*", item)[0]) for item in project.get("dependencies") or [])
+            installed = [item for group, items in extras.items() if group in extras_used for item in items if isinstance(item, str)]
+            optional.difference_update(_plain(re.match(r"[\w.-]*", item)[0]) for item in [*(project.get("dependencies") or []), *installed])
             groups = {"": project.get("dependencies") or [], **(project.get("optional-dependencies") or {}), **(data.get("dependency-groups") or {})}
             for group, items in groups.items():
                 for item in items if isinstance(items, list) and not NOT_SHIPPED.search(group) else ():
@@ -108,7 +109,7 @@ def _installed_extras(source, files):
     found = set()
     for item in script_lines(source, files, EXTRAS):
         for match in EXTRAS.finditer(item["excerpt"]):
-            found |= {"*"} if "--all-extras" in match[0] else set(re.split(r"[\s,]+", (match[1] or match[2]).strip()))
+            found |= {"*"} if "--all-extras" in match[0] else set(re.split(r"[\s,]+", (match[1] or match[2] or match[3]).strip()))
     return found
 
 

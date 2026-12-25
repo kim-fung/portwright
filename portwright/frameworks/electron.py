@@ -27,6 +27,8 @@ HARMLESS_SCRIPTS = {
 KNOWN_PROBLEMS = {
     "ps-list": "throws on Windows Arm64 through version 9.0.0; https://github.com/sindresorhus/ps-list/issues/60",
 }
+# Packages whose newest version only loads x64 or x86 files on Windows. Read from the packages themselves on 25 December 2026.
+KNOWN_X64 = {"steamworks.js", "greenworks", "ibm_db", "gl", "headless-gl", "naudiodon", "beamcoder", "@tensorflow/tfjs-node", "@nut-tree-fork/nut-js", "@nut-tree-fork/libnut-win32"}
 UPDATER_FILE = re.compile(r"(^|/)[^/]*(updat|upgrad)[^/]*\.([cm]?js|[cm]?ts)$", re.I)
 # A versioned name or a filter by extension. Fixed names are usually helpers such as powershell.exe.
 INSTALLER_NAME = re.compile(
@@ -190,8 +192,9 @@ def custom_updaters(source, files: list[str]) -> list[dict]:
 
 
 def assess(source, files, repository_name=""):
+    packaged = {p.rpartition("/")[0] for p in files if BUILDER_CONFIG.search(p) or FORGE_CONFIG.search(p)}
     manifests = sorted((p for p in files if p.rsplit("/", 1)[-1] == "package.json"),
-                       key=lambda p: (p.count("/"), p))[:40]
+                       key=lambda p: (p.rpartition("/")[0] not in packaged, p.count("/"), p))[:40]
     source.prefetch(manifests)
     packages, tools, native, scripts, updates = _electron_packages(source, manifests)
     if not packages:
@@ -266,6 +269,11 @@ def assess(source, files, repository_name=""):
                 findings.append(finding("refuses-arm64", "blocker", f"{package} {problem.split(';')[0]}",
                                         f"Test features that need it, or replace it. {problem.split('; ')[1]}",
                                         [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
+        for package in sorted(KNOWN_X64 & set(json.loads(text).get("dependencies") or {})):
+            number = _line_of(text, f'"{package}"')
+            findings.append(finding("x64-only-package", "blocker", f"{package} has no Windows Arm64 version",
+                                    "Its newest version was checked on 25 December 2026. Replace it, or leave out the feature that uses it.",
+                                    [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
     if "electron-updater" in updates:
         findings.append(finding("updater", "review", "The app uses electron-updater", "Test that each installed version gets the right architecture.", (), "delivery"))
     if "update-electron-app" in updates:
@@ -280,8 +288,9 @@ def assess(source, files, repository_name=""):
     for item in custom_updaters(source, files):
         findings.append(finding("custom-updater", "action", "The app's own updater may give people the wrong installer",
                                 "Choose the installer and its checksum by processor before publishing two builds.", [item], "delivery"))
+    configured_in = {path.rpartition("/")[0] for path in configs} | {path.rpartition("/")[0] for path in packages if windows_block(path, source.read(path))}
     result = technology("electron", "Electron" + (f" ({', '.join(sorted(tools))})" if tools else ""), "supported", packages, targets, findings,
-                        app=choose(source, packages, lambda path: path, lambda path: path == packages[0]),
+                        app=choose(source, packages, lambda path: path, lambda path: (path.rpartition("/")[0] in configured_in, -packages.index(path))),
                         desktop=True, program=True, coverage=coverage, native=[item["package"] for item in compiled])
     result["limits"] += limits
     return result

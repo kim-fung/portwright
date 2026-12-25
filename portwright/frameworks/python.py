@@ -1,29 +1,183 @@
 """Python apps shipped as a Windows EXE."""
 
 import re
+import tomllib
 
-from .common import THIRD_PARTY, at, build_lines, finding, script_lines, technology
+from .common import THIRD_PARTY, at, build_lines, count, finding, script_lines, technology
 
 PACKAGER = re.compile(r"(?<![\w-])(pyinstaller|nuitka|cx[_-]?freeze|py2exe|briefcase|pynsist)(?![\w-])", re.I)
-CHECKED = "24 December 2026"
-# The newest release had Windows x64 wheels but no Windows Arm64 wheel on PyPI on the date above.
-WITHOUT_ARM64 = {"pyqt5", "pyside2", "tensorflow", "pygame", "kivy", "pyaudio", "grpcio", "pyarrow", "moderngl", "dearpygui", "windows-curses"}
-ELSEWHERE = {"torch", "torchvision"}
+CHECKED = "25 December 2026"
+# The newest release had Windows x64 wheels but no Windows Arm64 wheel on PyPI on the date above, and is hard or impossible to build from source.
+WITHOUT_ARM64 = {
+    "pyqt5", "pyqtwebengine", "qscintilla", "pyside2", "tensorflow", "pygame", "kivy", "pyaudio", "grpcio", "pyarrow", "moderngl", "dearpygui",
+    "windows-curses", "onnxruntime-gpu", "onnxruntime-directml", "cefpython3", "paddlepaddle", "vosk", "libtorrent", "panda3d", "pyzbar",
+    "pylibdmtx", "python-magic-bin", "pysdl2-dll", "psycopg-binary", "psycopg2-binary", "py-mini-racer", "fiona", "tesserocr",
+}
+ELSEWHERE = {"torch", "torchvision", "torchaudio"}
+# Speed-ups for NVIDIA cards. The app usually works without them.
+NVIDIA = re.compile(r"^(nvidia|cuda|cupy|pynvml)|-cu\d+$")
 REQUIREMENTS = re.compile(r"(^|/)(requirements[^/]*\.(txt|in)|pyproject\.toml|setup\.(py|cfg)|Pipfile|environment\.ya?ml)$", re.I)
 
 
+LOCKS = re.compile(r"(^|/)(uv|poetry|pdm)\.lock$")
+# Requirements of the project's own checks and documents, or of another system.
+NOT_SHIPPED = re.compile(r"(?<![a-z])(dev\w*|tests?|testing|docs?|documentation|(py)?lint\w*|flake8|mypy|sphinx|vulture|tox|check\w*|typing|types|ci|bench\w*|linux|mac(os)?|osx|darwin|unix|android|colab|docker|server)(?![a-z])", re.I)
+MAX_LOOKUPS = 60
+# Other requirement files, such as requirements-pyqt5.txt, are often alternatives.
+MAIN_REQUIREMENTS = re.compile(r"(^|/)(requirements([-_.](win\w*|app|main|base|build|gui|prod\w*|release|runtime))?\.(txt|in)|pyproject\.toml)$", re.I)
+
+
+def _outside(marker):
+    """Whether an environment marker excludes Windows, or excludes Arm64."""
+    def excluded(term):
+        for name, operator, value in re.findall(r"(sys_platform|platform_system|os_name|platform_machine)\s*(==|!=)\s*[\"']+(\w+)", term):
+            here = value.lower() in ("arm64", "aarch64") if name == "platform_machine" else value.lower() in ("win32", "windows", "nt")
+            if (operator == "==") != here:
+                return True
+        return False
+
+    return bool(marker) and all(excluded(term) for term in re.split(r"\bor\b", marker))
+
+
 def _elsewhere(line):
-    """Whether a requirement's marker excludes Windows."""
-    marker = line.partition(";")[2]
-    match = re.search(r"(?:sys_platform|platform_system|os_name)\s*(==|!=)\s*[\"'](\w+)", marker)
-    return bool(match) and (match[1] == "==") != (match[2].lower() in ("win32", "windows", "nt"))
+    return _outside(line.partition(";")[2])
+
+
+def _plain(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _toml(source, path):
+    try:
+        return tomllib.loads(source.read(path))
+    except (tomllib.TOMLDecodeError, LookupError, RecursionError):
+        return {}
+
+
+def _wheels(files):
+    """What a set of release files means for Windows Arm64: ready, source (only x64 wheels, but it can be built) or none."""
+    wheels = [name.lower() for name in files if name.lower().endswith(".whl")]
+    if not any(re.search(r"win_amd64|win32", name) for name in wheels) or any("win_arm64" in name or name.endswith("-any.whl") for name in wheels):
+        return "ready"
+    return "source" if any(name.lower().endswith((".tar.gz", ".zip", ".tar.bz2")) for name in files) else "none"
+
+
+def _direct(source, declared):
+    """Packages that the app asks for, as {name: (spelling, pinned version, evidence)}."""
+    found = {}
+
+    def add(text, path, line=None):
+        match = re.match(r"\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text)
+        if match and not _elsewhere(text):
+            where = {"path": path, "line": line, "excerpt": text.strip()[:160]} if line else at(path, source.read(path), next(part for part in (text, f"{match[1]} =", match[1]) if part in source.read(path)))
+            found.setdefault(_plain(match[1]), (match[1], match[2], where))
+
+    for path in declared:
+        name = path.rsplit("/", 1)[-1]
+        if NOT_SHIPPED.search(name):
+            continue
+        if name.lower().endswith((".txt", ".in")):
+            for number, line in enumerate(source.read(path).splitlines(), 1):
+                if re.match(r"\s*[A-Za-z0-9][\w.-]*\s*(\[|[=<>!~;#,]|$)", line):
+                    add(re.sub(r"\s#.*", "", line), path, number)
+        elif name == "pyproject.toml":
+            data = _toml(source, path)
+            project, poetry = data.get("project") or {}, (data.get("tool") or {}).get("poetry") or {}
+            groups = {"": project.get("dependencies") or [], **(project.get("optional-dependencies") or {}), **(data.get("dependency-groups") or {})}
+            for group, items in groups.items():
+                for item in items if isinstance(items, list) and not NOT_SHIPPED.search(group) else ():
+                    if isinstance(item, str):
+                        add(item, path)
+            for item, version in (poetry.get("dependencies") or {}).items():
+                options = version if isinstance(version, dict) else {"version": version}
+                if item.lower() != "python":
+                    add(f"{item} ; {options.get('markers') or (options.get('platform') and 'sys_platform == ' + repr(options['platform'])) or ''}", path)
+    return found
+
+
+def _locked(source, files):
+    """Packages that a lock file installs on Windows, as {name: (version, release files, evidence)}."""
+    path = min((path for path in files if LOCKS.search(path)), key=lambda path: path.count("/"), default=None)
+    packages = [item for item in _toml(source, path).get("package") or [] if isinstance(item, dict) and isinstance(item.get("name"), str)] if path else []
+    if not packages:
+        return {}
+    by_name = {}
+    for item in packages:
+        by_name.setdefault(_plain(item["name"]), []).append(item)
+    if path.endswith("uv.lock"):
+        queue = [_plain(item["name"]) for item in packages if {"editable", "virtual"} & set(item.get("source") or {})]
+        own, wanted = set(queue), set()
+        while queue:
+            name = queue.pop()
+            if name in wanted:
+                continue
+            wanted.add(name)
+            for item in by_name.get(name, ()):
+                extras = [entry for group, entries in (item.get("optional-dependencies") or {}).items() if name in own and not NOT_SHIPPED.search(group) for entry in entries]
+                queue += [_plain(entry["name"]) for entry in [*(item.get("dependencies") or []), *extras] if not _outside(entry.get("marker", ""))]
+        wanted -= own
+    else:
+        wanted = {name for name, items in by_name.items() for item in items if not item.get("optional") and not _outside(str(item.get("markers") or item.get("marker") or ""))
+                  and {"main", "default"} & set(item.get("groups") or [item.get("category", "main")])}
+    found, text = {}, source.read(path)
+    for name in wanted:
+        for item in by_name.get(name, ())[-1:]:
+            listed = [entry.get("url") or entry.get("file") or entry.get("filename") or entry.get("path") or "" for entry in [*(item.get("wheels") or []), *(item.get("files") or []), item.get("sdist") or {}] if isinstance(entry, dict)]
+            found[name] = str(item.get("version", "")), [url.rsplit("/", 1)[-1] for url in listed], at(path, text, f'name = "{item["name"]}"')
+    return found
+
+
+def package_findings(source, files, declared) -> list[dict]:
+    """Packages without a Windows Arm64 wheel, from the lock file and, for a public repository, from PyPI."""
+    direct, locked = _direct(source, declared), _locked(source, files)
+    state = {name: _wheels(names) for name, (_, names, _) in locked.items()}
+    names = sorted({name for name in direct if name not in locked} | {name for name, value in state.items() if value != "ready"} | set(direct) & (WITHOUT_ARM64 | ELSEWHERE))
+    urls = {f"https://pypi.org/pypi/{name}/json": name for name in names[:MAX_LOOKUPS]}
+    published = {urls[url]: data for url, data in source.look_up(list(urls)).items() if isinstance(data, dict)}
+    findings, build = [], []
+    certain = any(MAIN_REQUIREMENTS.search(path) for path in declared)
+    for name in sorted({*direct, *locked}):
+        spelling, pin, where = direct.get(name) or (name, None, None)
+        version, _, lock = locked.get(name) or (pin, None, None)
+        where = where or lock
+        latest = _wheels([item["filename"] for item in published[name].get("urls") or []]) if name in published else None
+        if name in ELSEWHERE:
+            findings.append(finding("wheel-elsewhere", "review", f"{spelling} has no Windows Arm64 wheel on PyPI",
+                                    "Check the project's own download index for Arm64 builds.", [where], "dependency"))
+            continue
+        older = published.get(name, {}).get("releases", {}).get(version or "")
+        used = state.get(name) or (_wheels([item["filename"] for item in older]) if older else latest)
+        if used == "ready" and (latest or name in locked):
+            continue
+        if latest == "ready":
+            if NVIDIA.search(name):
+                continue
+            findings.append(finding("wheel-too-old", "action", f"{spelling} {version} has no Windows Arm64 wheel, but a newer version does",
+                                    f"Version {published[name]['info']['version']} has one.", [where], "dependency"))
+        elif name in WITHOUT_ARM64 and latest != "ready" or (latest or used) == "none":
+            checked = "PyPI was checked just now." if name in published else f"Checked {CHECKED}." if name in WITHOUT_ARM64 else "The lock file lists none, and no source package."
+            fix = f"{checked} Build it from source, or move to a replacement that has one."
+            level = "blocker" if name in locked or not certain or MAIN_REQUIREMENTS.search(where["path"]) else "review"
+            if NVIDIA.search(name):
+                level, fix = "review", f"{checked} Find out whether the app works without it, and leave it out of the Arm64 build."
+            elif PACKAGER.fullmatch(name):
+                fix = f"{checked} It cannot package an Arm64 app. Use a tool that can, such as PyInstaller."
+            findings.append(finding("wheel-without-arm64", level, f"{spelling} has no Windows Arm64 wheel on PyPI", fix, [where], "dependency"))
+        elif (latest or used) == "source":
+            build.append((spelling, where))
+    if build:
+        listed = ", ".join(name for name, _ in build[:4]) + (f" and {len(build) - 4} more" if len(build) > 4 else "")
+        findings.append(finding("wheel-from-source", "review", f"{count(len(build), 'package has', 'packages have')} no Windows Arm64 wheel, but can be built from source",
+                                f"Installing {listed} with Arm64 Python needs the Visual Studio C++ tools.", [where for _, where in build], "dependency"))
+    return findings
 
 
 def assess(source, files, repository_name=""):
     code = [path for path in files if path.endswith((".py", ".pyw"))]
     if not code:
         return None
-    declared = [path for path in files if REQUIREMENTS.search(path) and not THIRD_PARTY.search(path)][:20]
+    declared = [path for path in files if REQUIREMENTS.search(path) and not THIRD_PARTY.search(path)]
+    declared = sorted(declared, key=lambda path: (not MAIN_REQUIREMENTS.search(path), path.count("/")))[:20]
     specs = [path for path in files if path.endswith(".spec")][:5]
     builders = [path for path in code if re.search(r"(^|/)(build|make|release|package|compile|freeze|setup)[^/]*\.pyw?$", path, re.I)][:10]
     source.prefetch([*declared, *specs, *builders])
@@ -43,10 +197,12 @@ def assess(source, files, repository_name=""):
         findings.append(finding("build-on-arm", "action", "No Windows Arm64 build was found",
                                 f"Run the same build with Arm64 Python on a Windows on Arm PC or a windows-11-arm GitHub runner. {tool} packages the Python it runs on.",
                                 packaged[:3], "target"))
+    findings += package_findings(source, files, declared)
     for path in declared:
-        text = source.read(path)
+        # Files that cannot be read as a list of packages.
+        text = "" if path.lower().endswith((".txt", ".in", "pyproject.toml")) else source.read(path)
         for number, line in enumerate(text.splitlines(), 1):
-            match = re.match(r"""\s*["']?([A-Za-z][\w.-]*)(\[[^\]]*\])?\s*(["',;#]|[=<>!~]=?|\^|$|\s*=\s*["'{])""", line)
+            match = re.match(r"""\s*(?:-\s*)?["']?([A-Za-z][\w.-]*)(\[[^\]]*\])?\s*(["',;#]|[=<>!~]=?|\^|$|\s*=\s*["'{])""", line)
             name = re.sub(r"[_.]+", "-", match[1]).lower() if match and not _elsewhere(line) else ""
             where = [{"path": path, "line": number, "excerpt": line.strip()[:160]}]
             if name in WITHOUT_ARM64:
@@ -57,5 +213,5 @@ def assess(source, files, repository_name=""):
                                         "Check the project's own download index for Arm64 builds.", where, "dependency"))
     findings = list({item["title"]: item for item in findings}.values())
     result = technology("python", f"Python ({tool})", "preview", [item["path"] for item in packaged[:3]], targets, findings, app=packaged[0]["path"], desktop=True, program=True)
-    result["limits"].append("Only direct requirements were compared with a short list of packages. Install the rest with Arm64 Python to be sure.")
+    result["limits"].append("Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.")
     return result

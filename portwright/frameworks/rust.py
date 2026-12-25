@@ -3,7 +3,7 @@
 import re
 import tomllib
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, at, build_lines, choose, finding, script_lines, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, finding, script_lines, simple, technology
 
 ARM = re.compile(r"aarch64-pc-windows-(msvc|gnullvm)", re.I)
 INTEL = re.compile(r"x86_64-pc-windows-(msvc|gnu)", re.I)
@@ -54,6 +54,9 @@ def assess(source, files, repository_name=""):
     main = choose(source, programs, lambda path: path, score)
     tauri = main.rpartition("/")[0] in windows
     targets, intel = build_lines(source, files, ARM), script_lines(source, files, INTEL)
+    targets = targets or arm_runner_jobs(source, files, re.compile(r"\b(cargo|tauri|rustup)\b|\brust-\w+@", re.I))
+    # A Tauri program that is not packaged by itself is often one part of a larger app.
+    part = tauri and any(re.search(r'"active"\s*:\s*false', source.read(path)) for path in files if re.search(r"(^|/)tauri\.conf\.json5?$", path) and path.rpartition("/")[0] == main.rpartition("/")[0])
     for path in [*manifests, *(path for path in files if re.search(r"(^|/)(dist-workspace|dist)\.toml$", path))]:
         manifest = parsed.get(path) or _toml(source.read(path))
         # Other target lists, such as the one for docs.rs, do not produce a release.
@@ -71,10 +74,10 @@ def assess(source, files, repository_name=""):
         for match in re.finditer(r'name = "(ring|openssl-sys)"\r?\nversion = "([^"]+)"', text):
             where = [at(path, text, match[0].splitlines()[0])]
             if match[1] == "ring" and match[2].startswith(("0.16", "0.15", "0.14")):
-                findings.append(finding("package-too-old", "blocker", f"ring {match[2]} does not build for Windows Arm64", "Update the crates that use it so they need ring 0.17 or later.", where, "dependency"))
+                findings.append(finding("package-too-old", "review" if targets else "blocker", f"ring {match[2]} does not build for Windows Arm64", "Update the crates that use it so they need ring 0.17 or later.", where, "dependency"))
             elif match[1] == "openssl-sys":
                 findings.append(finding("native-crate", "review", "openssl-sys may need an Arm64 OpenSSL", "Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.", where, "dependency"))
     result = technology("rust", "Tauri (Rust)" if tauri else "Rust", "preview", [main, *(path for path in programs if path != main)],
-                        targets, findings, app=main, desktop=tauri, program=True)
+                        targets, findings, app=main, desktop=tauri, program=True, shell=tauri and not part)
     result["limits"].append("Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.")
     return result

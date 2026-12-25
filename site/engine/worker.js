@@ -15,23 +15,24 @@ async function start() {
 }
 
 // GitHub sometimes fails for a moment. The browser hides the status of some of its error pages, so those look like a lost connection.
-async function get(url) {
-  for (let attempt = 0; attempt < 4; attempt++) {
+async function get(url, optional) {
+  for (let attempt = 0; attempt < (optional ? 2 : 4); attempt++) {
     if (attempt) await new Promise((resume) => setTimeout(resume, 400 * 2 ** attempt));
     const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null);
     if (response && response.status < 500) return response;
   }
+  if (optional) return null;
   throw new Error('GitHub did not answer. Check your connection, or try again in a few minutes.');
 }
 
-async function download(urls, check) {
+async function download({ need: urls, optional }, check) {
   let next = 0;
   let done = 0;
   const worker = async () => {
     while (next < urls.length) {
       const url = urls[next++];
-      const response = await get(url);
-      check.add(url, response.status, new Uint8Array(await response.arrayBuffer()));
+      const response = await get(url, optional);
+      check.add(url, response?.status ?? 0, new Uint8Array(response ? await response.arrayBuffer() : 0));
       done++;
       if (urls.length > 20 && done % 10 === 0) say(`Read ${done} of ${urls.length} files from GitHub`);
     }
@@ -46,8 +47,8 @@ async function check(repository, app) {
     for (let step = 0; step < 200; step++) {
       const reply = JSON.parse(run.step());
       if (!reply.need) return reply;
-      say('Reading project files from GitHub');
-      await download(reply.need, run);
+      say(reply.optional ? 'Looking up the packages it uses' : 'Reading project files from GitHub');
+      await download(reply, run);
     }
     return { error: 'This project needed too many steps. Use the command line instead.' };
   } finally {

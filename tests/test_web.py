@@ -37,6 +37,22 @@ class WebTests(unittest.TestCase):
         self.assertEqual((reply['report']['route'], reply['report']['revision']), ('setting', 'abc'))
         self.assertLessEqual(steps, 5)
 
+    def test_lookups_may_fail(self):
+        files = {'app.py': '', 'build.bat': 'pyinstaller app.py', 'requirements.txt': 'sample\n', 'README.md': 'https://apps.microsoft.com/detail/9ABCDEFGH123'}
+        optional, check = set(), Check('owner/app')
+        for _ in range(20):
+            reply = json.loads(check.step())
+            if 'need' not in reply:
+                break
+            for url in reply['need']:
+                path = url.removeprefix(f'{RAW}/')
+                answer = {f'{API}/commits/HEAD': json.dumps({'sha': 'abc'}), f'{API}/git/trees/abc?recursive=1': json.dumps(
+                    {'tree': [{'path': name, 'type': 'blob', 'sha': 'x', 'size': len(text)} for name, text in files.items()]})}.get(url, files.get(path))
+                if reply['optional']:
+                    optional.add(url.split('/')[2])
+                check.add(url, 0 if reply['optional'] else 404 if answer is None else 200, (answer or '').encode())
+        self.assertEqual((reply['report']['route'], optional), ('add-target', {'pypi.org', 'displaycatalog.mp.microsoft.com'}))
+
     def test_code_is_read_when_the_project_is_small_enough(self):
         files = {'App.vcxproj': '<Project><ItemGroup><ProjectConfiguration Include="Release|x64"/></ItemGroup><PropertyGroup>'
                                 '<ConfigurationType>Application</ConfigurationType></PropertyGroup></Project>', 'main.cpp': '__asm { nop }'}

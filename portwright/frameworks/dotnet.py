@@ -1,11 +1,13 @@
 """C#, Visual Basic and F# projects: .NET Framework and modern .NET."""
 
+import io
 import posixpath
 import re
 
-from ..pe import manifest_opts_in
-from .common import (REPOSITORY, HELPER, INSTALLER, NOT_AN_APP, SCRIPTS, THIRD_PARTY, at, build_lines, choose, finding, imported, imported_file, likeness, node_at,
-                     read_xml, script_lines, simple, technology)
+from ..pe import manifest_opts_in, read_binary
+from ..sources import ARM64
+from .common import (BUILD_OUTPUT, MAX_NATIVE_READ, REPOSITORY, HELPER, INSTALLER, NOT_AN_APP, SCRIPTS, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, finding, imported, imported_file, likeness, node_at,
+                     plain_name, read_xml, script_lines, simple, technology)
 from .msbuild import Build
 
 PROJECT = re.compile(r"\.(cs|vb|fs)proj$", re.I)
@@ -14,7 +16,7 @@ MSBUILD_BUG = "https://github.com/dotnet/msbuild/issues/15543"
 WINDOWS_ARM = re.compile(r"(?<![a-z0-9])win[\d.]*-arm64(?![a-z0-9])", re.I)
 ARM_WORD = re.compile(r"(?<![a-z0-9])arm64(?![a-z0-9])", re.I)
 OTHER_SYSTEM = re.compile(r"-(android|ios|maccatalyst|macos|tvos|browser)", re.I)
-CHECKED = "24 December 2026"
+CHECKED = "25 December 2026"
 # First version whose package contains Windows Arm64 files. None: the newest version had none.
 # Read from the packages themselves on the date above.
 NATIVE_PACKAGES = {
@@ -22,12 +24,29 @@ NATIVE_PACKAGES = {
     "system.data.sqlite.core": None, "system.data.sqlite": "2.0.1", "sqlitepclraw.lib.e_sqlite3": "2.0.0", "skiasharp.nativeassets.win32": "2.88.0",
     "cefsharp.common.netcore": "93.1.111", "cefsharp.wpf.netcore": "93.1.111", "cefsharp.winforms.netcore": "93.1.111",
     "cefsharp.common": "152.0.60", "cefsharp.wpf": "152.0.60", "cefsharp.winforms": "152.0.60",
-    "videolan.libvlc.windows": "3.0.23.1", "opencvsharp4.runtime.win": None, "opencvsharp4.windows": None,
+    "videolan.libvlc.windows": "3.0.23.1",
     "emgu.cv.runtime.windows": "4.6.0.5131", "tesseract": None, "libgit2sharp.nativebinaries": "2.0.315",
     "microsoft.ml.onnxruntime": "1.7.0", "microsoft.ml.onnxruntime.directml": "1.8.0", "microsoft.ml.onnxruntime.gpu": None,
     "microsoft.ml.onnxruntime.gpu.windows": None, "whisper.net.runtime": "1.4.0", "sharpsvn": "1.14001.54",
     "scintilla5.net": "6.0.1", "microsoft.data.sqlclient.sni": "5.1.0", "microsoft.data.sqlclient.sni.runtime": "2.0.0",
+    "llamasharp.backend.cpu": "0.27.0", "duckdb.net.bindings.full": "1.1.1", "avalonia.angle.windows.natives": "2.1.0.2020091703",
+    "microsoft.web.webview2": "0.9.430", "zstdnet": "1.5.7", "openal.soft": "1.23.1", "microsoft.ml": "3.0.0",
+    "microsoft.cognitiveservices.speech": "1.15.0", "keralua": "1.3.0", "magick.net-q8-anycpu": "9.0.0", "magick.net-q16-anycpu": "9.0.0",
+    "magick.net-q16-hdri-anycpu": "9.0.0", "lightningdb": "0.19.0", "realm": "10.11.0", "gee.external.capstone": "2.2.0",
+    "silk.net.openal.soft.native": "1.23.1", "ultz.native.glfw": "3.3.9.1", "ultz.native.sdl": "2.24.3.1", "ultz.native.assimp": "5.3.1.1",
+    "libsodium": "1.0.19.1", "mediainfo.native": "26.10.0", "tesseractocr": "5.5.4",
+    **dict.fromkeys("""
+        7z.libs assimpnet bass brotli.net confluent.kafka dlibdotnet docnet.core easyhook emgucv facerecognitiondotnet ffmpeg.native freeimage-dotnet-core
+        freeimage.standard gdal.native geckofx60.64 grpc.core haukcode.wkhtmltopdfdotnet leveldb.standard librdkafka.redist lz4.net
+        maxrev.gdal.windowsruntime.minimal microsoft.azure.kinect.sensor microsoft.mixedreality.webrtc microsoft.ml.fasttree microsoft.sqlserver.compact
+        naudio.lame nhunspell opencvsharp3-anycpu opentk.redist.glfw opentk.windowing.desktop opentk.windowing.graphicslibraryframework pdfium.windows
+        pdfiumviewer.native.x86_64.v8-xfa ppy.sdl2-cs reloaded.assembler rocksdb scintilla.net scisharp.tensorflow.redist
+        sdcb.paddleinference.runtime.win64.mkl sevenzipsharp.interop sharpsevenzip sipsorcerymedia.encoders steamworks.net steamworks.net.anycpu
+        tesseract.net.sdk ultralightnet.binaries veldrid.spirv viveport vosk webrtcvadsharp windivertsharp winpty.net
+    """.split()),
 }
+# The Arm64 files are in a package of their own.
+SEPARATE = {"opencvsharp4.runtime.win": "OpenCvSharp4.runtime.win-arm64", "opencvsharp4.windows": "OpenCvSharp4.runtime.win-arm64"}
 CAN_WRITE = " `portwright suggest` can write this."
 NOTES = {"system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3."}
 
@@ -42,6 +61,9 @@ def _runtime(name):
     match = re.match(r"net(\d{2,3})(?![\d.])", name)
     if match:
         return "framework", tuple(map(int, match[1]))
+    match = re.match(r"net([1-4](?:\.\d+)+)", name)
+    if match:
+        return "framework", tuple(map(int, match[1].split(".")))
     match = re.match(r"net(?:coreapp)?(\d+\.\d+)", name)
     if match:
         version = tuple(map(int, match[1].split(".")))
@@ -252,7 +274,11 @@ def _package_findings(packages, used):
             level, note = "review", " Its condition names Arm64, so the Arm64 build may already leave it out."
         elif key not in used:
             level, note = "review", " The app does not reference the project that uses it, so check whether it ships."
-        if key in NATIVE_PACKAGES:
+        if key in SEPARATE:
+            if SEPARATE[key].lower() not in packages:
+                result.append(finding("separate-arm64-package", "review" if level == "review" else "action", f"{package} has no Windows Arm64 files",
+                                      f"Add {SEPARATE[key]} for the Arm64 build.{note}", [where], "dependency"))
+        elif key in NATIVE_PACKAGES:
             first, current = NATIVE_PACKAGES[key], _version(version)
             if first is None:
                 result.append(finding("package-without-arm64", level, f"{package} has no Windows Arm64 files",
@@ -265,6 +291,47 @@ def _package_findings(packages, used):
             result.append(finding("x64-only-package", "review" if condition else level, f"{package} is named for {named[1]} only",
                                   f"Look for an Arm64 or AnyCPU version of the same package.{note}", [where], "dependency"))
     return result
+
+
+LOADS = re.compile(r"\b(DllImport|LibraryImport|LoadLibrary(Ex)?[AW]?|NativeLibrary)\b")
+LOADER_FILE = re.compile(r"native|interop|invoke|import|api|wrapper|bindings?|sdk|win32|\.g\.", re.I)
+
+
+def _native_library_findings(source, files, used):
+    """DLLs in the repository that the app's own code loads, or references, and that exist only for x64 or x86."""
+    folders = tuple(f"{folder}/" if folder else "" for folder in {posixpath.dirname(item.path) for item in used})
+    ready = {plain_name(path) for path in source.files if ARM64.search(path)}
+    libraries = {}
+    for path in files:
+        if path.lower().endswith(".dll") and path.startswith(folders) and plain_name(path) not in ready and not BUILD_OUTPUT.search(path):
+            libraries.setdefault(path.rsplit("/", 1)[-1][:-4].lower(), []).append(path)
+    wanted = {path: item.path for item in used for path in item.libraries if plain_name(path) not in ready}
+    if libraries:
+        source.load_all()
+        code = [path for path in files if path.lower().endswith((".cs", ".vb")) and path.startswith(folders) and source.sizes.get(path, 0) < 2_000_000]
+        if source.remote and not all(path in getattr(source, "cache", ()) for path in code):
+            code = [path for path in code if LOADER_FILE.search(path.rsplit("/", 1)[-1]) or any(name in simple(path) for name in map(simple, libraries))][:60]
+            source.prefetch(code)
+        for path in code:
+            text = source.read(path)
+            if not LOADS.search(text):
+                continue
+            for match in re.finditer(r'"(?:[^"\n]*[\\/])?([\w.+-]+?)(?:\.dll)?"', text, re.I):
+                for library in libraries.get(match[1].lower(), ()):
+                    if library not in wanted:
+                        wanted[library] = f"{path}:{text.count(chr(10), 0, match.start()) + 1}"
+    where = []
+    for path in sorted(wanted)[:40]:
+        try:
+            if source.sizes.get(path, 0) <= MAX_NATIVE_READ and (arch := read_binary(io.BytesIO(source.read_bytes(path))).arch) in ("x64", "x86"):
+                where.append({"path": path, "line": None, "excerpt": f"{arch}, used in {wanted[path]}"})
+        except (ValueError, LookupError):
+            continue
+    if not where:
+        return []
+    listed = list(dict.fromkeys(item["path"].rsplit("/", 1)[-1] for item in where))
+    return [finding("native-library", "blocker", f"The app loads {count(len(listed), 'DLL that has', 'DLLs that have')} no Arm64 version in the repository: {', '.join(listed[:3])}{f' and {len(listed) - 3} more' if len(listed) > 3 else ''}",
+                    "An Arm64 app cannot load an x64 or x86 DLL. Get or build an Arm64 version, or leave out the feature that uses it.", where, "dependency")]
 
 
 def applies_to_anycpu(condition):
@@ -520,6 +587,8 @@ def _modern(source, files, main):
         targets = []
     listed += _arm_builds(source, files, main, WINDOWS_ARM.pattern)
     platforms += _arm_builds(source, files, main, r"/?p(latform|roperty:Platform)=\"?ARM64")
+    if not listed and not platforms and not targets:
+        listed = arm_runner_jobs(source, files, re.compile(r"\b(dotnet (publish|build)|msbuild)\b", re.I))
     _, pins = pinned(main)
     # A fixed processor wins over the list, so the Arm64 build fails or comes out as x64.
     fixed = {}
@@ -623,6 +692,8 @@ def assess(source, files, repository_name=""):
                                 "The .NET SDK can do that when PlatformTarget is not set. Run `portwright inspect` on the built app. If it says x86, set PlatformTarget to AnyCPU and ship the DLLs the app needs.",
                                 [next(where for item in used for _, _, _, where in item.packages)], "dependency"))
     findings += _package_findings(_packages(source, files, own), _packages(source, files, used, {posixpath.dirname(item.path) for item in used}))
+    if not targets and main.family != "outdated":
+        findings += _native_library_findings(source, files, used)
     for item in findings:
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")

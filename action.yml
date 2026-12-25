@@ -1,0 +1,46 @@
+name: Portwright Arm64 check
+description: Check that the Windows app you built is really Arm64, and that it ships DLLs it can load.
+author: Kim Fung
+branding:
+  icon: check-circle
+  color: blue
+inputs:
+  path:
+    description: The app you built. An app folder, a ZIP, or one EXE or DLL. Wildcards work, for example dist/*arm64*.zip.
+    required: true
+  main:
+    description: The app's EXE inside the folder or ZIP. Needed only when there are several.
+    default: ''
+  require:
+    description: Files that the app loads while it runs, such as addons and plug-ins. One path per line, inside the app folder.
+    default: ''
+  expect:
+    description: The architecture that the app should have. One of arm64, arm64ec, x64 or x86.
+    default: arm64
+  fail:
+    description: Set to false to only warn about a problem.
+    default: 'true'
+outputs:
+  passed:
+    description: True when every app that was checked has the right architecture.
+    value: ${{ steps.inspect.outputs.passed }}
+runs:
+  using: composite
+  steps:
+    - id: inspect
+      shell: pwsh
+      env:
+        PORTWRIGHT_PATH: ${{ inputs.path }}
+        PORTWRIGHT_MAIN: ${{ inputs.main }}
+        PORTWRIGHT_REQUIRE: ${{ inputs.require }}
+        PORTWRIGHT_EXPECT: ${{ inputs.expect }}
+        PORTWRIGHT_FAIL: ${{ inputs.fail }}
+      run: |
+        $python = 'python', 'python3' | Where-Object { Get-Command $_ -ErrorAction Ignore } |
+          Where-Object { & $_ -c 'import sys; print(sys.version_info >= (3, 11))' | Select-String True -Quiet } | Select-Object -First 1
+        if (!$python) {
+          Write-Output '::error title=Portwright::Python 3.11 or newer was not found. Add actions/setup-python before this step.'
+          exit 1
+        }
+        & $python -I -X utf8 (Join-Path $env:GITHUB_ACTION_PATH 'scripts' 'action.py')
+        exit $LASTEXITCODE

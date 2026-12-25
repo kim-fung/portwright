@@ -52,3 +52,36 @@ jobs:
           Copy-Item (python -c 'import sys; print(sys.executable)') (Join-Path $sample 'Sample.exe')
           python -X utf8 -m portwright inspect $sample.FullName --expect arm64 --strict --markdown >> $env:GITHUB_STEP_SUMMARY
           exit $LASTEXITCODE
+
+  action:
+    name: GitHub Action
+    strategy:
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Make one Arm64 and one x64 app
+        shell: pwsh
+        run: |
+          $python = 'python', 'python3' | Where-Object { Get-Command $_ -ErrorAction Ignore } | Select-Object -First 1
+          & $python -c "import pathlib, tests.pe_files as pe
+          for arch in ('arm64', 'x64'):
+              folder = pathlib.Path('sample', arch); folder.mkdir(parents=True); (folder / 'App.exe').write_bytes(pe.make_pe(arch))"
+      - name: Accept the Arm64 app
+        id: native
+        uses: ./
+        with:
+          path: sample/arm64
+      - name: Reject the x64 app
+        id: emulated
+        continue-on-error: true
+        uses: ./
+        with:
+          path: sample/x*
+      - name: Check the results
+        shell: pwsh
+        env:
+          RESULTS: ${{ steps.native.outcome }} ${{ steps.native.outputs.passed }} ${{ steps.emulated.outcome }} ${{ steps.emulated.outputs.passed }}
+        run: if ($env:RESULTS -cne 'success true failure false') { throw $env:RESULTS }

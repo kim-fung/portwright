@@ -187,7 +187,7 @@ def render_check(report: dict) -> str:
         lines.append(f"Source    {report['revision'][:12]}")
     names = {"labelled": f"{release['tag']}: {', '.join(release['arm64'][:3])}",
              "not-labelled": f"{release['tag']}: {count(len(release['windows']), 'Windows download')}, none labelled Arm64",
-             "no-windows-download": f"{release['tag']}: no Windows download", "unknown": "not checked"}
+             "no-windows-download": f"{release['tag']}: no Windows download", "no-release": "none on GitHub", "unknown": "not checked"}
     lines.append(f"Release   {names[release['state']]}")
     if release["inside"]:
         inside = release["inside"]

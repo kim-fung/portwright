@@ -231,6 +231,10 @@ def _cmake_programs(source, lists):
 
 
 def assess_cmake(source, files, repository_name=""):
+    # Flutter creates these files. They build an app only together with its Dart code, or are part of a plugin.
+    dart = {path[:-len("pubspec.yaml")] for path in files if path.rsplit("/", 1)[-1] == "pubspec.yaml"}
+    if dart:
+        files = [path for path in files if not any(re.match(r"(windows|linux|android|ios|macos)/", path[len(folder):]) for folder in dart if path.startswith(folder))]
     lists = [path for path in files if path.rsplit("/", 1)[-1].lower() == "cmakelists.txt" and not THIRD_PARTY.search(path) and source.sizes.get(path, 0) < 1_000_000]
     if not lists:
         return None

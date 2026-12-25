@@ -3,7 +3,7 @@
 import posixpath
 import re
 
-from .common import NOT_AN_APP, REPOSITORY, THIRD_PARTY, count, imported, read_xml
+from .common import NOT_AN_APP, REPOSITORY, THIRD_PARTY, count, first_steps, imported, read_xml
 from .cpp import Project, X64_NAME
 from .msbuild import Build
 
@@ -280,8 +280,7 @@ def suggest(source, files, report):
         steps.append(f"Give ARM64 its own output folder first. {_names(shared)} would write ARM64 and x64 files to the same place, such as {place}, so one build could replace or break the other.")
     if fixed:
         steps.append(f"Remove TargetMachine from {_names(fixed)}, or limit it to x64. It says MachineX64 for every platform, so the ARM64 build would stop with LNK1112. Without it, Visual Studio picks the right value.")
-    if any(item["level"] == "blocker" for item in report["findings"]):
-        steps.append("Sort out the blockers listed above. The build will stop on them.")
+    steps += first_steps(report["findings"], "Otherwise the build stops on them.")
     if toolsets:
         steps.append(f"Choose a newer toolset for ARM64. {', '.join(sorted(toolsets))} cannot build ARM64 desktop apps.")
     steps += [f"Install the ARM64 build tools{' and ARM64 MFC libraries' if mfc else ''} in the Visual Studio Installer.",

@@ -16,7 +16,9 @@ import zipfile
 from pathlib import Path
 
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
-ARM64 = re.compile(r"(?<![a-z0-9])(?:win(?:dows)?)?(arm64|aarch64)(?![0-9])", re.I)
+ARM64 = re.compile(r"(?<![a-z0-9])(?:win(?:dows)?)?(arm[-_]?64|aarch64)(?![0-9])", re.I)
+# In the name of a download, "win64-arm" and "windows-arm" mean the same. In a build file, win-arm is the 32-bit one.
+ARM64_ASSET = re.compile(ARM64.pattern + r"|(?<![a-z0-9])win(64|dows)[-_]arm(?![a-z0-9])", re.I)
 WINDOWS_ASSET = re.compile(r"\.(exe|msi|msix|msixbundle|appx|appxbundle)$", re.I)
 ARCHIVE_ASSET = re.compile(r"\.(zip|7z|tar\.gz|tgz|nupkg)$", re.I)
 WINDOWS_WORD = re.compile(r"(?<![a-z])(windows|win32|win64|win|msvc)(?![a-z])", re.I)
@@ -103,7 +105,7 @@ class LocalSource:
     def load_all(self) -> bool:
         return True
 
-    def look_up(self, urls) -> dict:
+    def look_up(self, urls, raw=False) -> dict:
         """Nothing: the names of a local project's packages stay on this PC."""
         return {}
 
@@ -236,10 +238,12 @@ class GitHubSource:
         except RuntimeError:
             pass
 
-    def look_up(self, urls) -> dict:
-        """Public package information as {url: data}. An address that does not answer is left out."""
+    def look_up(self, urls, raw=False) -> dict:
+        """Public package information as {url: data}, or whole files when `raw` is set. An address that does not answer is left out."""
         def fetch(url):
             try:
+                if raw:
+                    return url, self._open(url, {})
                 api = "https://api.github.com/"
                 return url, self._api(url[len(api):]) if url.startswith(api) else json.loads(self._open(url, {}))
             except (ValueError, LookupError, OSError):
@@ -348,6 +352,6 @@ def release_state(release: dict | None) -> dict:
     only_windows = not any(OTHER_SYSTEM.search(name) for name in names)
     windows = [name for name in names if not NOT_DOWNLOADS.search(name) and (
         WINDOWS_ASSET.search(name) or ARCHIVE_ASSET.search(name) and (WINDOWS_WORD.search(name) or only_windows and name.lower().endswith((".zip", ".7z"))))]
-    arm = [name for name in windows if ARM64.search(name)]
+    arm = [name for name in windows if ARM64_ASSET.search(name)]
     state = "labelled" if arm else "not-labelled" if windows else "no-windows-download"
     return {"state": state, "tag": release.get("tag_name"), "arm64": arm, "windows": windows}

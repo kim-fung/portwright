@@ -1,0 +1,285 @@
+"""Parts that an app gets from other projects: Flutter plugins, Python packages, Go modules, crates, drivers and lists of downloads. No test uses the network."""
+
+import io
+import json
+import tarfile
+
+from portwright.check import render_check
+from portwright.frameworks.flutter import plugin_problem
+from portwright.sources import release_state
+from portwright.suggest import suggest
+from tests.pe_files import make_pe
+from tests.test_frameworks import csproj
+from tests.test_lookups import LookupTests as Base, package, wheels
+
+PLUGINS = 'list(APPEND FLUTTER_PLUGIN_LIST\n  {}\n)\n\nlist(APPEND FLUTTER_FFI_PLUGIN_LIST\n)\n'
+LOCK = 'packages:\n  {0}:\n    dependency: "direct main"\n    description:\n      name: {0}\n      url: "https://pub.dev"\n    source: hosted\n    version: "{1}"\nsdks:\n  dart: ">=3.0.0"\n'
+FLUTTER_JOB = '''on: push
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: {}
+      - run: flutter build windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-x64
+          path: build/windows/x64/runner/Release
+'''
+
+
+def plugin(**files):
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode='w:gz') as archive:
+        for name, content in files.items():
+            item = tarfile.TarInfo(name.replace('__', '/').replace('_dll', '.dll').replace('_txt', '.txt'))
+            item.size = len(content)
+            archive.addfile(item, io.BytesIO(content))
+    return data.getvalue()
+
+
+class PartTests(Base):
+    # Only the tests of this class, not the ones that it inherits its helpers from.
+    def flutter(self, name='player', version='1.0.0', job=''):
+        self.write('pubspec.yaml', 'name: sample\n')
+        self.write('windows/runner/main.cpp', 'int main() {}\n')
+        self.write('windows/runner/CMakeLists.txt', 'add_executable(sample WIN32 main.cpp)\n')
+        self.write('lib/main.dart', 'void main() {}\n')
+        self.write('windows/flutter/generated_plugins.cmake', PLUGINS.format(name))
+        self.write('pubspec.lock', LOCK.format(name, version))
+        if job:
+            self.write('.github/workflows/build.yml', job)
+
+    def parts(self, report, code):
+        return [(item['level'], item['title']) for item in report['findings'] if item['code'] == code]
+
+    # Flutter
+
+    def test_flutter_app(self):
+        self.flutter(job=FLUTTER_JOB.format('3.50.4'))
+        report = self.public()
+        self.assertEqual((report['route'], report['app']['name'], list(self.levels(report))), ('add-target', 'Flutter', ['add-flutter-target']))
+        self.flutter(job=FLUTTER_JOB.format('3.41.2'))
+        self.assertEqual(self.parts(self.public(), 'flutter-too-old'), [('action', 'Flutter 3.41 builds only x64 apps for Windows')])
+        self.flutter(job=FLUTTER_JOB.format('3.50.4').replace('windows-latest', 'windows-11-arm'))
+        self.assertEqual(self.public()['route'], 'publish')
+
+    def test_flutter_build_job(self):
+        self.flutter(job=FLUTTER_JOB.format('3.50.4'))
+        diff = suggest(str(self.root), ci=True)['diff']
+        self.assertIn('+          git clone --depth 1 --branch "3.50.4" https://github.com/flutter/flutter.git', diff)
+        self.assertIn('+          path: build/windows/arm64/runner/Release', diff)
+        self.assertNotIn('+      - uses: subosito', diff)
+        self.flutter(job=FLUTTER_JOB.format('3.29.x'))
+        result = suggest(str(self.root), ci=True)
+        self.assertIn('--branch "stable"', result['diff'])
+        self.flutter(job=FLUTTER_JOB.format('3.29.3'))
+        self.assertIn('Flutter 3.29.3, which has no Arm64 tools', ' '.join(suggest(str(self.root), ci=True)['steps']))
+        # A version that is kept in another file cannot be cloned by name.
+        self.flutter(job=FLUTTER_JOB.format('x').replace('flutter-version: x', 'flutter-version-file: pubspec.yaml'))
+        result = suggest(str(self.root), ci=True)
+        self.assertIn('+      - uses: subosito', result['diff'])
+        self.assertIn('Flutter has no ready-made download', ' '.join(result['steps']))
+
+    def test_flutter_plugins_from_the_package_site(self):
+        self.flutter()
+        old, new = (f'https://pub.dev/api/archives/player-{version}.tar.gz' for version in ('1.0.0', '2.0.0'))
+        x64, both = plugin(windows__player_dll=make_pe('x64')), plugin(windows__x64__player_dll=make_pe('x64'), windows__arm64__player_dll=make_pe('arm64'))
+        latest = {'https://pub.dev/api/packages/player': {'latest': {'version': '2.0.0'}}}
+        self.addCleanup(setattr, type(self.public() and self.source), 'archives', False)
+        type(self.source).archives = True
+        for answers, route, code in (({old: both}, 'add-target', None), ({old: x64, new: x64, **latest}, 'dependency', 'plugin-without-arm64'),
+                                     ({old: x64, new: both, **latest}, 'add-target', 'package-too-old'), ({}, 'add-target', None), ({old: b'not an archive'}, 'add-target', None)):
+            with self.subTest(route=route, code=code):
+                report = self.public(answers)
+                self.assertEqual(report['route'], route)
+                self.assertEqual({'plugin-without-arm64', 'package-too-old'} & set(self.levels(report)), {code} - {None})
+        self.assertIn('It brings player.dll for x64 only.', render_check(self.public({old: x64, new: x64, **latest})))
+
+    def test_flutter_plugins_without_the_network(self):
+        self.flutter('firebase_core', '3.0.0')
+        self.assertEqual(self.public()['route'], 'dependency')
+        self.flutter('record_windows', '0.7.1')
+        self.assertEqual(self.levels(self.public())['package-too-old'], 'action')
+        self.flutter('record_windows', '1.0.0')
+        self.assertNotIn('package-too-old', self.levels(self.public()))
+        # One file can be replaced after the build, so nobody has to wait for a new version.
+        self.flutter('media_kit_libs_windows_audio', '1.0.9')
+        self.assertEqual(self.public()['route'], 'add-target')
+        # A fork or a copy in the repository is not the version from the package site.
+        self.flutter('firebase_core', '3.0.0')
+        self.write('pubspec.lock', LOCK.format('firebase_core', '3.0.0').replace('source: hosted', 'source: git'))
+        self.assertEqual(self.public()['route'], 'add-target')
+
+    def test_plugin_in_the_repository(self):
+        self.flutter()
+        self.write('pubspec.lock', 'packages:\n  player:\n    dependency: "direct main"\n    description:\n      path: "packages/player"\n      relative: true\n    source: path\n    version: "1.0.0"\n')
+        self.write('packages/player/windows/CMakeLists.txt', 'file(DOWNLOAD "https://example.com/player-win64.7z" player.7z)\n')
+        self.assertEqual(self.parts(self.public(), 'plugin-without-arm64'), [('action', "The project's own plugin player supports only x64")])
+
+    def test_what_makes_a_plugin_x64_only(self):
+        for text, problem in (('target_link_libraries(p PRIVATE "${SDK}/libs/x64/sdk.lib")', 'such as sdk.lib'), ('set(LIBS "${ROOT}/x86_64")', 'x64 only'),
+                              ('if(NOT x64)\nmessage(FATAL_ERROR "Only x64 is supported")\nendif()', 'stops on any other'),
+                              ('file(DOWNLOAD https://a.b/mpv-dev-x86_64.7z x)', 'It downloads mpv-dev-x86_64.7z.'),
+                              # A name that follows the processor, a build that knows Arm64, and a comment.
+                              ('file(DOWNLOAD https://a.b/sdk-${ARCH}.zip x)', ''), ('set(LIBS "${ROOT}/x64")\nif(ARM64)\nset(LIBS "${ROOT}/arm64")\nendif()', ''), ('# libs/x64/sdk.lib', '')):
+            with self.subTest(text=text):
+                result = plugin_problem({'windows/CMakeLists.txt': text.encode()})
+                self.assertTrue(problem in result if problem else not result, result)
+
+    def test_flutter_plugin_project_is_not_an_app(self):
+        self.write('pubspec.yaml', 'name: sample\n')
+        self.write('windows/CMakeLists.txt', 'add_executable(sample_test test.cpp)\n')
+        self.assertIsNone(self.public()['app'])
+
+    # Python
+
+    def test_python_app_that_runs_from_source(self):
+        self.write('main.py', 'print(1)\n')
+        self.write('requirements.txt', 'demo==1.0\n')
+        ready = {'https://pypi.org/pypi/demo/json': wheels('1.0', 'win_amd64', 'win_arm64')}
+        report = self.public(ready)
+        self.assertEqual((report['route'], report['smallest_change'], report['app']['app']), ('setting', 'Run it with Arm64 Python', 'main.py'))
+        report = self.public({'https://pypi.org/pypi/demo/json': wheels('2.0', 'win_amd64', 'win_arm64', older={'1.0': ['win_amd64']})})
+        self.assertEqual(report['smallest_change'], 'Run it with Arm64 Python, and change 1 package')
+        self.assertEqual(self.public({'https://pypi.org/pypi/demo/json': wheels('1.0', 'win_amd64')})['route'], 'dependency')
+        self.assertEqual(self.public(ready, assets={'Sample-setup.exe': make_pe('x64')})['route'], 'add-target')
+        # Helper scripts do not make a project written in another language a Python app.
+        for number in range(3):
+            self.write(f'src/{number}.kt', 'fun main() {}\n')
+        self.assertEqual(self.public(ready)['route'], 'unknown')
+
+    def test_exact_version_in_another_file(self):
+        self.write('main.py', 'print(1)\n')
+        self.write('pyproject.toml', '[project]\nname = "sample"\ndependencies = ["demo"]\n')
+        self.write('app/requirements.txt', 'demo==1.0\n')
+        report = self.public({'https://pypi.org/pypi/demo/json': wheels('2.0', 'win_amd64', 'win_arm64', older={'1.0': ['win_amd64']})})
+        self.assertEqual(self.levels(report)['wheel-too-old'], 'action')
+
+    def test_packages_that_the_project_leaves_out_on_arm64(self):
+        self.write('main.py', 'print(1)\n')
+        self.write('requirements.txt', 'demo; platform_machine != "ARM64"\nlinux_only; sys_platform == "linux"\n')
+        address = 'https://pypi.org/pypi/demo/json'
+        self.assertIn('wheel-now-available', self.levels(self.public({address: wheels('2.0', 'win_amd64', 'win_arm64')})))
+        # A package that has no Windows files at all is not ready either.
+        for platforms in (['win_amd64'], ['manylinux_2_28_x86_64']):
+            report = self.public({address: wheels('2.0', *platforms)})
+            self.assertEqual(self.parts(report, 'left-out-on-arm'), [('review', 'The project leaves out 1 package on Arm64: demo')])
+
+    def test_library_that_a_python_app_downloads(self):
+        self.write('main.py', 'print(1)\n')
+        self.write('setup_files.py', 'url = (\n    f"https://github.com/maker/libdemo-py/releases/download/{tag}/"\n    f"libdemo-py_{version}_win64.zip"\n)\n')
+        releases = 'https://api.github.com/repos/maker/libdemo-py/releases?per_page=6'
+        self.assertEqual(self.public({releases: [{'assets': [{'name': 'libdemo-py_1_win64.zip'}, {'name': 'libdemo-py_1_macos-arm64.zip'}]}]})['route'], 'dependency')
+        self.assertIn('arm64-download', self.levels(self.public({releases: [{'assets': [{'name': 'libdemo-py_1_win64.zip'}, {'name': 'libdemo-py_1_win-arm64.zip'}]}]})))
+
+    # Rust and Go
+
+    def test_checking_the_code_is_not_building_it(self):
+        self.write('Cargo.toml', '[package]\nname = "sample"\nversion = "1.0.0"\n')
+        self.write('src/main.rs', 'fn main() {}\n')
+        job = 'jobs:\n  arm:\n    runs-on: windows-latest\n    steps:\n      - uses: dtolnay/rust-toolchain@stable\n        with:\n          targets: aarch64-pc-windows-msvc\n      - run: cargo {} --target aarch64-pc-windows-msvc\n'
+        for command, route in (('check', 'add-target'), ('clippy', 'add-target'), ('build --release', 'publish')):
+            self.write('.github/workflows/ci.yml', job.format(command))
+            self.assertEqual(self.public()['route'], route, command)
+
+    def test_crates_that_decide_the_matter(self):
+        self.write('Cargo.toml', '[package]\nname = "sample"\nversion = "1.0.0"\n')
+        self.write('src/main.rs', 'fn main() {}\n')
+        for name, version, code, route in (('v8', '130.0.7', 'package-too-old', 'add-target'), ('v8', '145.0.0', None, 'add-target'), ('ring', '0.17.8', None, 'add-target'),
+                                           ('ring', '0.16.20', 'package-too-old', 'add-target'), ('glslopt', '0.1.14', 'package-without-arm64', 'dependency')):
+            self.write('Cargo.lock', f'[[package]]\nname = "{name}"\nversion = "{version}"\n')
+            report = self.public()
+            self.assertEqual((report['route'], {'package-too-old', 'package-without-arm64'} & set(self.levels(report))), (route, {code} - {None}), (name, version))
+
+    def test_go_module_with_an_x64_library(self):
+        self.write('go.mod', 'module sample\n\nrequire (\n\tgithub.com/confluentinc/confluent-kafka-go/v2 v2.16.1\n)\n')
+        self.write('main.go', 'package main\n\nfunc main() {}\n')
+        self.write('.goreleaser.yml', 'builds:\n  - goos: [windows]\n    goarch: [arm64]\n')
+        address = 'https://api.github.com/repos/confluentinc/confluent-kafka-go/contents/kafka/librdkafka_vendor'
+        # "darwin_arm64" also ends in "win_arm64".
+        self.assertEqual(self.public({address: [{'name': 'librdkafka_darwin_arm64.a'}, {'name': 'librdkafka_windows.a'}]})['route'], 'dependency')
+        self.assertEqual(self.public({address: [{'name': 'librdkafka_windows_arm64.a'}]})['route'], 'publish')
+        self.write('go.mod', 'module sample\n\nrequire github.com/confluentinc/confluent-kafka-go/v2 v2.16.1 // indirect\n')
+        self.assertEqual(self.public()['route'], 'publish')
+
+    # Drivers, lists of downloads and names
+
+    def test_library_that_needs_its_own_driver(self):
+        self.write('Makefile', 'sample.exe: main.c\n\tgcc main.c -lWinDivert\n')
+        self.write('main.c', '#include "windivert.h"\nint main(void) { return 0; }\n')
+        for name in ('one.c', 'two.c'):
+            self.write(name, 'int value;\n')
+        self.assertEqual((self.public()['route'], self.levels(self.public())['driver-without-arm64']), ('dependency', 'blocker'))
+        releases = 'https://api.github.com/repos/basil00/windivert/releases?per_page=6'
+        self.assertNotIn('driver-without-arm64', self.levels(self.public({releases: [{'assets': [{'name': 'WinDivert-3.0-arm64.zip'}]}]})))
+
+    def test_list_of_downloads(self):
+        self.write('package.json', json.dumps({'name': 'sample', 'devDependencies': {'electron': '40.0.0', 'electron-builder': '26.0.0'}, 'build': {'win': {'target': 'nsis'}}}))
+        def listed(address, **systems):
+            return json.dumps({'native': {name.replace('_', '-'): {'url': f'{address}/{file}'} for name, file in systems.items()}})
+        own, github = 'https://example.com', 'https://github.com/maker/part/releases/download/v1'
+        releases = 'https://api.github.com/repos/maker/part/releases?per_page=6'
+        for text, answers, code in (
+            (listed(own, win32_x64='a.zip', darwin_arm64='b.zip'), {}, 'download-without-arm64'),
+            (listed(own, win32_x64='a.zip', win32_arm64='c.zip', darwin_arm64='b.zip'), {}, None),
+            (listed(own, win32_x64='a.zip', darwin_x64='b.zip'), {}, None),
+            # Its releases show whether another project has one.
+            (listed(github, win32_x64='a-win-x64.zip', darwin_arm64='b.zip'), {releases: [{'assets': [{'name': 'a-win-arm64.zip'}]}]}, 'listed-downloads'),
+            (listed(github, win32_x64='a-win-x64.zip', darwin_arm64='b.zip'), {releases: [{'assets': [{'name': 'a-win-x64.zip'}]}]}, 'download-without-arm64'),
+            # A separate program can run emulated.
+            (listed(own, win32_x64='tool.exe', darwin_arm64='tool'), {}, 'listed-downloads'),
+            ('{"win32-x64": "https://a.b", ', {}, None),
+        ):
+            with self.subTest(text=text):
+                self.write('native.lock.json', text)
+                self.assertEqual({'download-without-arm64', 'listed-downloads'} & set(self.levels(self.public(answers))), {code} - {None})
+
+    def test_installer_that_loses_its_programs(self):
+        self.write('package.json', json.dumps({'name': 'sample', 'devDependencies': {'electron': '40.0.0', 'electron-builder': '^26.0.0'}, 'build': {'win': {'target': [{'target': 'nsis', 'arch': ['x64', 'arm64']}]}}}))
+        locks = {'package-lock.json': '{{"lockfileVersion": 3, "packages": {{"node_modules/electron-builder": {{"version": "{}"}}}}}}',
+                 'pnpm-lock.yaml': "packages:\n  electron-builder@{}:\n    resolution: {{}}\n", 'yarn.lock': 'electron-builder@^26.0.0:\n  version "{}"\n'}
+        for name, text in locks.items():
+            for version, expected in (('26.15.3', True), ('26.15.6', False), ('26.14.0', False)):
+                self.write(name, text.format(version))
+                self.assertEqual('installer-loses-files' in self.levels(self.public()), expected, (name, version))
+            self.write(name, text.format('26.15.3'))
+            self.assertEqual(self.public(assets={'Sample-Setup-arm64.exe': make_pe('x86')})['route'], 'setting')
+            self.assertEqual(self.public(assets={'Sample-arm64.zip': package(Sample=make_pe('arm64'))})['route'], 'already-shipping')
+            (self.root / name).unlink()
+        self.write('package-lock.json', locks['package-lock.json'].format('26.15.3'))
+        self.write('.github/workflows/build.yml', 'env:\n  ELECTRON_BUILDER_7Z_FILTER: BCJ\n')
+        self.assertNotIn('installer-loses-files', self.levels(self.public()))
+
+    def test_names_of_arm64_downloads(self):
+        for name, expected in (('app-win64-arm-1.0.exe', 'labelled'), ('App-1.0-windows-arm-64.zip', 'labelled'), ('app-windows-arm.exe', 'labelled'), ('app-win-arm64.exe', 'labelled'),
+                               ('app-win64-army.exe', 'not-labelled'), ('app-win64.exe', 'not-labelled'), ('app-windows-armv7.exe', 'not-labelled')):
+            self.assertEqual(release_state({'assets': [{'name': name}]})['state'], expected, name)
+
+    def test_workflow_that_calls_another_one(self):
+        self.write('CMakeLists.txt', 'project(sample)\nadd_executable(editor main.cpp)\n')
+        self.write('main.cpp', 'int main() {}\n')
+        self.write('.github/workflows/all.yml', 'jobs:\n  build:\n    strategy:\n      matrix:\n        os: [windows-latest, windows-11-arm]\n    uses: ./.github/workflows/one.yml\n    with:\n      os: ${{ matrix.os }}\n')
+        self.assertEqual(self.public()['route'], 'add-target')
+        self.write('.github/workflows/one.yml', "jobs:\n  build:\n    runs-on: ${{ inputs.os }}\n    steps:\n      - run: cmake -A x64 .\n        if: inputs.os == 'windows-latest'\n      - run: cmake -A $platform .\n        if: inputs.os == 'windows-11-arm'\n")
+        self.assertEqual(self.public()['route'], 'publish')
+
+    def test_library_with_a_folder_for_each_processor(self):
+        self.write('CMakeLists.txt', 'project(sample)\nadd_executable(editor main.cpp)\n')
+        self.write('src/math/arch/AVX/Complex.h', '#include <immintrin.h>\n')
+        self.assertEqual(self.public()['route'], 'code')
+        self.write('src/math/arch/NEON/Complex.h', '#include <arm_neon.h>\n')
+        self.assertEqual(self.public()['route'], 'add-target')
+
+    def test_blockers_of_an_app_that_ships(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'], '  <ItemGroup><PackageReference Include="Grpc.Core" Version="2.46.6" /></ItemGroup>\n'))
+        self.assertEqual(self.public()['route'], 'dependency')
+        report = self.public(assets={'Sample-arm64.zip': package(Sample=make_pe('arm64'))})
+        self.assertEqual((report['route'], self.levels(report)['package-without-arm64']), ('already-shipping', 'review'))
+
+
+for name in [name for name in dir(Base) if name.startswith('test_')]:
+    setattr(PartTests, name, None)
+del Base

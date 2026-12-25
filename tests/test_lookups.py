@@ -32,7 +32,7 @@ class PublicSource(LocalSource):
                                                      for name, data in (assets or {}).items()]} if assets is not None else None
         self.files_by_name = assets or {}
 
-    def look_up(self, urls):
+    def look_up(self, urls, raw=False):
         self.asked += urls
         return {url: self.answers[url] for url in urls if url in self.answers}
 

@@ -3,7 +3,8 @@
 import re
 import tomllib
 
-from .common import THIRD_PARTY, at, build_lines, count, finding, script_lines, technology
+from ..sources import release_state
+from .common import NOT_AN_APP, THIRD_PARTY, at, build_lines, count, finding, script_lines, simple, technology
 
 PACKAGER = re.compile(r"(?<![\w-])(pyinstaller|nuitka|cx[_-]?freeze|py2exe|briefcase|pynsist)(?![\w-])", re.I)
 CHECKED = "25 December 2026"
@@ -23,16 +24,18 @@ LOCKS = re.compile(r"(^|/)(uv|poetry|pdm)\.lock$")
 # Requirements of the project's own checks and documents, or of another system.
 NOT_SHIPPED = re.compile(r"(?<![a-z])(dev\w*|tests?|testing|docs?|documentation|(py)?lint\w*|flake8|mypy|sphinx|vulture|tox|check\w*|typing|types|ci|bench\w*|linux|mac(os)?|osx|darwin|unix|android|colab|docker|server)(?![a-z])", re.I)
 EXTRAS = re.compile(r"\b(?:pip|uv|pipx)\b.{0,150}?(?:\.|\w)[\"']?\[([\w, -]+)\]|(?:--(?:extras?|group)|-E)[= ](?:[\"']([\w, -]+)[\"']|([\w,-]+))|--all-extras")
-MAX_LOOKUPS = 60
+MAX_LOOKUPS = 150
+CODE = re.compile(r"\.(pyw?|java|kt|[cm]?[jt]sx?|vue|svelte|c|cc|cpp|cxx|h|hpp|cs|vb|fs|go|rs|ahk|au3|lua|php|rb|swift|dart|pas|dpr|bas|ps1)$", re.I)
+NOT_INSTALLED = "Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure."
 # Other requirement files, such as requirements-pyqt5.txt, are often alternatives.
 MAIN_REQUIREMENTS = re.compile(r"(^|/)(requirements([-_.](win\w*|app|main|base|build|gui|prod\w*|release|runtime))?\.(txt|in)|pyproject\.toml)$", re.I)
 
 
-def _outside(marker):
-    """Whether an environment marker excludes Windows, or excludes Arm64."""
+def _outside(marker, processor=("arm64", "aarch64")):
+    """Whether an environment marker excludes Windows, or excludes this processor."""
     def excluded(term):
         for name, operator, value in re.findall(r"(sys_platform|platform_system|os_name|platform_machine)\s*(==|!=)\s*[\"']+(\w+)", term):
-            here = value.lower() in ("arm64", "aarch64") if name == "platform_machine" else value.lower() in ("win32", "windows", "nt")
+            here = value.lower() in processor if name == "platform_machine" else value.lower() in ("win32", "windows", "nt")
             if (operator == "==") != here:
                 return True
         return False
@@ -68,13 +71,23 @@ def _wheels(files):
 
 def _direct(source, declared, extras_used=()):
     """Packages that the app asks for, as {name: (spelling, pinned version, evidence)}."""
-    found, optional = {}, source.__dict__.setdefault("optional_packages", set())
+    main = source.__dict__.setdefault("main_packages", set())
+    found, optional, left_out = {}, source.__dict__.setdefault("optional_packages", set()), source.__dict__.setdefault("left_out", {})
 
     def add(text, path, line=None):
         match = re.match(r"\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text)
-        if match and not _elsewhere(text):
+        if match:
+            marker = text.partition(";")[2]
             where = {"path": path, "line": line, "excerpt": text.strip()[:160]} if line else at(path, source.read(path), next(part for part in (text, f"{match[1]} =", match[1]) if part in source.read(path)))
-            found.setdefault(_plain(match[1]), (match[1], match[2], where))
+            name = _plain(match[1])
+            if not _outside(marker):
+                # One file can say what the app needs, and another which version is installed.
+                if name not in found or match[2] and not found[name][1]:
+                    found[name] = match[1], match[2], where
+                if MAIN_REQUIREMENTS.search(path):
+                    main.add(name)
+            elif not _outside(marker, ("amd64", "x86_64")):
+                left_out.setdefault(name, (match[1], where))
 
     for path in declared:
         name = path.rsplit("/", 1)[-1]
@@ -158,8 +171,9 @@ def package_findings(source, files, declared) -> list[dict]:
     extras = _installed_extras(source, files)
     direct, locked = _or_nothing(_direct, source, declared, extras), _or_nothing(_locked, source, files, extras)
     state = {name: _wheels(names) for name, (_, names, _) in locked.items()}
+    left_out = {name: item for name, item in source.__dict__.get("left_out", {}).items() if name not in direct}
     names = sorted({name for name in direct if name not in locked} | {name for name, value in state.items() if value != "ready"} | set(direct) & (WITHOUT_ARM64 | ELSEWHERE))
-    urls = {f"https://pypi.org/pypi/{name}/json": name for name in names[:MAX_LOOKUPS]}
+    urls = {f"https://pypi.org/pypi/{name}/json": name for name in [*names[:MAX_LOOKUPS], *sorted(left_out)[:10]]}
     published = {urls[url]: data for url, data in source.look_up(list(urls)).items() if isinstance(data, dict)}
     findings, build = [], []
     certain = any(MAIN_REQUIREMENTS.search(path) for path in declared)
@@ -184,7 +198,7 @@ def package_findings(source, files, declared) -> list[dict]:
         elif name in WITHOUT_ARM64 and latest != "ready" or (latest or used) == "none":
             checked = "PyPI was checked just now." if name in published else f"Checked {CHECKED}." if name in WITHOUT_ARM64 else "The lock file lists none, and no source package."
             fix = f"{checked} Build it from source, or move to a replacement that has one."
-            level = "blocker" if name in locked or not certain or MAIN_REQUIREMENTS.search(where["path"]) else "review"
+            level = "blocker" if name in locked or not certain or name in source.main_packages else "review"
             if name in source.optional_packages and name not in locked:
                 level = "review"
             if NVIDIA.search(name):
@@ -201,7 +215,35 @@ def package_findings(source, files, declared) -> list[dict]:
         listed = ", ".join(name for name, _ in build[:4]) + (f" and {len(build) - 4} more" if len(build) > 4 else "")
         findings.append(finding("wheel-from-source", "review", f"{count(len(build), 'package has', 'packages have')} no Windows Arm64 wheel, but can be built from source",
                                 f"Installing {listed} with Arm64 Python needs the Visual Studio C++ tools.", [where for _, where in build], "dependency"))
+    now = {name: published[name]["info"]["version"] for name in left_out if name in published and any("win_arm64" in item["filename"] for item in published[name].get("urls") or [])}
+    for name, version in sorted(now.items()):
+        findings.append(finding("wheel-now-available", "review", f"{left_out[name][0]} has a Windows Arm64 wheel now, but the project leaves it out on Arm64",
+                                f"Version {version} has one. Remove the condition, then test the feature that uses it.", [left_out[name][1]], "dependency"))
+    rest = [item for name, item in sorted(left_out.items()) if name not in now]
+    if rest:
+        findings.append(finding("left-out-on-arm", "review", f"The project leaves out {count(len(rest), 'package')} on Arm64: {', '.join(name for name, _ in rest[:3])}{f' and {len(rest) - 3} more' if len(rest) > 3 else ''}",
+                                "Find out which features need them, and what the app does without them.", [where for _, where in rest], "dependency"))
     return findings
+
+
+def _script(source, files, code, wanted):
+    """The script that starts an app which runs from source, when most of the code is Python."""
+    written = [path for path in files if CODE.search(path)]
+    if len(code) < len(written) / 2:
+        return None
+    own = [path for path in code if path.count("/") <= 2 and not NOT_AN_APP.search(path) and not THIRD_PARTY.search(path)]
+    def like(path):
+        name = simple(path.rsplit("/", 1)[-1].rpartition(".")[0])
+        return name in {"main", "app", "run", "gui", "launcher", "start"} or len(name) > 3 and wanted.startswith(name)
+
+    own.sort(key=lambda path: (path.count("/"), not like(path), path))
+    own = [path for path in own if like(path) or not path.count("/") and path != "setup.py"][:20]
+    source.prefetch(own)
+    named = [path for path in own if like(path) and not path.count("/") or re.search(r"^if __name__\s*==", source.read(path), re.M)]
+    if named:
+        return named[0]
+    package = [path for path in code if path.endswith("/__main__.py") and path.count("/") <= 2 and not NOT_AN_APP.search(path)]
+    return min(package, key=lambda path: (path.count("/"), path)) if package else None
 
 
 def assess(source, files, repository_name=""):
@@ -220,7 +262,15 @@ def assess(source, files, repository_name=""):
         if match:
             packaged.append(at(path, text, match[0]))
     if not packaged:
-        return technology("python", "Python", "preview", declared, app=None)
+        script = _script(source, files, code, simple(repository_name))
+        if not script:
+            return technology("python", "Python", "preview", declared, app=None)
+        built = any(name.lower().endswith((".exe", ".msi", ".msix", ".msixbundle")) for name in release_state(source.release)["windows"])
+        change = finding("build-on-arm", "action", "No Windows Arm64 build was found", "Make the release download again with Arm64 Python.", [], "target") if built else finding(
+            "run-on-arm", "action", "The app runs from source, so there is nothing to build", "Install Arm64 Python on the Windows on Arm PC. Python for x64 also runs there, but emulated.", [], "setting")
+        result = technology("python", "Python", "preview", [script], (), [change, *package_findings(source, files, declared)], app=script, desktop=False, program=False, fallback=True)
+        result["limits"].append(NOT_INSTALLED if declared else "The project has no list of the packages it needs, so they were not checked.")
+        return result
     packaged.sort(key=lambda item: item["path"] != getattr(source, "chosen", None))
     tool = next((match[1] for item in packaged if (match := PACKAGER.search(item["excerpt"]))), "PyInstaller")
     targets = build_lines(source, files, re.compile(r"windows-11(-vs\d+)?-arm\b|(?<![a-z])win(dows)?[-_]?arm64", re.I))
@@ -245,5 +295,5 @@ def assess(source, files, repository_name=""):
                                         "Check the project's own download index for Arm64 builds.", where, "dependency"))
     findings = list({item["title"]: item for item in findings}.values())
     result = technology("python", f"Python ({tool})", "preview", [item["path"] for item in packaged[:3]], targets, findings, app=packaged[0]["path"], desktop=True, program=True)
-    result["limits"].append("Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.")
+    result["limits"].append(NOT_INSTALLED)
     return result

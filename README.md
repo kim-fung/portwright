@@ -11,7 +11,7 @@
 
 **Portwright finds the smallest change your Windows app needs to run natively on Windows on Arm, and shows you where to make it.**
 
-Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Rust, Go or Python.
+Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Flutter, Rust, Go or Python.
 
 ## See it work
 
@@ -71,7 +71,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 | C++ with Visual Studio | Yes | Adds ARM64 to projects and solutions |
 | .NET and .NET Framework | Yes | Adds the native setting or `win-arm64` |
 | Electron | Yes | Adds Arm64 to electron-builder |
-| Rust, Tauri, Go, packaged Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
+| Flutter, Rust, Tauri, Go, Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
 
 `inspect` works on any Windows app, whatever it's written in. [See what each check covers](docs/quickstart.md#coverage).
 

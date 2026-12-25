@@ -7,6 +7,25 @@ from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_
 
 ARM = re.compile(r"aarch64-pc-windows-(msvc|gnullvm)", re.I)
 INTEL = re.compile(r"x86_64-pc-windows-(msvc|gnu)", re.I)
+CHECKED = "25 December 2026"
+CHECKS = re.compile(r"\bcargo (\+\S+ )?(check|clippy|doc)\b")
+BUILDS = re.compile(r"\b(build|rustc|tauri|bundle|package|wix|dist|publish|xwin|zigbuild|cross|make|just|xtask|run)\b(?!s?[-_]?\w*:)", re.I)
+# The first version with a ready-made library for Windows Arm64, or None. Read from their releases on the date above.
+CRATES = {"ring": ("0.17", "does not build for Windows Arm64"), "v8": ("145", "has no ready-made library for Windows Arm64"), "glslopt": (None, "does not compile for Windows Arm64")}
+
+
+def _only_checks(source, where):
+    """Whether a workflow names the target in a job that checks the code but never builds it."""
+    if not where["path"].startswith(".github/"):
+        return bool(CHECKS.search(where["excerpt"]))
+    lines, number = source.read(where["path"]).splitlines(), where["line"] - 1
+    starts = [index for index, line in enumerate(lines) if re.match(r" {1,4}[\w-]+:\s*(#.*)?$", line)]
+    depth = min((len(lines[index]) - len(lines[index].lstrip()) for index in starts), default=0)
+    starts = [index for index in starts if len(lines[index]) - len(lines[index].lstrip()) == depth]
+    first = max((index for index in starts if index <= number), default=0)
+    job = [line for line in lines[first + 1:min((index for index in starts if index > number), default=len(lines))]
+           if not re.match(r"\s*(#|(-\s*)?(name|key|shared-key):)", line)]
+    return any(CHECKS.search(line) for line in job) and not any(BUILDS.search(CHECKS.sub("", line)) for line in job)
 
 
 def _toml(text):
@@ -53,7 +72,7 @@ def assess(source, files, repository_name=""):
 
     main = choose(source, programs, lambda path: path, score)
     tauri = main.rpartition("/")[0] in windows
-    targets, intel = build_lines(source, files, ARM), script_lines(source, files, INTEL)
+    targets, intel = [item for item in build_lines(source, files, ARM) if not _only_checks(source, item)], script_lines(source, files, INTEL)
     targets = targets or arm_runner_jobs(source, files, re.compile(r"\b(cargo|tauri|rustup)\b|\brust-\w+@", re.I))
     # A Tauri program that is not packaged by itself is often one part of a larger app.
     part = tauri and any(re.search(r'"active"\s*:\s*false', source.read(path)) for path in files if re.search(r"(^|/)tauri\.conf\.json5?$", path) and path.rpartition("/")[0] == main.rpartition("/")[0])
@@ -71,10 +90,15 @@ def assess(source, files, repository_name=""):
                                 intel[:4] or [at(main, source.read(main), "[package]")], "target"))
     for path in (path for path in files if path.rsplit("/", 1)[-1] == "Cargo.lock" and not THIRD_PARTY.search(path)):
         text = source.read(path)
-        for match in re.finditer(r'name = "(ring|openssl-sys)"\r?\nversion = "([^"]+)"', text):
+        for match in re.finditer(r'name = "(ring|v8|glslopt|openssl-sys)"\r?\nversion = "([^"]+)"', text):
             where = [at(path, text, match[0].splitlines()[0])]
-            if match[1] == "ring" and match[2].startswith(("0.16", "0.15", "0.14")):
-                findings.append(finding("package-too-old", "review" if targets else "blocker", f"ring {match[2]} does not build for Windows Arm64", "Update the crates that use it so they need ring 0.17 or later.", where, "dependency"))
+            first, problem = CRATES.get(match[1], ("0", ""))
+            if first is None:
+                findings.append(finding("package-without-arm64", "review" if targets else "blocker", f"{match[1]} {match[2]} {problem}",
+                                        f"Checked {CHECKED}, when 0.1.14 was the newest version. Look for a fixed version, or patch it in your own build.", where, "dependency"))
+            elif [int(part) for part in re.findall(r"\d+", match[2])[:2]] < [int(part) for part in first.split(".")]:
+                findings.append(finding("package-too-old", "review" if targets else "action", f"{match[1]} {match[2]} {problem}",
+                                        f"Update the crates that use it so they need {match[1]} {first} or later.", where, "dependency"))
             elif match[1] == "openssl-sys":
                 findings.append(finding("native-crate", "review", "openssl-sys may need an Arm64 OpenSSL", "Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.", where, "dependency"))
     result = technology("rust", "Tauri (Rust)" if tauri else "Rust", "preview", [main, *(path for path in programs if path != main)],

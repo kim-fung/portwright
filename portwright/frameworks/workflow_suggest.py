@@ -7,14 +7,14 @@ understood stops the suggestion.
 import itertools
 import re
 
-from .common import ARM64, X64_WORD, count
+from .common import ARM64, X64_WORD, count, first_steps
 from ..sources import OTHER_SYSTEM, WINDOWS_WORD
 
 JOB = re.compile(r"^( +)([\"']?)([\w-]+)\2:[ \t]*(#.*)?$")
 RUNNER = re.compile(r"\bwindows-(latest|20\d\d)(-vs\d+)?(?![\w-])")
 ARM_RUNNER = "windows-11-arm"
 BUILD = re.compile(r"\b(cmake|ninja|nmake|msbuild|dotnet (build|publish)|cargo|tauri|pyinstaller|nuitka|cx_freeze|briefcase|go build|goreleaser|wails|make|meson|xmake|scons"
-                   r"|premake5?|qmake|setup\.py|iscc|makensis|electron-builder|electron-forge|build[\w-]*\.(ps1|bat|cmd|py|sh)|(npm|yarn|pnpm|bun)( run)? [\w:-]*(build|dist|make|package)[\w:-]*)\b", re.I)
+                   r"|premake5?|qmake|flutter build|fastforge|setup\.py|iscc|makensis|electron-builder|electron-forge|build[\w-]*\.(ps1|bat|cmd|py|sh)|(npm|yarn|pnpm|bun)( run)? [\w:-]*(build|dist|make|package)[\w:-]*)\b", re.I)
 RELEASES = re.compile(r"action-gh-release|gh release upload|upload-release|release-action|tauri-action", re.I)
 # A second run of these would publish the same version again, or move what the first one published.
 PUBLISHES = re.compile(r"\b(cargo|npm|yarn|pnpm|bun|vsce|ovsx|uv|poetry|flit|hatch) publish|publish-(module|psresource)|nuget(\.exe)?[\"']? push|twine upload|pypi-publish|winget-?create|winget-releaser|choco push"
@@ -51,11 +51,13 @@ PROMPT = re.compile(r"\s*(?:-\s*)?uses:\s*[\"']?(ilammy/msvc-dev-cmd|egor-tensin
 NINJA = re.compile(r"\bmeson (setup|build)|-G[ =]?[\"']?(Ninja|MinGW|Unix)|CMAKE_GENERATOR\S*[:= ]+[\"']?(Ninja|MinGW|Unix)", re.I)
 COMPILER = re.compile(r"vcvars|vsdevcmd|vs-?dev|msvc-dev|vs-shell|clang|msys2|\bCC\b|C(XX)?_COMPILER|TOOLCHAIN_FILE[=:]\s*(?!\S*vcpkg\.cmake)|--?preset|--vsenv", re.I)
 TOOLS = (("actions/setup-python", "The job sets up Python. Python for Windows Arm64 starts at version 3.11."), ("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at version 3.4."),
+         ("flutter-action", "Flutter has no ready-made download for Windows Arm64. Clone version 3.44 or later from GitHub instead of using this action, and check that `dart --version` says windows_arm64. Otherwise the job builds an x64 app without an error."),
          ("setup-msys2", "MSYS2 needs its CLANGARM64 packages. Check that each one exists."),
          ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8. Set `host` to windows_arm64."), ("aqt ", "Qt has Windows Arm64 builds from version 6.8. Use `windows_arm64` as the host for aqt."))
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
 PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
+FLUTTER = (3, 44)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
 
 
@@ -230,6 +232,32 @@ def _for_machine(lines):
             inner = next((line for line in lines[given + 1:last] if line.strip() and not _comment(line)), " " * (depth + 2))
             lines.insert(given + 1, " " * _indent(inner) + "arch: arm64")
     return lines
+
+
+def _with_flutter(block):
+    """Flutter has no ready-made download for Windows Arm64, so its setup action fails there. Clone the same version instead, as LocalSend does."""
+    block, notes = list(block), []
+    for first, last in reversed(_steps(block)):
+        step = block[first:last]
+        text = "\n".join(_code(step))
+        if not re.search(r"\buses:\s*[\"']?subosito/flutter-action@", text):
+            continue
+        version = (_value(step, "flutter-version") or _value(step, "channel") or "stable").strip("\"'")
+        name = _value(step, r"(?:-\s+)?id")
+        if "flutter-version-file" in text or "with: {" in text or name and f"steps.{name}." in "\n".join(block) or not re.fullmatch(r"[\w.-]+|\$\{\{\s*[\w.-]+\s*\}\}", version):
+            continue
+        if re.search(r"(^|\.)x$|^any$", version):
+            version = "stable"
+        elif (number := re.match(r"(\d+)\.(\d+)", version)) and (int(number[1]), int(number[2])) < FLUTTER:
+            notes.append(f"The job uses Flutter {version}, which has no Arm64 tools for Windows. Update it to {FLUTTER[0]}.{FLUTTER[1]} or later first.")
+        depth = " " * _indent(step[0])
+        condition = next((line.strip().removeprefix("- ") for line in _code(step) if re.match(r"\s*(-\s+)?if:", line)), None)
+        block[first:last] = [f"{depth}- name: Set up Flutter for Arm64", *([f"{depth}  {condition}"] if condition else []), f"{depth}  shell: pwsh", f"{depth}  run: |", *(f"{depth}    {line}" for line in (
+            f'git clone --depth 1 --branch "{version}" https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\\flutter"',
+            '"$env:RUNNER_TEMP\\flutter\\bin" >> $env:GITHUB_PATH',
+            '$dart = & "$env:RUNNER_TEMP\\flutter\\bin\\dart.bat" --version 2>&1 | Out-String',
+            "if ($dart -notmatch 'windows_arm64') { throw \"This version of Flutter has no Arm64 tools: $dart\" }"))]
+    return block, notes
 
 
 def _named_apart(block):
@@ -445,9 +473,8 @@ def suggest(source, files, report, unchanged=False):
     steps += _unset(source, files, lines, new if how == "job" else block, how)
     if unchanged:
         steps.insert(0, "Make the change that `suggest` gives without --ci first. This job builds the project as it is, so on its own it may give you an x64 app.")
-    if any(item["level"] == "blocker" for item in report["findings"]):
-        steps.insert(0, "Sort out the blockers listed above. The build will stop on them.")
-    steps += [note for tool, note in TOOLS if any(tool in line for line in _code(block))]
+    steps[:0] = first_steps(report["findings"], "Otherwise the build stops on them.")
+    steps += [note for tool, note in TOOLS if any(tool in line for line in _code(new if how == "job" else block))]
     text = "\n".join(_code(block))
     if how != "entry" and NINJA.search(text) and not COMPILER.search(text):
         steps.append("The job lets CMake find a compiler. On GitHub's Windows Arm64 machine that is GCC for x64. Run `vcvarsall.bat arm64` first, or name the compiler.")
@@ -563,7 +590,7 @@ def _copy_job(source, files, lines, name, first, last):
         a, b = _region(copy, key)
         for number in range(a, b):
             copy[number] = _own_value(copy[number], "name", " (Arm64)") if key == "name" else _own_value(_own_value(copy[number], "concurrency"), "group")
-    copy = _named_apart(_for_machine(copy))
+    copy, notes = _with_flutter(_named_apart(_for_machine(copy)))
     fresh = [(key, _convert(line)) for key, line in _shared(lines) if _convert(line) != line and not re.search(rf"^\s+{re.escape(key)}:", "\n".join(copy[slice(*_region(copy, "env"))]), re.M)]
     if fresh:
         # The whole workflow shares these. The copy gets its own values.
@@ -574,7 +601,7 @@ def _copy_job(source, files, lines, name, first, last):
         if b and not re.match(r"\s*env:\s*(#.*)?$", copy[a]):
             raise ValueError(f"The job {name} writes `env` on one line, which Portwright can't extend safely.")
         copy[place:place] = [*([] if b else [" " * depth + "env:"]), *(" " * inner + line.strip() for _, line in fresh)]
-    steps = []
+    steps = notes
     if skipped:
         titles = [f"`{_title(block[a:b])}`" for a, b in skipped]
         steps.append(f"The copy leaves out {', '.join(titles[:4])}{f' and {len(titles) - 4} more' if len(titles) > 4 else ''}, because two jobs would then publish or announce the same version twice. If your release needs the Arm64 file, let the job {name} collect it.")

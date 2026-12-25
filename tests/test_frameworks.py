@@ -710,9 +710,11 @@ class FrameworkTests(unittest.TestCase):
         self.write('Media/Media.csproj', csproj(['<TargetFramework>net8.0-windows</TargetFramework>'], old.format('')))
         self.assertEqual((self.check()['route'], self.codes('review')), ('add-target', ['package-too-old']))
         self.write('App/App.csproj', csproj(app, '  <ItemGroup><ProjectReference Include="..\\Media\\Media.csproj" /></ItemGroup>\n'))
-        self.assertEqual((self.check()['route'], self.codes('blocker')), ('dependency', ['package-too-old']))
+        report = self.check()
+        self.assertEqual((report['route'], report['smallest_change'], self.codes('blocker')), ('add-target', 'Add an Arm64 build target, and change 1 package', []))
+        self.assertIn('package-too-old', self.codes('action'))
         self.write('Media/Media.csproj', csproj(['<TargetFramework>net8.0-windows</TargetFramework>'], old.format("Condition=\"'$(RuntimeIdentifier)' != 'win-arm64'\" ")))
-        self.assertEqual(self.codes('blocker'), [])
+        self.assertNotIn('package-too-old', self.codes('action'))
 
     def test_odd_property_layouts(self):
         self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
@@ -800,9 +802,11 @@ class FrameworkTests(unittest.TestCase):
                  '    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="9.0.0" />\n  </ItemGroup>\n')
         properties = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']
         self.write('App.csproj', csproj(properties, items.format('3.0.20')))
-        self.assertEqual((self.check()['route'], self.codes('blocker')), ('dependency', ['package-too-old']))
+        self.assertEqual((self.check()['route'], self.codes('blocker')), ('add-target', []))
+        self.assertIn('package-too-old', self.codes('action'))
+        self.assertIn('Make the package changes listed above', suggest(str(self.root))['steps'][0])
         self.write('App.csproj', csproj(properties, items.format('3.0.23.1')))
-        self.assertEqual(self.codes('blocker'), [])
+        self.assertNotIn('package-too-old', self.codes())
         self.write('App.csproj', csproj(properties, '  <ItemGroup><PackageReference Include="Magick.NET-Q16-x64" Version="14.0.0" /></ItemGroup>\n'))
         self.assertEqual(self.codes('blocker'), ['x64-only-package'])
 
@@ -819,7 +823,9 @@ class FrameworkTests(unittest.TestCase):
         for package, version in (('CefSharp.Wpf', '120.1.80'), ('System.Data.SQLite', '1.0.119')):
             self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net48</TargetFramework>'],
                                             f'  <ItemGroup><PackageReference Include="{package}" Version="{version}" /></ItemGroup>\n'))
-            self.assertEqual(self.codes('blocker'), ['package-too-old'], package)
+            self.assertIn('package-too-old', self.codes('action'), package)
+            with self.assertRaisesRegex(ValueError, 'The app works today because it runs emulated'):
+                suggest(str(self.root))
 
     # Choosing the app
 
@@ -902,7 +908,7 @@ class FrameworkTests(unittest.TestCase):
         self.write('.github/workflows/release.yml', 'jobs:\n  x:\n    - target: x86_64-pc-windows-msvc\n')
         self.assertEqual((self.check()['route'], self.codes()), ('add-target', ['add-rust-target']))
         self.write('Cargo.lock', '[[package]]\nname = "ring"\nversion = "0.16.20"\n')
-        self.assertEqual(self.check()['route'], 'dependency')
+        self.assertEqual((self.check()['route'], self.codes('action')), ('add-target', ['add-rust-target', 'package-too-old']))
         self.write('.github/workflows/release.yml', '    - target: aarch64-pc-windows-msvc\n')
         self.assertEqual(self.check()['route'], 'publish')
         with self.assertRaisesRegex(ValueError, 'already builds for Windows Arm64'):

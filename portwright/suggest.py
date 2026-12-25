@@ -18,6 +18,8 @@ def _diff(path, before, after):
 
 
 def suggest(target: str, app: str | None = None) -> dict:
+    if not Path(target).is_dir():
+        raise ValueError("`suggest` needs a folder on this computer. Clone the repository first.")
     source = LocalSource(Path(target))
     source.chosen = choice(source, app)
     report = check_source(source)

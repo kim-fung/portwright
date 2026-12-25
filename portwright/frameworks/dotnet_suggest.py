@@ -3,7 +3,7 @@
 import re
 
 from ..pe import manifest_opts_in
-from .dotnet import Project, applies_to_anycpu, framework_state, manifest_path, pinned, publish_command
+from .dotnet import Project, applies_to_anycpu, framework_state, manifest_path, pinned, publish_command, shared_settings
 
 SETTING = '<supportedArchitectures xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">amd64 arm64</supportedArchitectures>'
 
@@ -83,7 +83,8 @@ def _verify(source, files, project, texts):
         names = [name for name in ("PlatformTarget", "Prefer32Bit", "PreferNativeArm64", "ApplicationManifest") if project.build(None, "AnyCPU", texts).value(name) is None]
         if not names:
             raise ValueError(f"{last('PreferNativeArm64', 'false')}: PreferNativeArm64 is turned off again after the change. Remove that first.")
-        raise ValueError(f"{path}: {' and '.join(names)} {'depend' if len(names) > 1 else 'depends'} on a condition or an imported file, "
+        names = " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+        raise ValueError(f"{path}: {names} {'depend' if ' and ' in names else 'depends'} on a condition or an imported file, "
                          "so the result cannot be proven. Make the change by hand, then run `portwright inspect` on the build.")
     for name in project.configurations:
         state = framework_state(project, files, project.build(name, "AnyCPU", texts), read)
@@ -101,8 +102,33 @@ def _verify(source, files, project, texts):
     return emulated
 
 
-def _framework(source, files, project, report):
+def _needs(source, files, project, report):
+    """Refuse a change that would leave the app without something it loads today."""
+    blocker = next((item for item in report["findings"] if item["level"] == "blocker"), None)
+    if blocker:
+        raise ValueError(f"{blocker['title']}. The app works today because it runs emulated. Sort this out first: {blocker['fix']}")
+    seen, queue = {project.path}, [project]
+    while queue:
+        for name in sorted(queue.pop().references - seen):
+            seen.add(name)
+            if name.lower().endswith(".vcxproj"):
+                raise ValueError(f"{name}: the app uses this C++ project, and an Arm64 process cannot load its x64 or x86 build. Add ARM64 to both, or make the change by hand.")
+            if not re.search(r"\.(cs|vb|fs)proj$", name, re.I):
+                continue
+            item = Project(source, name, shared_settings(files), files)
+            queue.append(item)
+            processor = item.build(project.release if project.release in item.configurations else None).value("PlatformTarget")
+            if processor is None:
+                raise ValueError(f"{name}: the app uses this project, and Portwright cannot tell which processor it is built for. Check that it is AnyCPU, then make the change by hand.")
+            if processor.lower() not in ("", "anycpu"):
+                raise ValueError(f"{name}: the app uses this project, and it is built only for {processor}. Build it as AnyCPU first. A native Arm64 app cannot load it.")
+
+
+def framework_change(source, files, project, report):
     path, text = project.path, _text(source, project.path)
+    if framework_state(project, files, project.build(), source.read)["native"]:
+        raise ValueError(f"{path}: the native setting is already on. `portwright check` lists what else the release needs.")
+    _needs(source, files, project, report)
     if pinned(project)[1]:
         raise ValueError(f"{path}: PlatformTarget names a processor. Change it to AnyCPU first if the app has no x86 or x64 DLLs of its own.")
     for name in ("NoWin32Manifest", "Win32Resource"):
@@ -166,7 +192,7 @@ def _framework(source, files, project, report):
     if any(item["code"] == "solution-without-anycpu" for item in report["findings"]):
         first.append("Add Any CPU to the solution. It does not build the app that way today, so users would not get this change yet.")
     if any(item["code"] == "package-can-force-x86" for item in report["findings"]):
-        release.append("Check that the app is not x86. The .NET SDK builds it that way when a NuGet package brings native DLLs, and this change then has no effect.")
+        release.append("Check that the app is not x86. The .NET SDK can build it that way when a NuGet package brings native DLLs, and this change then has no effect.")
     if emulated:
         release.append(f"Test the {project.release} build. {' and '.join(emulated)} will still run emulated.")
     if wider is not False:
@@ -197,10 +223,12 @@ def _modern(source, project):
 def suggest(source, files, report):
     if report["targets"]:
         raise ValueError("The source already targets Arm64. Build that target and publish it.")
-    shared = {path for path in files if path.rsplit("/", 1)[-1] in ("Directory.Build.props", "Directory.Build.targets")}
-    project = Project(source, report["app"]["app"], shared, files)
+    project = Project(source, report["app"]["app"], shared_settings(files), files)
     if project.family == "framework":
-        return _framework(source, set(files), project, report)
+        return framework_change(source, set(files), project, report)
     if project.family == "modern" or project.family == "outdated" and report["findings"] and report["route"] != "runtime":
-        return _modern(source, project)
+        result = _modern(source, project)
+        if any(item["level"] == "blocker" for item in report["findings"]):
+            result["steps"].insert(0, "Sort out the blockers listed above. The Arm64 app would start, but fail when it needs them.")
+        return result
     raise ValueError(f"{project.path}: no automatic change for this kind of app. `portwright check` lists the steps.")

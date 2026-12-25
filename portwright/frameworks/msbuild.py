@@ -6,7 +6,7 @@ Anything that depends on a value outside those files is reported as unknown (Non
 import posixpath
 import re
 
-from .common import imported_file, parse_xml, read_xml
+from .common import REPOSITORY, imported_file, parse_xml, read_xml
 
 REFERENCE = re.compile(r"\$\((\w+)\)")
 TOKEN = re.compile(r"\s*(?:('[^']*')|(==|!=|\(|\)|!|,)|([^\s'()!=,]+(?:\([^()]*\))?))")
@@ -15,15 +15,20 @@ EMPTY_UNTIL_SET = {
     "platformtarget", "prefer32bit", "prefernativearm64", "applicationmanifest", "nowin32manifest", "win32resource", "outputtype", "targetframework",
     "targetframeworks", "targetframeworkversion", "runtimeidentifier", "runtimeidentifiers", "platforms", "configurations", "outdir", "intdir", "targetname",
 }
+# Imports that come with Visual Studio, the .NET SDK or a NuGet package. They leave these settings alone, apart from the defaults handled below.
+STANDARD_IMPORT = re.compile(r"^\$\((MSBuild(Tools|Extensions|Bin|SDKs|ProjectExtensions|Framework)|VCTargets|VSTools|VSINSTALL|UserRootDir|FSharp|NuGet|Windows\w*Sdk|DevEnvDir)"
+                             r"|(^|/)(\.nuget|packages)/|\$\(\w*packages?(dir|directory|root|path|folder)?\)|(^|/)(Microsoft|Sdk|NuGet|Xamarin|WiX)\.[^/]*$|\.user(\.props)?$", re.I)
+TRUE, FALSE = {"true", "on", "yes", "!false", "!off", "!no"}, {"false", "off", "no", "!true", "!on", "!yes"}
 MAX_CONDITION, MAX_STEPS, MAX_VALUE = 1000, 50_000, 4000
 
 
 def nearest(source, folder, name):
     """The closest file of that name in a folder or its parents. MSBuild stops at the first one."""
-    names = set(source.files)
+    if "settings_files" not in source.__dict__:
+        source.settings_files = {path.casefold(): path for path in source.files if path.casefold().rsplit("/", 1)[-1].startswith("directory.build.")}
     while True:
-        path = posixpath.join(folder, name)
-        if path in names:
+        path = source.settings_files.get(posixpath.join(folder, name).casefold())
+        if path:
             return path
         if not folder:
             return ""
@@ -38,13 +43,15 @@ class Build:
         self.fixed = {"configuration": configuration, "platform": platform}
         self.values = dict(self.fixed)
         self.reading, self.seen, self.steps, self.unset = [], {}, 0, ""
-        root, folder = self._root(path), posixpath.dirname(path)
+        # Imports whose settings are unknown.
+        self.unread = []
+        root = self._root(path)
         if not root:
             return
         imports = " ".join(node.get("Project") for node in root.iter() if node.name == "Import")
         sdk = root.get("Sdk") or any(node.name == "Sdk" or node.name == "Import" and node.get("Sdk") for node in root.children)
         if sdk or re.search(r"Microsoft\.(Common|Cpp\.Default)\.props", imports):
-            self._file(nearest(source, folder, "Directory.Build.props"), True)
+            self._inherited("Directory.Build.props")
         if sdk:
             # The .NET SDK does this before it reads the project.
             if platform.lower() in ("x64", "x86", "arm", "arm64") and self.values.get("platformtarget", "") == "":
@@ -52,13 +59,33 @@ class Build:
             if self.values.get("prefer32bit", "") == "":
                 self.values["prefer32bit"] = "false"
         self._file(path, True)
+        self._finish()
+        name = nearest(source, posixpath.dirname(path), "Directory.Build.rsp")
+        if "directory.build.rsp" in source.outside or name and re.search(r"[-/]p(roperty)?:", source.read(name), re.I):
+            self._unknown("Directory.Build.rsp")
+
+    def _finish(self):
         # By now MSBuild has filled in its own defaults, so "not set" no longer means empty.
         self.unset = None
-        self._file(nearest(source, folder, "Directory.Build.targets"), True)
+        self._inherited("Directory.Build.targets")
+
+    def _inherited(self, name):
+        path = nearest(self.source, posixpath.dirname(self.path), name)
+        if path:
+            self._file(path, True)
+        elif name.lower() in self.source.outside and name not in self.unread:
+            self._unknown(name)
+
+    def _unknown(self, name):
+        """A file that could not be read may set anything. C++ projects keep what is known, because `suggest` lists the file instead."""
+        self.unread.append(name)
+        if not self.path.lower().endswith(".vcxproj"):
+            self.unset = None
+            self.values = {key: value if key in self.fixed else None for key, value in self.values.items()}
 
     def value(self, name):
         """The final value, an empty string when it is not set, or None when it cannot be known."""
-        value = self.values.get(name.lower(), "")
+        value = self.values.get(name.lower(), None if self.unread and not self.path.lower().endswith(".vcxproj") else "")
         return None if self.steps > MAX_STEPS or value is None or "$(" in value else value
 
     def text(self, name):
@@ -103,12 +130,31 @@ class Build:
             elif node.name == "ImportGroup":
                 self._read(node.children, here)
             elif node.name == "Import":
-                self._file(imported_file(self.source, self.files, self._expand(node.get("Project")), self.reading[-1], self.path), here)
+                self._import(node, here)
             elif node.name == "Choose":
                 self._choose(node.children, here)
             elif node.name == "Target":
                 # Runs during the build, if at all.
                 self._read([item for item in node.children if item.name == "PropertyGroup"], None)
+                for item in node.iter():
+                    if item.name == "Output" and item.get("PropertyName"):
+                        self._set(item.get("PropertyName").lower(), "$(unknown)", None)
+
+    def _import(self, node, here):
+        text = self._expand(node.get("Project")).replace("\\", "/")
+        path = imported_file(self.source, self.files, text, self.reading[-1], self.path)
+        if path:
+            self._file(path, here)
+        elif re.search(r"(^|/)Microsoft\.(\w+|Cpp)\.targets$", text, re.I) and self.reading == [self.path]:
+            # The standard build rules read this file. Anything after them in the project comes later.
+            self._finish()
+        elif not node.get("Sdk") and not STANDARD_IMPORT.search(text) and not self._optional(text, node.get("Condition")):
+            self._unknown(node.get("Project"))
+
+    def _optional(self, text, condition):
+        """An import that only happens if its file is there, when the repository has no file of that name."""
+        name = text.rsplit("/", 1)[-1].casefold()
+        return "exists(" in condition.lower() and "*" not in name and not any(path.casefold().rsplit("/", 1)[-1] == name for path in self.source.files)
 
     def _choose(self, branches, applies):
         for branch in branches:
@@ -122,7 +168,8 @@ class Build:
     def _set(self, name, text, applies):
         if applies is False or name in self.fixed:
             return
-        value = self._expand(text)
+        folder = posixpath.dirname(self.reading[-1])
+        value = self._expand(re.sub(r"\$\(MSBuildThisFileDirectory\)[\\/]?", lambda _: REPOSITORY + (folder and folder + "/"), text, flags=re.I))
         if len(value) > MAX_VALUE:
             applies, value = None, ""
         if applies or value == self.values.get(name, ""):
@@ -199,8 +246,15 @@ class Build:
         if tokens and tokens[0] in ("==", "!="):
             equal = tokens.pop(0) == "=="
             right = self._known(tokens.pop(0).strip("'"))
-            return None if left is None or right is None else (left.lower() == right.lower()) == equal
+            return None if left is None or right is None else same(left.lower(), right.lower()) == equal
         return {"true": True, "false": False}.get((left or "").lower())
+
+
+def same(left, right):
+    """MSBuild compares numbers and words such as "on" by what they mean."""
+    if all(re.fullmatch(r"[-+]?\d+(\.\d*)?|[-+]?\.\d+", item) for item in (left, right)):
+        return float(left) == float(right)
+    return (left in TRUE) == (right in TRUE) if {left, right} <= TRUE | FALSE else left == right
 
 
 def both(first, second):

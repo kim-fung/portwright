@@ -220,6 +220,98 @@ class FrameworkTests(unittest.TestCase):
             self.write('build.ps1', line + '\n')
             self.assertEqual(len([item for item in self.check()['findings'] if item['code'] == 'x64-download']), wanted, line)
 
+    def test_settings_from_files_that_are_easy_to_miss(self):
+        app = ['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>']
+        x86 = '<Project>\n  <PropertyGroup>\n    <PlatformTarget>x86</PlatformTarget>\n  </PropertyGroup>\n</Project>\n'
+        root = '<Project>\n  <PropertyGroup>\n    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>\n  </PropertyGroup>\n</Project>\n'
+        above = '$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory), repo.props))\\repo.props'
+        cases = (({'directory.build.props': x86}, '', 'names a processor'), ({'Directory.Build.props': root, 'eng/common.props': x86}, '$(RepoRoot)eng\\common.props', 'names a processor'),
+                 ({'repo.props': x86}, above, 'names a processor'), ({'src/build/cpu.props': x86}, 'build\\*.props', 'depend'), ({}, '$(MSBuildProjectDirectory)\\..\\..\\outside.props', 'depend'),
+                 ({'Directory.Build.rsp': '-p:PlatformTarget=x86\n'}, '', 'depend'))
+        for files, name, reason in cases:
+            for path, text in files.items():
+                self.write(path, text)
+            for extra in ([], ['<PreferNativeArm64>true</PreferNativeArm64>']):
+                self.write('src/App.csproj', csproj([*app, *extra], f'  <Import Project="{name}" />\n' if name else ''))
+                self.assertNotIn('already targets Arm64', self.check()['smallest_change'], name)
+                if not extra:
+                    self.assertNotIn('can write this', render_check(self.check()))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        suggest(str(self.root))
+            for path in files:
+                (self.root / path).unlink()
+        # The same file above the folder that was given.
+        self.write('Directory.Build.props', x86)
+        self.write('src/App.csproj', csproj(app))
+        self.assertIn('parent folder', render_check(check(str(self.root / 'src'))))
+        with self.assertRaisesRegex(ValueError, 'depend'):
+            suggest(str(self.root / 'src'))
+
+    def test_standard_and_optional_imports_do_not_hide_the_answer(self):
+        imports = ('$(MSBuildExtensionsPath)\\$(MSBuildToolsVersion)\\Microsoft.Common.props', '..\\packages\\Fody.6.0.0\\build\\Fody.targets', '$(MSBuildToolsPath)\\Microsoft.CSharp.targets')
+        optional = '  <Import Project="local.props" Condition="Exists(\'local.props\')" />\n'
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'],
+                                        optional + ''.join(f'  <Import Project="{name}" />\n' for name in imports), sdk=False))
+        self.assertIn('can write this', render_check(self.check()))
+        self.apply()
+        self.assertEqual(self.check()['route'], 'publish')
+
+    def test_an_app_keeps_what_it_loads_today(self):
+        app = ['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>', '<PlatformTarget>AnyCPU</PlatformTarget>']
+        uses = '  <ItemGroup>\n    <ProjectReference Include="..\\{0}\\{0}.csproj" />\n  </ItemGroup>\n'
+        library = lambda cpu, more='': csproj(['<TargetFramework>net48</TargetFramework>', f'<PlatformTarget>{cpu}</PlatformTarget>'], more)
+        self.write('App/App.csproj', csproj(app, uses.format('Core')))
+        self.write('Core/Core.csproj', library('AnyCPU', uses.format('Deep')))
+        self.write('Deep/Deep.csproj', library('x86'))
+        report = self.check()
+        self.assertEqual((report['route'], self.codes('action')), ('add-target', ['prefer-native-arm64', 'pinned-library']))
+        self.assertNotIn('can write this', render_check(report))
+        with self.assertRaisesRegex(ValueError, 'Deep/Deep.csproj: .*only for x86'):
+            suggest(str(self.root))
+        self.write('Deep/Deep.csproj', library('AnyCPU'))
+        self.apply()
+        self.write('App/App.csproj', csproj(app, '  <ItemGroup>\n    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />\n  </ItemGroup>\n'))
+        with self.assertRaisesRegex(ValueError, 'has no Windows Arm64 files'):
+            suggest(str(self.root))
+
+    def test_only_the_release_configuration_of_a_solution_counts(self):
+        group = ''.join(f"  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == 'Release|{name}'\">\n    <PlatformTarget>{name}</PlatformTarget>\n  </PropertyGroup>\n" for name in ('AnyCPU', 'x86'))
+        app = ["<Platform Condition=\" '$(Platform)' == '' \">AnyCPU</Platform>", '<OutputType>Exe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
+        self.write('App.csproj', csproj(app, group, sdk=False))
+        old = 'Project("{{0}}") = "App", "App.csproj", "{{1}}"\nEndProject\nGlobal\n\t\t{{1}}.Debug|Any CPU.Build.0 = Debug|Any CPU\n\t\t{{1}}.Release|Any CPU.Build.0 = Release|{}\nEndGlobal\n'
+        new = '<Solution>\n  <Configurations>\n    <Platform Name="Any CPU" />\n  </Configurations>\n  <Project Path="App.csproj">\n    <Platform Solution="{}|*" Project="x86" />\n  </Project>\n</Solution>\n'
+        for name, text, wanted in (('App.sln', old.format('x86'), True), ('App.sln', old.format('Any CPU'), False), ('App.slnx', new.format('Release'), True), ('App.slnx', new.format('Debug'), False)):
+            self.write(name, text)
+            self.assertEqual('solution-without-anycpu' in self.codes('action'), wanted, text)
+            (self.root / name).unlink()
+
+    def test_arm64_that_the_release_does_not_use(self):
+        group = "  <PropertyGroup Condition=\"'$(Configuration)' == '{}'\">\n    <PlatformTarget>{}</PlatformTarget>\n  </PropertyGroup>\n"
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'], group.format('Debug', 'ARM64') + group.format('Release', 'x86'), sdk=False))
+        self.assertEqual(self.check()['route'], 'setting')
+        modern = ['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>']
+        self.write('App.csproj', csproj([*modern, '<Platforms>x64;ARM64</Platforms>', '<RuntimeIdentifier>win-x64</RuntimeIdentifier>']))
+        self.assertIn('RuntimeIdentifier is fixed to win-x64', render_check(self.check()))
+        self.write('App.csproj', csproj([*modern, '<PlatformTarget>x64</PlatformTarget>']))
+        self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: dotnet publish App.csproj -r win-arm64\n')
+        self.assertIn('PlatformTarget is fixed to x64', render_check(self.check()))
+        self.write('App.csproj', csproj(modern))
+        self.write('tool/Tool.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net9.0</TargetFramework>']))
+        self.assertEqual(self.check()['route'], 'publish')
+        for command in ('dotnet publish tool/Tool.csproj -r win-arm64', 'dotnet publish ./tool -r win-arm64', 'Remove-Item out/win-arm64 # dotnet', 'dotnet publish App.csproj -r win-x64 # win-arm64 fails'):
+            self.write('.github/workflows/build.yml', f'jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - name: Build win-arm64 app\n        run: {command}\n')
+            self.assertEqual(self.check()['route'], 'add-target', command)
+
+    def test_long_conditions_are_read_quickly(self):
+        self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>', f"<A Condition=\"'|{' ' * 60000}x\">1</A>"]))
+        start = time.monotonic()
+        self.check()
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_suggest_needs_a_local_folder(self):
+        with self.assertRaisesRegex(ValueError, 'Clone the repository'):
+            suggest('owner/repository')
+
     def test_an_unknown_manifest_leaves_the_result_open(self):
         # two.manifest is used only when the build sets Other, so nobody can tell from the files which one applies.
         extra = "  <PropertyGroup Condition=\"'$(Other)' == '1'\">\n    <ApplicationManifest>two.manifest</ApplicationManifest>\n  </PropertyGroup>\n"
@@ -332,7 +424,10 @@ class FrameworkTests(unittest.TestCase):
 
     def test_framework_setting_must_reach_the_release(self):
         # File Converter: the project has an AnyCPU build, but its solution and installer only use x64.
-        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'], sdk=False))
+        x64 = "  <PropertyGroup Condition=\"'$(Platform)' == 'x64'\">\n    <PlatformTarget>x64</PlatformTarget>\n  </PropertyGroup>\n"
+        x64 = x64.replace('x64', 'AnyCPU') + x64
+        app = ["<Platform Condition=\" '$(Platform)' == '' \">AnyCPU</Platform>", '<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
+        self.write('App/App.csproj', csproj(app, x64, sdk=False))
         self.write('App.sln', solution(('App\\App.csproj', '{1}')))
         report = self.check()
         self.assertEqual((report['route'], self.codes('action')), ('add-target', ['prefer-native-arm64', 'solution-without-anycpu']))
@@ -342,7 +437,11 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual((self.check()['route'], self.codes('action')), ('add-target', ['solution-without-anycpu']))
         with self.assertRaisesRegex(ValueError, 'already on'):
             suggest(str(self.root))
-        self.write('App/App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>'], sdk=False))
+        # The platform can keep the name x64 and still build AnyCPU, as our change to File Converter does.
+        native = x64.replace('>x64<', '>AnyCPU<').replace('  </P', '    <Prefer32Bit>false</Prefer32Bit>\n    <PreferNativeArm64>true</PreferNativeArm64>\n  </P')
+        self.write('App/App.csproj', csproj(app, native, sdk=False))
+        self.assertEqual((self.check()['route'], self.codes('action')), ('publish', []))
+        self.write('App/App.csproj', csproj(app, x64, sdk=False))
         for text in (solution(('App\\App.csproj', '{1}')).replace('Build.0 = Release|x64', 'Build.0 = Release|Any CPU'), solution(('Other.csproj', '{1}'))):
             self.write('App.sln', text)
             self.assertEqual((self.check()['route'], self.codes('action')), ('setting', ['prefer-native-arm64']))

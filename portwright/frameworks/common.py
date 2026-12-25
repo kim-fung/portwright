@@ -26,6 +26,8 @@ CPU_FILE = re.compile(r"(^|[/_.-])(sse\w*|avx\w*|simd|x64|amd64|x86_64|intrin\w*
 BUILD_OUTPUT = re.compile(r"(^|/)(obj|target|bin/((x64|x86|arm64|any ?cpu)/)?(debug|release)|((x64|x86|win32|arm64)/)?(debug|release))/", re.I)
 MAX_NATIVE_READ = 8_000_000
 MAX_XML = 1_000_000
+# Stands for the top folder of the repository in a value that was worked out from $(MSBuildThisFileDirectory).
+REPOSITORY = "$repo/"
 NOT_AN_APP = re.compile(r"(^|[/._-])(unit|g)?(tests?|testing|benchmarks?|samples?|demos?|examples?|playground|fuzz\w*|setup|installer|uninstall\w*|updater)([/._-]|proj|$)"
                         r"|(?-i:[A-Za-z0-9]Tests?)(?=[/._-]|proj|$)|(^|/)_?build\.(cs|vb|fs)proj$", re.I)
 OTHER_SYSTEM_APP = re.compile(r"(?<![a-z])(linux|mac(osx?)?|osx|apple|darwin|android|ios|gtk|cocoa|wasm|browser|n3ds|vita|psp|libretro|baremetal\w*)(?![a-z])", re.I)
@@ -157,10 +159,13 @@ def imported_file(source, files, value, current, path) -> str:
         names.update({item.casefold(): item for item in source.files})
     value = value.replace("\\", "/")
     folders = [posixpath.dirname(current)]
-    above = re.fullmatch(r"\$\(\[MSBuild\]::GetPathOfFileAbove\(['\"]?([\w.]+)['\"]?\s*(,.*)?\)\)", value)
-    if above:
-        # The usual way to continue with the same file in a parent folder.
-        folder = posixpath.dirname(folders[0])
+    above = re.fullmatch(r"\$\(\[MSBuild\]::GetPathOfFileAbove\(['\"]?([\w.]+)['\"]?\s*(,.*)?\)\)", value) or re.fullmatch(
+        r"\$\(\[MSBuild\]::GetDirectoryNameOfFileAbove\(['\"]?\$\(MSBuildThisFileDirectory\)['\"]?\s*,\s*['\"]?([\w.]+)['\"]?\s*()\)\)/+\1", value)
+    if value.startswith(REPOSITORY):
+        value, folders = value[len(REPOSITORY):], [""]
+    elif above:
+        # The usual way to continue with the same file in a parent folder. Without a second argument, the search starts here.
+        folder = posixpath.dirname(folders[0]) if above[2] or above[1].lower() == posixpath.basename(current).lower() else folders[0]
         value, folders = above[1], [folder]
         while folder:
             folder = posixpath.dirname(folder)
@@ -218,7 +223,9 @@ def workflow_targets(path: str, text: str) -> list[dict]:
     return list({entry["line"]: entry for entry in found}.values())
 
 
-NOT_A_BUILD = re.compile(r"!=|(?<!\w)-(ne|notmatch|notlike)\b|(?<!\w)(write-(host|output|warning|error|verbose)|throw|curl|wget|invoke-webrequest|iwr|dotnet test|download)\b"
+NOT_A_BUILD = re.compile(r"!=|(?<!\w)-(ne|notmatch|notlike)\b|(?<!\w)(write-(host|output|warning|error|verbose)|throw|curl|wget|invoke-webrequest|iwr|dotnet test|download|remove-item|rmdir|rm|del|rd)\b"
+                         # The title of a workflow step, rather than a one-word value in a build matrix.
+                         r"|^\s*(-\s*)?name:\s*\S+\s+\S"
                          r"|unsupported|not (yet )?(supported|available)|(?<!\w)echo\b(?!.*>>)", re.I)
 CONDITION = re.compile(r"\s*(-\s*)?(els)?if\b", re.I)
 BUILDS = re.compile(r"\b(dotnet|msbuild|cargo|cmake|pyinstaller|nuitka|cx_freeze|electron-builder|electron-forge|tauri|devenv|ninja|nmake|vcvars\w*|DotNet(Core)?(Publish|Build)|ISCC|vswhere)\b", re.I)
@@ -233,7 +240,9 @@ def build_lines(source, files, pattern) -> list[dict]:
             text = source.read(path)
             workflow = path.lower().endswith((".yml", ".yaml"))
             scripts[path] = _excluded(text) if workflow else set() if BUILDS.search(text) or not path.lower().endswith((".cmd", ".bat", ".ps1")) else None
-        line = item["excerpt"]
+        line = re.sub(r"\s#\s.*", "", item["excerpt"]) if path.lower().endswith((".yml", ".yaml", ".ps1")) else item["excerpt"]
+        if not pattern.search(line):
+            continue
         if scripts[path] is not None and item["line"] not in scripts[path] and not NOT_A_BUILD.search(line) and not (CONDITION.match(line) and not BUILDS.search(line)):
             found.append(item)
     return found

@@ -19,6 +19,7 @@ ARCHIVE_ASSET = re.compile(r"\.(zip|7z|tar\.gz|tgz|nupkg)$", re.I)
 WINDOWS_WORD = re.compile(r"(?<![a-z])(windows|win32|win64|win|msvc)(?![a-z])", re.I)
 NOT_DOWNLOADS = re.compile(r"blockmap|symbols|debug|(?<![a-z])pdb(?![a-z])|sbom|(?<![a-z])(src|source)(?![a-z])", re.I)
 OTHER_SYSTEM = re.compile(r"(?<![a-z])(macos|mac|osx|darwin|linux|ubuntu|debian|android|ios|freebsd|musl|gnu)(?![a-z])|\.(dmg|pkg|deb|rpm|appimage|apk|snap|flatpak)$", re.I)
+SHARED_SETTINGS = ("Directory.Build.props", "Directory.Build.targets", "Directory.Build.rsp")
 MAX_FILE = 30_000_000
 MAX_REPOSITORY = 150_000_000
 
@@ -56,6 +57,8 @@ class LocalSource:
         self.label = str(self.root)
         self.release = None
         self.files, self.sizes, self.skipped = [], {}, 0
+        # MSBuild also uses these when they are in a parent folder.
+        self.outside = {path.name.lower() for parent in self.root.parents for path in (parent / name for name in SHARED_SETTINGS) if path.is_file()}
         for directory, dirs, files in os.walk(self.root, followlinks=False):
             dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS
                              and not (Path(directory) / name).is_symlink())
@@ -90,6 +93,7 @@ class LocalSource:
 
 class GitHubSource:
     remote = True
+    outside = ()
 
     def __init__(self, repository: str):
         self.label = f"https://github.com/{repository}"

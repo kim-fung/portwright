@@ -3,7 +3,7 @@
 import posixpath
 import re
 
-from .common import NOT_AN_APP, THIRD_PARTY, count, imported, read_xml
+from .common import NOT_AN_APP, REPOSITORY, THIRD_PARTY, count, imported, read_xml
 from .cpp import Project, X64_NAME
 from .msbuild import Build
 
@@ -146,7 +146,7 @@ def _shared_output(source, files, item, texts):
             if second and first == second and not OWN_FOLDER.search(second):
                 if name == "OutDir" and builds[0].text("TargetName") != builds[1].text("TargetName"):
                     continue
-                return second
+                return second.removeprefix(REPOSITORY)
     return ""
 
 
@@ -162,9 +162,9 @@ def _not_copied(source, files, item, after):
     found = []
     for name in [item.path, *imported(source, files, item.path)]:
         root = read_xml(source, name)
-        conditions = [node.get("Condition") for node in root.iter() if X64_NAME.search(node.get("Condition"))] if root else []
+        conditions = [node.get("Condition") for node in root.iter() if X64_NAME.search(node.get("Condition")) or "$(Platform." in node.get("Condition")] if root else []
         if name == item.path:
-            conditions = [text for text in conditions if "$(Platform)" not in text]
+            conditions = [text for text in conditions if not ("$(Platform)" in text and X64.search(text))]
         elif re.search(r"Condition\s*=[^<>]*arm64", source.read(name)[:MAX_READ], re.I):
             continue
         if conditions:
@@ -173,8 +173,12 @@ def _not_copied(source, files, item, after):
 
 
 def _copies_files(item):
-    """Whether a build event copies files. ARM64 runs the same event."""
+    """Whether a build event copies files, or writes files that depend on the platform. ARM64 runs the same event."""
     for node in item.root.iter():
+        if node.name == "CustomBuild":
+            outputs = [part.text for part in node.children if part.name == "Outputs"]
+            if outputs and not all(OWN_FOLDER.search(text) for text in outputs) and re.search(r"\$\(Platform|" + X64_WORD.pattern, " ".join(part.text for part in node.children if part.name == "Command"), re.I):
+                return True
         if node.name in ("PostBuildEvent", "PreBuildEvent", "PreLinkEvent", "CustomBuildStep") and re.search(r"copy|move", node.value("Command"), re.I) or node.name == "Copy":
             return True
     return False
@@ -224,6 +228,7 @@ def suggest(source, files, report):
     shared = {item.path: place for item in changed if (place := _shared_output(source, files, item, texts))}
     fixed = [item.path for item in changed if _fixed_machine(source, files, item, texts)]
     missed = list(dict.fromkeys(name for item in changed for name in _not_copied(source, files, item, texts)))
+    unread = list(dict.fromkeys(name for item in changed for name in Build(source, files, item.path, "Release", "x64").unread))
     copying = [item.path for item in changed if _copies_files(item)]
     modern = [path for path in files if path.lower().endswith(".slnx") and not NOT_AN_APP.search(path) and main.path.rsplit("/", 1)[-1] in source.read(path)
               and not re.search("arm64", source.read(path), re.I)]
@@ -239,12 +244,16 @@ def suggest(source, files, report):
         steps.append(f"Choose a newer toolset for ARM64. {', '.join(sorted(toolsets))} cannot build ARM64 desktop apps.")
     steps += [f"Install the ARM64 build tools{' and ARM64 MFC libraries' if mfc else ''} in the Visual Studio Installer.",
               f"Build it: msbuild \"{build}\" /p:Configuration=Release /p:Platform=ARM64"]
+    if any(item["code"] == "framework-cpp-cli" for item in report["findings"]):
+        steps.insert(len(steps) - 1, "Install the .NET Framework 4.8.1 SDK as well. The C++/CLI code needs its ARM64 libraries.")
     if modern:
         steps.insert(len(steps) - 1, f"Add the ARM64 platform to {_names(modern)} in Configuration Manager. This change does not edit .slnx files.")
     if missed:
         steps.append(f"Check the x64 settings in {_names(missed)}. They come from a shared file or another kind of condition, so they were not copied to ARM64.")
+    if unread:
+        steps.append(f"Check the x64 settings in {_names(unread)}. The projects use it, but Portwright could not read it.")
     if copying:
-        steps.append(f"Check the build events in {_names(copying)}. They copy files, and the ARM64 build runs them too.")
+        steps.append(f"Check the build events in {_names(copying)}. They copy or write files, and the ARM64 build runs them too.")
     if leftovers:
         steps.append(f"Read the {leftovers} copied line(s) that still mention x64. Library folders, definitions and copy steps may need an Arm64 version.")
     if skipped:

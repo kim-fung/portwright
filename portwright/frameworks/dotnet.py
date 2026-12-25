@@ -4,7 +4,7 @@ import posixpath
 import re
 
 from ..pe import manifest_opts_in
-from .common import (HELPER, INSTALLER, NOT_AN_APP, SCRIPTS, THIRD_PARTY, at, build_lines, choose, finding, imported, imported_file, likeness, node_at,
+from .common import (REPOSITORY, HELPER, INSTALLER, NOT_AN_APP, SCRIPTS, THIRD_PARTY, at, build_lines, choose, finding, imported, imported_file, likeness, node_at,
                      read_xml, script_lines, simple, technology)
 from .msbuild import Build
 
@@ -28,6 +28,7 @@ NATIVE_PACKAGES = {
     "microsoft.ml.onnxruntime.gpu.windows": None, "whisper.net.runtime": "1.4.0", "sharpsvn": "1.14001.54",
     "scintilla5.net": "6.0.1", "microsoft.data.sqlclient.sni": "5.1.0", "microsoft.data.sqlclient.sni.runtime": "2.0.0",
 }
+CAN_WRITE = " `portwright suggest` can write this."
 NOTES = {"system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3."}
 
 
@@ -63,8 +64,8 @@ class Project:
         while folder:
             folder = folder.rpartition("/")[0]
             parents.append(folder)
-        inherited = [f"{parent}/{name}".lstrip("/") for parent in parents for name in ("Directory.Build.props", "Directory.Build.targets")]
-        for name in dict.fromkeys([path, *(item for item in inherited if item in shared), *imported(source, files, path)]):
+        inherited = {f"{parent}/{name}".lstrip("/").casefold() for parent in parents for name in ("Directory.Build.props", "Directory.Build.targets")}
+        for name in dict.fromkeys([path, *(item for item in shared if item.casefold() in inherited), *imported(source, files, path)]):
             root = read_xml(source, name)
             if root:
                 self._load(source, name, root)
@@ -113,7 +114,7 @@ class Project:
 
     @property
     def platforms(self):
-        return self._named("Platforms", r"(?:\|\s*|\$\(Platform\)'\s*==\s*')([\w ]+)'")
+        return self._named("Platforms", r"(?:\|\s*|\$\(Platform\)'\s*==\s*')(\w[\w ]*)'")
 
     @property
     def release(self):
@@ -263,7 +264,8 @@ def manifest_path(project, files, name=None):
     """The app's own manifest. Windows ignores case in file names, so project files often differ from the real name."""
     name = (project.build().value("ApplicationManifest") or project.text("ApplicationManifest") if name is None else name).replace("\\", "/")
     name = re.sub(r"^\$\((MSBuildThisFileDirectory|MSBuildProjectDirectory|ProjectDir)\)/?", "", name)
-    path = posixpath.normpath(posixpath.join(posixpath.dirname(project.path), name)).casefold()
+    folder = "" if name.startswith(REPOSITORY) else posixpath.dirname(project.path)
+    path = posixpath.normpath(posixpath.join(folder, name.removeprefix(REPOSITORY))).casefold()
     return next((item for item in files if item.casefold() == path), "") if name else ""
 
 
@@ -272,30 +274,69 @@ def breaks_native_setting(manifest):
     return bool(re.search(r"<windowsSettings\s*>", re.sub(r"<!--.*?(-->|\Z)", "", manifest, flags=re.S)))
 
 
-def _solution_without_anycpu(source, files, main):
-    """Solutions decide which build is released. The native setting only works in an AnyCPU build."""
-    found, processors = [], set()
-    for path in (path for path in files if path.lower().endswith(".sln") and not NOT_AN_APP.search(path)):
+def _solution_builds(source, files, main):
+    """What each solution builds for a release of the app, as (evidence, platform names)."""
+    found = []
+    for path in (path for path in files if path.lower().endswith((".sln", ".slnx")) and not NOT_AN_APP.search(path)):
         text, folder = source.read(path), posixpath.dirname(path)
-        entries = re.findall(r'^Project\("[^"\n]*"\)[ \t]*=[ \t]*"[^"\n]*",[ \t]*"([^"\n]*)",[ \t]*"(\{[^"\n]*\})"', text, re.M)
-        identifier = next((name for item, name in entries
-                           if posixpath.normpath(posixpath.join(folder, item.replace("\\", "/"))).casefold() == main.path.casefold()), None)
-        builds = [] if not identifier else [
-            (match[1].strip(), match[0]) for match in re.finditer(re.escape(identifier) + r"\.[^=\n]+\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.I)]
-        if any(re.fullmatch(r"any ?cpu", platform, re.I) for platform, _ in builds):
-            return []
+
+        def same_project(name):
+            return posixpath.normpath(posixpath.join(folder, name.replace("\\", "/"))).casefold() == main.path.casefold()
+
+        if path.lower().endswith(".slnx"):
+            root = read_xml(source, path)
+            nodes = list(root.iter()) if root else []
+            node = next((item for item in nodes if item.name == "Project" and item.get("Path") and same_project(item.get("Path"))), None)
+            if node is None:
+                continue
+            platforms = [item.get("Name") for group in nodes if group.name == "Configurations" for item in group.children if item.name == "Platform"] or ["Any CPU"]
+            builds = []
+            for platform in platforms:
+                chosen, built, line = platform, True, node
+                for rule in node.children:
+                    names = [part.strip().lower() for part in (rule.get("Solution") or "*|*").split("|")]
+                    if names[0] in ("*", main.release.lower()) and names[-1] in ("*", platform.lower()):
+                        if rule.name == "Platform":
+                            chosen, line = rule.get("Project"), rule
+                        elif rule.name == "Build":
+                            built = rule.get("Project").lower() != "false"
+                if built:
+                    builds.append((chosen, node_at(source, path, line)))
+        else:
+            entries = re.findall(r'^Project\("[^"\n]*"\)[ \t]*=[ \t]*"[^"\n]*",[ \t]*"([^"\n]*)",[ \t]*"(\{[^"\n]*\})"', text, re.M)
+            identifier = next((name for item, name in entries if same_project(item)), None)
+            lines = [] if not identifier else list(re.finditer(re.escape(identifier) + r"\.([^|=\n]+)\|[^=\n]+\.Build\.0[ \t]*=[ \t]*[^|\n]+\|([^\n]+)", text, re.I))
+            # Only the release matters. A Debug build for Any CPU does not help the people who download the app.
+            lines = [match for match in lines if match[1].strip().lower() == main.release.lower()] or lines
+            builds = [(match[2].strip(), at(path, text, match[0])) for match in lines]
         if builds:
-            found.append(at(path, text, builds[-1][1]))
-            processors |= {platform for platform, _ in builds}
-    if not found:
+            found.append((builds[-1][1], {platform for platform, _ in builds}))
+    return found
+
+
+def _solution_without_anycpu(builds):
+    """Solutions decide which build is released. The native setting only works in an AnyCPU build."""
+    if not builds or any(re.fullmatch(r"any ?cpu", platform, re.I) for _, platforms in builds for platform in platforms):
         return []
-    return [finding("solution-without-anycpu", "action", f"The solution builds this app only for {' and '.join(sorted(processors))}",
+    processors = sorted(set().union(*(platforms for _, platforms in builds)))
+    return [finding("solution-without-anycpu", "action", f"The solution builds this app only for {' and '.join(processors)}",
                     "The native setting needs an AnyCPU build. Build the app and its own .NET libraries as AnyCPU for the release, "
-                    "or add an ARM64 platform with PlatformTarget set to ARM64.", found, "target")]
+                    "or add an ARM64 platform with PlatformTarget set to ARM64.", [where for where, _ in builds], "target")]
 
 
-def _arm_builds(source, files, pattern):
-    return [item for item in build_lines(source, files, re.compile(pattern, re.I)) if not NOT_AN_APP.search(item["path"].rsplit("/", 1)[-1])]
+def _arm_builds(source, files, main, pattern):
+    """Script lines that build for Arm64, unless they name another project."""
+    projects = [path.lower() for path in files if PROJECT.search(path) and path != main.path]
+    own, folder = main.path.lower().rsplit("/", 1)[-1], posixpath.dirname(main.path).lower()
+    result = []
+    for item in build_lines(source, files, re.compile(pattern, re.I)):
+        line = item["excerpt"].lower().replace("\\", "/")
+        named = {name.rsplit("/", 1)[-1] for name in re.findall(r"[\w./-]+\.(?:cs|vb|fs)proj\b", line)}
+        others = {posixpath.dirname(path) for path in projects} - {"", folder}
+        elsewhere = any(re.search(rf"(?<![\w./-])(\./)?{re.escape(other)}/?(?![\w./-])", line) for other in others) and not (folder and folder in line)
+        if (not named or own in named) and (named or not elsewhere) and not NOT_AN_APP.search(item["path"].rsplit("/", 1)[-1]):
+            result.append(item)
+    return result
 
 
 def framework_state(project, files, build, read):
@@ -319,23 +360,39 @@ def framework_state(project, files, build, read):
     return {**state, "native": bool(opted or setting) and not narrow if known else None}
 
 
+def _unclear(where):
+    return finding("native-setting-unclear", "review", "Portwright cannot tell whether the release uses its Arm64 setting",
+                   "The project decides with a condition or a file that could not be read. Run `portwright inspect` on the built app.", where)
+
+
 def _framework(source, files, main):
     """Whether Windows starts this .NET Framework 4 app as Arm64, and what to change if not."""
-    targets = [where for value, _, where in main.all("PlatformTarget") if value.lower() == "arm64"]
+    named = [where for value, _, where in main.all("PlatformTarget") if value.lower() == "arm64"]
+    values = [main.build(None, name).value("PlatformTarget") for name in dict.fromkeys(["AnyCPU", "ARM64", *main.platforms])] if named else []
+    targets = named if any((value or "").lower() == "arm64" for value in values) else []
+    if named and not targets and None in values:
+        return named, [_unclear(named)]
     if not targets and (main.build(None, "ARM64").value("PlatformTarget") or "").lower() == "arm64":
         # The .NET SDK sets PlatformTarget from the platform. Older projects have to do it themselves.
         targets = [where for value, _, where in main.all("Platforms") if ARM_WORD.search(value)] or [
             where for items in main.values.values() for _, condition, where in items if re.search(r"\|\s*arm64\s*'", condition, re.I)][:1]
         if main.sdk:
-            targets += _arm_builds(source, files, r"/?p(latform|roperty:Platform)=\"?ARM64")
+            targets += _arm_builds(source, files, main, r"/?p(latform|roperty:Platform)=\"?ARM64")
     if not targets and main.sdk and main.build().value("PlatformTarget") == "":
         targets = [where for name in ("RuntimeIdentifiers", "RuntimeIdentifier") for value, _, where in main.all(name) if WINDOWS_ARM.search(value)]
-        targets += _arm_builds(source, files, WINDOWS_ARM.pattern)
+        targets += _arm_builds(source, files, main, WINDOWS_ARM.pattern)
     if targets:
         return targets, []
-    state = framework_state(main, set(files), main.build(), source.read)
     path = manifest_path(main, set(files))
     manifest = source.read(path) if path else ""
+    builds = _solution_builds(source, files, main)
+    if _solution_without_anycpu(builds):
+        # A platform can keep a name such as x64 and still build an AnyCPU app with the native setting.
+        for platform in set().union(*(platforms for _, platforms in builds)):
+            state = framework_state(main, set(files), main.build(None, platform), source.read)
+            if state["native"]:
+                return [at(path, manifest, "supportedArchitectures")] if state["opted"] else [where for value, _, where in main.all("PreferNativeArm64") if value.lower() == "true"], []
+    state = framework_state(main, set(files), main.build(), source.read)
     if state["opted"]:
         targets.append(at(path, manifest, "supportedArchitectures"))
     setting = [where for value, _, where in main.all("PreferNativeArm64") if value.lower() == "true"] if state["setting"] else []
@@ -365,10 +422,14 @@ def _framework(source, files, main):
                             "Give the app a manifest with supportedArchitectures instead. The build stops with MSB9903 until then.", [*bare, *setting], "setting")]
     if state["wanted"]:
         # The setting is on. It still has to be in the build that people get.
-        missing = _solution_without_anycpu(source, files, main)
-        unclear = [] if state["native"] else [finding("native-setting-unclear", "review", "Portwright cannot tell whether the release uses the native Arm64 setting",
-                                                      "The project decides with a condition that only the real build knows. Run `portwright inspect` on the built app.", [*targets, *setting])]
+        missing = _solution_without_anycpu(builds)
+        unclear = [] if state["native"] else [_unclear([*targets, *setting])]
         return ([] if missing else [*targets, *setting]), missing + unclear
+    if state["processor"] is None:
+        return [], [finding("processor-unclear", "action", "Portwright cannot tell which processor this .NET Framework release is built for",
+                            "The project decides PlatformTarget with a condition or a file that could not be read. Run `portwright inspect` on a built app to find out. "
+                            f"Only an AnyCPU app can use the native setting. {NATIVE_ARM}", [where for _, _, where in main.all("PlatformTarget")][:4] or main.first("OutputType"), "target"),
+                    *_solution_without_anycpu(builds)]
     changes = [f"PlatformTarget from {processor} to AnyCPU"] if pins else []
     if state["narrow"]:
         changes.append("Prefer32Bit to false")
@@ -381,9 +442,9 @@ def _framework(source, files, main):
         "TargetFrameworkVersion", "TargetFramework", "TargetFrameworks") or main.first("OutputType")
     becomes_64 = processor.startswith("x86") or not pins and state["narrow"]
     return [], [finding("prefer-native-arm64", "action", "Windows on Arm runs this .NET Framework app through emulation by default",
-                        f"{fix}{'' if pins else ' `portwright suggest` can write this.'} It takes effect on Windows 11 24H2 or later. "
+                        f"{fix}{CAN_WRITE} It takes effect on Windows 11 24H2 or later. "
                         + ("The app also becomes 64-bit on x64 PCs, so test it there too. " if becomes_64 else "" if state["narrow"] is None else "x64 PCs run the app as before. ")
-                        + NATIVE_ARM, where, "setting"), *_solution_without_anycpu(source, files, main)]
+                        + NATIVE_ARM, where, "setting"), *_solution_without_anycpu(builds)]
 
 
 def publish_command(project, options=""):
@@ -393,6 +454,10 @@ def publish_command(project, options=""):
         chosen = ""
     else:
         chosen = " -f " + next((name for name in names if "-windows" in name.lower()), names[0] if names else "<framework>")
+    # A project can choose x64 itself when no platform is given.
+    default = next((value for value, _, _ in project.all("Platform")), "")
+    if default and (project.build(None, default).value("PlatformTarget") or "").lower() in ("x86", "x64"):
+        options += " -p:Platform=AnyCPU"
     return f"dotnet publish{options}{chosen} -r win-arm64"
 
 
@@ -404,18 +469,29 @@ def _modern(source, files, main):
                 listed.append(where)
     if main.for_windows:
         platforms = [where for value, _, where in main.all("Platforms") if ARM_WORD.search(value)]
+    values = [main.build(None, name).value("PlatformTarget") for name in dict.fromkeys(["AnyCPU", "ARM64", *main.platforms])]
     targets = [where for value, _, where in main.all("PlatformTarget") if main.for_windows and ARM_WORD.search(value)]
-    targets += _arm_builds(source, files, WINDOWS_ARM.pattern + r"|/?p(latform|roperty:Platform)=\"?ARM64")
+    if not any(value is None or value.lower() == "arm64" for value in values):
+        # Only another configuration, such as Debug, uses it.
+        targets = []
+    listed += _arm_builds(source, files, main, WINDOWS_ARM.pattern)
+    platforms += _arm_builds(source, files, main, r"/?p(latform|roperty:Platform)=\"?ARM64")
     _, pins = pinned(main)
-    if (listed or platforms) and not targets:
-        # A fixed PlatformTarget wins over the list, so the Arm64 build fails or comes out as x64.
-        fixed = {(main.build(None, name).value("PlatformTarget") or "").lower() for name, there in (("ARM64", platforms), ("AnyCPU", listed)) if there}
-        if fixed <= {"x86", "x64"}:
-            return [], [finding("native-setting-conflict", "action", f"The project lists Arm64, but PlatformTarget is fixed to {' and '.join(sorted(fixed))}",
-                                "Remove PlatformTarget, or set it to ARM64 for the Arm64 build.", [*pins, *listed, *platforms][:4], "target")]
-    targets = [*listed, *platforms, *targets]
-    if targets:
-        return targets, []
+    # A fixed processor wins over the list, so the Arm64 build fails or comes out as x64.
+    fixed = {}
+    for name, there in (("AnyCPU", listed), ("ARM64", platforms)):
+        build = main.build(None, name)
+        value, identifier = (build.value("PlatformTarget") or "").lower(), build.value("RuntimeIdentifier") or ""
+        if there and value in ("x86", "x64"):
+            fixed[name] = f"PlatformTarget is fixed to {value}", "Remove PlatformTarget, or set it to ARM64 for the Arm64 build."
+        elif there and name == "ARM64" and re.fullmatch(r"win[\d.]*-x(64|86)", identifier, re.I):
+            fixed[name] = f"RuntimeIdentifier is fixed to {identifier}", "Set RuntimeIdentifier to win-arm64 for the ARM64 platform."
+    works = [*([] if "AnyCPU" in fixed else listed), *([] if "ARM64" in fixed else platforms), *targets]
+    if works:
+        return works, []
+    if fixed:
+        reason, fix = next(iter(fixed.values()))
+        return [], [finding("native-setting-conflict", "action", f"The project lists Arm64, but {reason}", fix, [*pins, *listed, *platforms][:4], "target")]
     if main.family == "uwp":
         return [], [finding("add-arm64-platform", "action", f"{main.path.rsplit('/', 1)[-1]} has no ARM64 platform",
                             "In Visual Studio, open Configuration Manager, add the ARM64 platform and copy settings from x64.",
@@ -429,6 +505,15 @@ def _modern(source, files, main):
     return [], [finding("add-win-arm64", "action", "No win-arm64 build was found", fix, where, "target")]
 
 
+def _can_write(source, files, main, findings):
+    from .dotnet_suggest import framework_change
+    try:
+        framework_change(source, set(files), main, {"findings": findings})
+    except ValueError:
+        return False
+    return True
+
+
 def _published(source, files):
     """Build script lines that publish something, to see which project ships."""
     lines = []
@@ -438,11 +523,15 @@ def _published(source, files):
     return "\n".join(lines[:2000])
 
 
+def shared_settings(files):
+    return [path for path in files if path.rsplit("/", 1)[-1].lower() in ("directory.build.props", "directory.build.targets")]
+
+
 def assess(source, files, repository_name=""):
     paths = [path for path in files if PROJECT.search(path)][:200]
     if not paths:
         return None
-    shared = {path for path in files if path.rsplit("/", 1)[-1] in ("Directory.Build.props", "Directory.Build.targets")}
+    shared = shared_settings(files)
     packages_files = [path for path in files if path.rsplit("/", 1)[-1].lower() in ("packages.config", "directory.packages.props")]
     source.prefetch([*paths, *shared, *packages_files, *(path for path in files if SCRIPTS.search(path))])
     projects = [Project(source, path, shared, files) for path in paths]
@@ -477,17 +566,21 @@ def assess(source, files, repository_name=""):
             findings.append(finding("old-runtime", "review", f"{old} is out of support, and its downloads have no Windows Arm64 version",
                                     "Publish the app self-contained, which adds the Arm64 runtime from NuGet, or move to a supported .NET version.",
                                     main.first("TargetFramework", "TargetFrameworks"), "runtime"))
+    used = _used_by(main, projects)
     for item in own:
         processor, pins = pinned(item)
         if pins and item is not main:
-            findings.append(finding("pinned-library", "review", f"{item.path.rsplit('/', 1)[-1]} is built only for {processor}",
-                                    "An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.",
+            needed = item in used
+            findings.append(finding("pinned-library", "action" if needed else "review", f"{item.path.rsplit('/', 1)[-1]}{', which the app uses,' if needed else ''} is built only for {processor}",
+                                    f"An Arm64 .NET app cannot load it{'' if needed else ' if it is a library'}. Build it as AnyCPU unless it needs one processor.",
                                     pins[:2], "target"))
-    used = _used_by(main, projects)
     if main.family == "framework" and main.sdk and main.build().value("PlatformTarget") == "" and any(item.packages for item in used):
-        findings.append(finding("package-can-force-x86", "review", "A NuGet package with native DLLs would turn this app into an x86 build",
-                                "The .NET SDK does that when PlatformTarget is not set. Run `portwright inspect` on the built app. If it says x86, set PlatformTarget to AnyCPU and ship the DLLs the app needs.",
+        findings.append(finding("package-can-force-x86", "review", "A NuGet package with native DLLs can turn this app into an x86 build",
+                                "The .NET SDK can do that when PlatformTarget is not set. Run `portwright inspect` on the built app. If it says x86, set PlatformTarget to AnyCPU and ship the DLLs the app needs.",
                                 [next(where for item in used for _, _, _, where in item.packages)], "dependency"))
     findings += _package_findings(_packages(source, files, own), _packages(source, files, used, {posixpath.dirname(item.path) for item in used}))
+    for item in findings:
+        if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
+            item["fix"] = item["fix"].replace(CAN_WRITE, "")
     return technology("dotnet", f"{title} ({details})" if details else title, "supported", [main.path, *(item.path for item in apps if item is not main)],
                       targets, findings, app=main.path, desktop=main.desktop, program=True)

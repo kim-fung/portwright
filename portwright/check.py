@@ -100,6 +100,8 @@ def check_source(source) -> dict:
         limits.append(f"{count(source.skipped, 'file')} could not be opened.")
     if source.submodules:
         limits.append(f"{count(len(source.submodules), 'Git submodule was', 'Git submodules were')} not checked: {', '.join(source.submodules[:3])}{' and more' if len(source.submodules) > 3 else ''}.")
+    if source.outside:
+        limits.append("A Directory.Build file in a parent folder also changes this build. Check the whole repository instead of one folder.")
     if release["state"] == "not-labelled":
         limits.append("A download without Arm64 in its name can still contain Arm64 files; installers were not opened.")
     if primary:
@@ -107,6 +109,8 @@ def check_source(source) -> dict:
     title, step = ROUTES[route]
     if route == "publish" and release["state"] == "unknown":
         title, step = "None in the project. The source already targets Arm64", "Build that target, inspect the result, and check that the release includes it."
+    if route == "publish" and any(item["code"] == "native-setting-unclear" for item in primary["findings"]):
+        title, step = "Find out if the release uses the Arm64 setting it already has", "Build the release, then run `portwright inspect` on it. If the app is not Arm64, look at the items above."
     if route == "publish" and any(item["level"] != "review" for item in primary["findings"] + shared):
         title = "Finish the Arm64 build that the source already defines"
         step = "Fix the items above, build that target, inspect the result, then add it to the release."

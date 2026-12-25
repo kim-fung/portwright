@@ -338,6 +338,13 @@ class FrameworkTests(unittest.TestCase):
         self.apply()
         self.assertTrue(all('supportedArchitectures' in (self.root / f'{name}.manifest').read_text() for name in ('Debug', 'Release')))
 
+    def test_framework_suggestion_keeps_mixed_line_endings(self):
+        text = csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net48</TargetFramework>'])
+        for mixed in (text.replace('\n', '\r\n', 1), text.replace('\n', '\r\n').replace('\r\n', '\n', 1), text.replace('\n', '\r\n')):
+            self.write('App.csproj', mixed)
+            self.assertEqual([line for line in suggest(str(self.root))['diff'].splitlines()[3:] if line.startswith('-')], [])
+            self.apply()
+
     def test_framework_settings_are_read_for_the_release(self):
         app = ['<OutputType>WinExe</OutputType>', '<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>']
         group = "  <PropertyGroup Condition=\"'$(Configuration)|$(Platform)' == '{}|AnyCPU'\">\n    {}\n  </PropertyGroup>\n"

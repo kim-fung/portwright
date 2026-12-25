@@ -22,10 +22,16 @@ def _blank_comments(text):
     return re.sub(r"<!--.*?(?:-->|\Z)", lambda match: " " * len(match[0]), text, flags=re.S)
 
 
+def _newline(text, position):
+    """The line ending used there. Some files mix them, and a patch must not touch the other lines."""
+    end = text.find("\n", position)
+    return "\r\n" if text[end - 1:end] == "\r" or end < 0 and "\r\n" in text else "\n"
+
+
 def _insert_after(text, match, lines):
     start = text.rfind("\n", 0, match.start()) + 1
     indent = re.match(r"[ \t]*", text[start:])[0]
-    newline = "\r\n" if "\r\n" in text else "\n"
+    newline = _newline(text, match.end())
     return text[:match.end()] + "".join(f"{newline}{indent}{line}" for line in lines) + text[match.end():]
 
 
@@ -34,17 +40,17 @@ def _manifest(text, path):
     plain = _blank_comments(text)
     if "supportedArchitectures" in plain:
         raise ValueError(f"{path}: already names supportedArchitectures. Review it by hand.")
-    newline = "\r\n" if "\r\n" in text else "\n"
     found = [match for match in re.finditer(r"<(?:[\w.-]+:)?windowsSettings\b[^<>]*>", plain) if not match[0].endswith("/>")]
     changes = []
     if len(found) == 1:
         start = text.rfind("\n", 0, found[0].start()) + 1
         indent = re.match(r"[ \t]*", text[start:])[0]
         end = found[0].end()
-        changes.append(text[:end] + f"{newline}{indent}  {SETTING}" + text[end:])
+        changes.append(text[:end] + f"{_newline(text, end)}{indent}  {SETTING}" + text[end:])
     close = plain.rfind("</assembly>")
     if close >= 0:
         block = ['  <application xmlns="urn:schemas-microsoft-com:asm.v3">', "    <windowsSettings>", f"      {SETTING}", "    </windowsSettings>", "  </application>"]
+        newline = _newline(text, max(text.rfind("\n", 0, close), 0))
         changes.append(text[:close] + newline.join(block) + newline + text[close:])
     # Windows ignores the setting in some positions, so only offer a result that the inspector accepts.
     for changed in changes:

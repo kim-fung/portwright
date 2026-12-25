@@ -25,6 +25,7 @@ These tools work well together. Portwright can tell you whether you need a full 
 
 - **It starts with the size of the job.** Some apps already ship for Arm64. Others need one setting. You learn that before you set up an agent or a build machine.
 - **It knows details that decide whether an app is really native.** For example, Windows runs .NET Framework AnyCPU apps through emulation unless the app opts in, and some Visual Studio versions [write that setting where Windows ignores it](https://github.com/dotnet/msbuild/issues/15543). We tested these rules on a Windows on Arm PC.
+- **It checks its own advice.** Before it offers a .NET Framework patch, it works out the settings of the changed project. If the app would still be emulated, it doesn't offer the patch.
 - **It covers delivery, not only code.** It looks at Electron installers, updaters that could pick the wrong download, packages that refuse to run on Arm64, and Inno Setup scripts that refuse to install.
 - **It runs in a browser tab.** You can check a public repository or a built app without installing anything.
 

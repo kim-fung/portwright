@@ -14,6 +14,8 @@ WITHOUT_ARM64 = {
     "windows-curses", "onnxruntime-gpu", "onnxruntime-directml", "cefpython3", "paddlepaddle", "vosk", "libtorrent", "panda3d", "pyzbar",
     "pylibdmtx", "python-magic-bin", "pysdl2-dll", "psycopg-binary", "psycopg2-binary", "py-mini-racer", "fiona", "tesserocr",
 }
+# These have a source package, but it stops with an error when Visual Studio compiles it for Arm64.
+NOT_BUILDABLE = {"webrtcvad", "webrtcvad-wheels"}
 ELSEWHERE = {"torch", "torchvision", "torchaudio"}
 # Speed-ups for NVIDIA cards. The app usually works without them.
 NVIDIA = re.compile(r"^(nvidia|cuda|cupy|pynvml)|-cu\d+$")
@@ -41,7 +43,9 @@ def _outside(marker, processor=("arm64", "aarch64")):
             here = value.lower() in processor if name == "platform_machine" else value.lower() in ("win32", "windows", "nt")
             if (operator == "==") != here:
                 return True
-        return False
+        # python.org has had a Windows Arm64 installer since version 3.11.
+        return any((int(major), int(minor or 0)) < (3, 11) or operator == "<" and (int(major), int(minor or 0)) == (3, 11)
+                   for operator, major, minor in re.findall(r"python(?:_full)?_version\s*(<=?|==|~=)\s*[\"']+(\d+)(?:\.(\d+))?", term))
 
     return bool(marker) and all(excluded(term) for term in re.split(r"\bor\b", marker))
 
@@ -198,9 +202,11 @@ def package_findings(source, files, declared) -> list[dict]:
                 continue
             findings.append(finding("wheel-too-old", "action", f"{spelling} {version} has no Windows Arm64 wheel, but a newer version does",
                                     f"Version {published[name]['info']['version']} has one.", [where], "dependency"))
-        elif name in WITHOUT_ARM64 and latest != "ready" or (latest or used) == "none":
+        elif name in WITHOUT_ARM64 | NOT_BUILDABLE and latest != "ready" or (latest or used) == "none":
             checked = "PyPI was checked just now." if name in published else f"Checked {CHECKED}." if name in WITHOUT_ARM64 else "The lock file lists none, and no source package."
             fix = f"{checked} Build it from source, or move to a replacement that has one."
+            if name in NOT_BUILDABLE:
+                fix = f"{checked} Its source does not compile for Windows Arm64 yet. Ask its maintainers to add that, or build a corrected copy."
             level = "blocker" if name in locked or not certain or name in source.main_packages else "review"
             if name in source.optional_packages and name not in locked:
                 level = "review"

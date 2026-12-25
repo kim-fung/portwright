@@ -9,6 +9,9 @@
 - `check` finds more parts that exist only for x64: Go modules and Rust crates with ready-made libraries, WinDivert's driver, and lists of downloads that leave out Windows on Arm.
 - `check` warns about electron-builder 26.15.0 to 26.15.5, which can make installers that leave out the app itself.
 - `check` follows workflows that call other workflows, no longer mistakes `cargo check` for a build, and understands download names such as `win64-arm` and `arm-64`.
+- `check` tells you when a newer pre-release already has an Arm64 download.
+- `check` leaves out Python packages that a project only needs for versions older than 3.11, and says that webrtcvad doesn't compile for Arm64 yet.
+- In a [new test](docs/validation.md), `check` was right for 38 of 50 apps that we hadn't used before. Version 0.4.0 was right for 38 too, and a simple rule of thumb for 35.
 - `suggest` adds ARM64 to `.slnx` solutions, and follows folder names such as `Release64`.
 - `check` tells apart a project that has no release from one whose release has no Windows files.
 - `check` warns when an installer has rules only for x64.

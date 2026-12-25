@@ -76,6 +76,8 @@ def _route(primary, shared, release):
         return "setting" if broken else "already-shipping"
     if primary is None:
         return "unknown"
+    if release["preview"]:
+        return "publish"
     # A Go build cannot link a C library for another processor, whatever its list of targets says.
     if primary["targets"] and not any(item["code"] == "module-without-arm64" for item in primary["findings"]):
         return "publish"
@@ -92,7 +94,7 @@ def _route(primary, shared, release):
 def check_source(source) -> dict:
     files = source_files(source)
     name = source.label.rstrip("/").replace("\\", "/").rsplit("/", 1)[-1]
-    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "store": None}
+    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "store": None, "preview": getattr(source, "preview", None)}
     if source.remote and not _ships(release):
         release["store"] = store_listing(source)
     ships = _ships(release)
@@ -119,13 +121,13 @@ def check_source(source) -> dict:
         shared.append(finding("wrong-label", "action", f"The download labelled Arm64 contains an x64 app: {release['inside']['file']}",
                               "Find out which build the release uses, and rename or replace this file. People with an Arm64 PC get an emulated app.", needs="delivery"))
     route = _route(primary, shared, release)
-    if ships and primary:
+    if (ships or release["preview"]) and primary:
         # The release answers the question of whether a build exists, even if its target is set somewhere else.
         primary["findings"] = [item for item in primary["findings"] if not (item["level"] == "action" and item["needs"] in ("target", "setting"))]
         for item in [*primary["findings"], *shared]:
             if item["needs"] == "dependency" and item["level"] != "review":
                 # The build found a way around this, or a feature fails without anyone noticing.
-                item.update(level="review", fix=f"The release has an Arm64 app, so this may be solved already. Test the feature that uses it. {item['fix']}")
+                item.update(level="review", fix=f"The {'release' if ships else 'pre-release'} has an Arm64 app, so this may be solved already. Test the feature that uses it. {item['fix']}")
     limits = ["Static check. Nothing was installed, built or run."]
     limits += getattr(source, "notes", [])
     if source.truncated:
@@ -157,6 +159,9 @@ def check_source(source) -> dict:
     if route == "publish" and any(item["level"] != "review" for item in primary["findings"] + shared):
         title = "Finish the Arm64 build that the source already defines"
         step = "Fix the items above, build that target, inspect the result, then add it to the release."
+    if route == "publish" and release["preview"]:
+        title = f"Publish the Arm64 build. Pre-release {release['preview']['tag']} already has one"
+        step = "Run `portwright inspect` on that download, try the app on a Windows on Arm PC, then include the same build in the next full release."
     if route == "setting" and any(item["code"] == "run-on-arm" for item in primary["findings"]):
         title, step = "Run it with Arm64 Python", "Install Arm64 Python on a Windows on Arm PC, install the packages in a new virtual environment, and start the app."
     if route == "setting" and ships:
@@ -212,6 +217,8 @@ def render_check(report: dict) -> str:
         program = inside["program"].rsplit("/", 1)[-1]
         lines.append(f"Contains  {label(inside['arch'])} app{f' {program}' if program and program != inside['file'] else ''} in {inside['file']}")
 
+    if release["preview"]:
+        lines.append(f"Preview   {release['preview']['tag']}: {', '.join(release['preview']['arm64'][:3])}")
     if release["store"]:
         lines.append(f"Store     {release['store']['title']}: {'has an' if release['store']['arm64'] else 'no'} Arm64 package")
 

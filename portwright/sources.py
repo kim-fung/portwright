@@ -209,6 +209,14 @@ class GitHubSource:
                 every = []
             recent = [item for item in every if release_state(item)["windows"]]
             self.release = next((item for item in recent if not item.get("prerelease")), recent[0] if recent else self.release or (every[0] if every else {}))
+        elif release_state(self.release)["state"] == "not-labelled":
+            # A newer preview can have the Arm64 download that the latest release lacks.
+            try:
+                every = self._api(f"repos/{repository}/releases?per_page=15")
+            except (LookupError, ValueError):
+                every = []
+            newer = (item for item in every if item.get("prerelease") and (item.get("published_at") or "") > (self.release.get("published_at") or ""))
+            self.preview = next((state for state in map(release_state, newer) if state["arm64"]), None)
 
     @staticmethod
     def _open(url: str, headers: dict, limit: int = MAX_FILE) -> bytes:

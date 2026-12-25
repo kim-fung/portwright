@@ -20,7 +20,7 @@ X86_CODE = re.compile(r"#\s*include\s*[<\"](imm|emm|xmm|pmm|tmm|smm|nmm|wmm|amm|
 X86_WORDS = ("intrin.h", "_mm", "__asm", "__readgsqword", "__readfsdword", "__cpuid", "_xgetbv", "Rip", "Rsp", "Rax", "Eip", "Esp", "Eax")
 OTHER_SYSTEM_SCRIPT = re.compile(r"linux|macos|darwin|osx|android|freebsd|flatpak|snap|debian|ubuntu", re.I)
 # A processor test in the preprocessor. An include guard such as FAST_SSE_H is not one.
-GUARDED = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b(?![ \t]*\w+_H(PP|XX)?_*[ \t]*$)[^\n]*(?<![a-z])(x86|x64|amd64|m_ix86|ix86|i386|arm|aarch64|neon|s?sse|avx|simd|intel)"
+GUARDED = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b(?![ \t]*\w+_H(PP|XX)?_*[ \t]*$)[^\n]*(?<![a-z])(x86|x64|amd64|m_ix86|ix86|i386|arm|aarch64|neon|s?sse|avx|simd|intel(?!_?gpu))"
                      r"|sse2neon|simde", re.I | re.M)
 NOT_CODE = re.compile(r"(^[ \t]*#[ \t]*include[^\n]*)|//[^\n]*|/\*.*?(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S | re.M)
 CPU_FILE = re.compile(r"(^|[/_.-])(sse\w*|avx\w*|simd|x64|amd64|x86_64|intrin\w*)([/_.-]|$)", re.I)

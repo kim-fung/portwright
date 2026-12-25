@@ -1,2 +1,3 @@
 *.patch -whitespace
 docs/validation-answers.json -text
+docs/validation-3-* -text

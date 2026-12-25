@@ -1,18 +1,136 @@
 # How often is `check` right?
 
-In our latest test, `check` named the right kind of change for **22 of 26 apps (85%)** that we hadn't used before. Version 0.3.0 got 20 of the same 26.
+In our latest test, `check` named the right kind of change for **38 of 50 apps (76%)** that we hadn't used before. That's no better than version 0.4.0, which also got 38.
 
-Many of these apps are easy. A simple rule of thumb gets 18: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. On the eight apps where that rule fails, Portwright got five right, and version 0.3.0 got three.
+Many of these apps are easy. A simple rule of thumb gets 35: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. So treat the main answer as a good first guess. The files and lines in the report show why, and you can check them.
 
 We test in rounds, always with new apps, and we publish every miss.
 
-| Test | Apps | Right |
-| --- | --- | --- |
-| [25 December 2026](#second-test-25-december-2026), for version 0.4.0 | 26 | **22** |
-| The same apps with version 0.3.0 | 26 | 20 |
-| [24 December 2026](#first-test-24-december-2026), an earlier version | 20 | 15 |
+| Test | Apps | New version | Version before | Rule of thumb |
+| --- | --- | --- | --- | --- |
+| [Third test](#third-test-25-december-2026), for version 0.5.0 | 50 | **38** | 38 | 35 |
+| [Second test](#second-test-25-december-2026), for version 0.4.0 | 26 | 22 | 20 | 18 |
+| [First test](#first-test-24-december-2026), an early version | 20 | 15 | not tested | not counted |
 
-These numbers are small. Two more right answers out of 26 can be partly luck, and the two tests used different apps, so don't compare them with each other.
+The tests used different apps, so don't compare the rows with each other.
+
+## Third test, 25 December 2026
+
+### How we tested
+
+1. A separate AI agent picked 50 apps by [rules that it wrote down first](validation-3-rules.md): the most starred GitHub projects for a list of topics and languages, 200 to 20,000 stars, changed that day and with a Windows program. At most eight could already have an Arm64 download. It left out every app that we had listed as used before.
+2. It worked out each answer from the source and by opening the release files. It didn't use Portwright.
+3. We published [fingerprints](validation-3.md) of the apps, the rules and the answers before we ran anything. Then we ran version 0.4.0 and the new version ([commit `e9638ac`](https://github.com/kim-fung/portwright/commit/e9638ac)) once on every app, and published [both](validation-3-predictions.txt) [reports](validation-3-predictions-v0.4.0.txt). Only then did we open [the answers](validation-3-answers.json).
+
+### Results
+
+**The new version was right for 38 of 50, and so was version 0.4.0.** A simple rule of thumb gets 35: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. On the 15 apps where that rule fails, the new version got six right and version 0.4.0 got five.
+
+We had worked on finding parts that exist only for x64, and got better at it on 45 practice apps. That didn't carry over to new apps. The new version gained one answer and lost one. The one it gained, BallonsTranslator, was right for the wrong reason.
+
+| App | Portwright's answer | Checked answer | New version | Version 0.4.0 |
+| --- | --- | --- | --- | --- |
+| **C++** | | | | |
+| [audacity](https://github.com/audacity/audacity) | Already ships | Already ships | Right | Right |
+| [vnote](https://github.com/vnotex/vnote) | Already ships | Already ships | Right | Right |
+| [sakura](https://github.com/sakura-editor/sakura) | Add a build target | Add a build target | Right | Right |
+| [systeminformer](https://github.com/winsiderss/systeminformer) | Already ships | Already ships | Right | Right |
+| [Heimer](https://github.com/juzzlin/Heimer) | Add a build target | Add a build target | Right | Right |
+| [apkstudio](https://github.com/vaibhavpandeyvpz/apkstudio) | Add a build target | Add a build target | Right | Right |
+| [musikcube](https://github.com/clangen/musikcube) | Add a build target | Get Arm64 parts first | **Wrong** | **Wrong** |
+| [Astraeus](https://github.com/Icetist/Astraeus) | No answer | Needs Arm64 code | **Wrong** | **Wrong** |
+| [EternalTerminal](https://github.com/MisterTea/EternalTerminal) | Add a build target | Add a build target | Right | Right |
+| [RisohEditor](https://github.com/katahiromz/RisohEditor) | Add a build target | Add a build target | Right | Right |
+| [MacDock](https://github.com/wanghcongcong-lulu/MacDock) | Add a build target | Add a build target | Right | Right |
+| [zrythm](https://github.com/zrythm/zrythm) | Add a build target | Publish the build it has | **Wrong** | **Wrong** |
+| [ColorCop](https://github.com/ColorCop/ColorCop) | Add a build target | Add a build target | Right | Right |
+| [hw-smi](https://github.com/ProjectPhysX/hw-smi) | Get Arm64 parts first | Needs Arm64 code | **Wrong** | **Wrong** |
+| **.NET** | | | | |
+| [WindowTabs](https://github.com/leafOfTree/WindowTabs) | Turn on one setting | Turn on one setting | Right | Right |
+| [EverythingToolbar](https://github.com/srwi/EverythingToolbar) | Already ships | Already ships | Right | Right |
+| [BizHawk](https://github.com/TASEmulators/BizHawk) | Add a build target | Needs Arm64 code | **Wrong** | **Wrong** |
+| [roslynpad](https://github.com/roslynpad/roslynpad) | Already ships | Already ships | Right | Right |
+| [KillerPDF](https://github.com/SteveTheKiller/KillerPDF) | Get Arm64 parts first | Get Arm64 parts first | Right | Right |
+| [cs2-server-picker](https://github.com/FN-FAL113/cs2-server-picker) | Turn on one setting | Turn on one setting | Right | Right |
+| [AF-Media-Bar](https://github.com/af-desktop/AF-Media-Bar) | Add a build target | Add a build target | Right | Right |
+| [ffmpeg_batch](https://github.com/eibols/ffmpeg_batch) | Get Arm64 parts first | Turn on one setting | **Wrong** | **Wrong** |
+| [UndertaleModTool](https://github.com/UnderminersTeam/UndertaleModTool) | Add a build target | Add a build target | Right | Right |
+| [STranslate](https://github.com/STranslate/STranslate) | Add a build target | Add a build target | Right | Right |
+| [Pavise-Game](https://github.com/dulaiduwang003/Pavise-Game) | No answer | Add a build target | **Wrong** | **Wrong** |
+| [NeeView](https://github.com/neelabo/NeeView) | Get Arm64 parts first | Add a build target | **Wrong** | **Wrong** |
+| [mpv-AnimeJaNai](https://github.com/the-database/mpv-AnimeJaNai) | Add a build target | Get Arm64 parts first | **Wrong** | **Wrong** |
+| [MSBuildStructuredLog](https://github.com/KirillOsenkov/MSBuildStructuredLog) | Add a build target | Already ships | **Wrong** | **Wrong** |
+| **Electron** | | | | |
+| [notesnook](https://github.com/streetwriters/notesnook) | Fix the Arm64 installer | Already ships | **Wrong** | Right |
+| [muffon](https://github.com/staniel359/muffon) | Add a build target | Add a build target | Right | Right |
+| [Lepton](https://github.com/hackjutsu/Lepton) | Add a build target | Add a build target | Right | Right |
+| [mediago](https://github.com/mediago-dev/mediago) | Add a build target | Add a build target | Right | Right |
+| [caprine](https://github.com/sindresorhus/caprine) | Add a build target | Add a build target | Right | Right |
+| [nodeterm](https://github.com/eneskirca/nodeterm) | Add a build target | Add a build target | Right | Right |
+| [astra](https://github.com/Boof2015/astra) | Add a build target | Add a build target | Right | Right |
+| [noise-canvas](https://github.com/robclouth/noise-canvas) | Add a build target | Add a build target | Right | Right |
+| **Python** (preview) | | | | |
+| [picacg-qt](https://github.com/tonquer/picacg-qt) | Add a build target | Add a build target | Right | Right |
+| [BallonsTranslator](https://github.com/dmMaze/BallonsTranslator) | Get Arm64 parts first | Get Arm64 parts first | Right | **Wrong** |
+| [CleanMyWechat](https://github.com/blackboxo/CleanMyWechat) | Get Arm64 parts first | Get Arm64 parts first | Right | Right |
+| [JMComic-qt](https://github.com/tonquer/JMComic-qt) | Add a build target | Add a build target | Right | Right |
+| [ffsubsync](https://github.com/smacke/ffsubsync) | Add a build target | Get Arm64 parts first | **Wrong** | **Wrong** |
+| [sunnify-spotify-downloader](https://github.com/sunnypatell/sunnify-spotify-downloader) | Add a build target | Add a build target | Right | Right |
+| **Rust and Tauri** (preview) | | | | |
+| [nuclear](https://github.com/nukeop/nuclear) | Add a build target | Add a build target | Right | Right |
+| [Seelen-UI](https://github.com/eythaann/Seelen-UI) | Already ships | Already ships | Right | Right |
+| [arnis](https://github.com/louis-e/arnis) | Add a build target | Add a build target | Right | Right |
+| [navi](https://github.com/denisidoro/navi) | Add a build target | Add a build target | Right | Right |
+| [ntsc-rs](https://github.com/ntsc-rs/ntsc-rs) | Add a build target | Add a build target | Right | Right |
+| **Go** (preview) | | | | |
+| [EcoPaste](https://github.com/ayangweb/EcoPaste) | Already ships | Already ships | Right | Right |
+| [downvid](https://github.com/Downvid/downvid) | Add a build target | Add a build target | Right | Right |
+| [RWKV-Runner](https://github.com/josStorer/RWKV-Runner) | Add a build target | Add a build target | Right | Right |
+
+By technology: C++ 10 of 14, .NET 8 of 14, Electron 7 of 8, Python 5 of 6, Rust and Tauri 5 of 5, and Go 3 of 3.
+
+Seven of the 50 apps had "arm64" in the name of a download, which is easy to see. Without them, the new version got 32 of 43 right, and version 0.4.0 got 31.
+
+Six apps first need Arm64 files from another project, and the new version found three. Three need changes in their own code, and it named none of them.
+
+### The misses
+
+**The job looked easier than it is**
+
+- **musikcube** links ready-made libraries that it keeps in a Git submodule. Portwright doesn't open submodules, and only said that they weren't checked.
+- **BizHawk** runs its game cores with x64 machine code of its own. Portwright listed the x64 files in the repository, but didn't see that the code has to change.
+- **mpv-AnimeJaNai** needs two libraries that the same author releases only for x64.
+- **ffsubsync** uses webrtcvad-wheels. Portwright said it can be built from source. We tried it: its source stops with an error on Arm64.
+
+**The job looked harder than it is, or different**
+
+- **ffmpeg_batch** loads an x64 copy of a .NET library. The same version exists for every processor, so it only has to be swapped.
+- **NeeView** uses an old SQLite package and DLLs without Arm64 files. All of them have newer versions or official downloads that do.
+- **hw-smi** has processor code of its own that needs an Arm64 version. Portwright named two x64 libraries instead.
+- **zrythm** has an Arm64 build in its pre-releases. Portwright only looked at the latest full release.
+- **MSBuildStructuredLog** already runs natively, because its .NET Framework app has the right manifest. Portwright looked at another app in the same project.
+- **notesnook** has Arm64 downloads. Portwright said that their installer can leave out the app itself. The checked answer found the same defect, but counts the app as shipping.
+
+**No answer**
+
+- **Astraeus** and **Pavise-Game** are built by their own scripts. Portwright didn't recognize them.
+
+### What this doesn't prove
+
+- The agent read files and built none of the apps. It marked 11 of the 50 answers as medium confidence, and for some it also accepted a second answer. With those, both versions get 39 of 50, and so does the rule of thumb.
+- The answers come from one AI agent. We checked the reasons for the misses, not all 50 answers.
+- The agent reported that it saw Portwright's name, version and folder in the Python installation of the PC that it worked on.
+- It replaced two apps because it couldn't work out an answer. It rejected one more because its ZIP looked like malware. The antivirus program removed two other downloads. It couldn't download files from PyPI, so it used their names and the projects' source.
+- One of its helpers read two npm packages through a website that we had asked it not to use. It then checked them again the right way.
+
+### What we changed afterwards
+
+- `check` now tells you when a newer pre-release already has an Arm64 download.
+- `check` no longer counts Python packages that a project only needs for versions older than 3.11, because those have no installer for Windows on Arm. That was the wrong reason for BallonsTranslator.
+- `check` now says that webrtcvad and webrtcvad-wheels don't compile for Arm64 yet.
+- A switch such as `INTEL_GPU` no longer counts as a test for the processor.
+
+With these changes, `check` gives the right answer for zrythm, ffsubsync and hw-smi, and a wrong one for BallonsTranslator. We made them after we saw the answers, so the score stays at 38.
 
 ## Second test, 25 December 2026
 

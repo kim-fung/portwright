@@ -15,7 +15,7 @@ from portwright.sources import GitHubSource, release_state
 from portwright.suggest import suggest
 from tests.pe_files import make_pe
 from tests.test_frameworks import csproj
-from tests.test_lookups import LookupTests as Base, package, wheels
+from tests.test_lookups import LookupTests as Base, PublicSource, package, wheels
 
 PLUGINS = 'list(APPEND FLUTTER_PLUGIN_LIST\n  {}\n)\n\nlist(APPEND FLUTTER_FFI_PLUGIN_LIST\n)\n'
 LOCK = 'packages:\n  {0}:\n    dependency: "direct main"\n    description:\n      name: {0}\n      url: "https://pub.dev"\n    source: hosted\n    version: "{1}"\nsdks:\n  dart: ">=3.0.0"\n'
@@ -224,6 +224,24 @@ class PartTests(Base):
             (self.root / name).unlink()
         self.write('packaging/linux/requirements.txt', 'PyQt5==5.15.11\n')
         self.assertEqual(self.public()['route'], 'add-target')
+
+    def test_requirement_for_an_older_python(self):
+        # The first four never apply on Windows Arm64, because python.org has had an Arm64 installer only since 3.11.
+        self.write('main.py', 'print(1)\n')
+        for marker, route in (('python_version <= "3.8"', 'setting'), ('python_version < "3.11"', 'setting'), ('python_version == "3.9"', 'setting'), ('python_full_version < "3.11.0"', 'setting'),
+                              ('python_version > "3.8"', 'dependency'), ('python_version < "3.13"', 'dependency'), ('python_version <= "3.11"', 'dependency'),
+                              ('python_version < "3.9" or sys_platform == "win32"', 'dependency')):
+            self.write('requirements.txt', f'PyQt5>=5.15 ; {marker}\nrequests\n')
+            self.assertEqual(self.public()['route'], route, marker)
+
+    def test_source_package_that_does_not_compile(self):
+        self.write('main.py', 'print(1)\n')
+        self.write('requirements.txt', 'webrtcvad-wheels\n')
+        address = 'https://pypi.org/pypi/webrtcvad-wheels/json'
+        report = self.public({address: wheels('2.0', 'win_amd64', sdist=True)})
+        self.assertEqual(report['route'], 'dependency')
+        self.assertIn('does not compile for Windows Arm64 yet', render_check(report))
+        self.assertEqual(self.public({address: wheels('2.1', 'win_amd64', 'win_arm64', sdist=True)})['route'], 'setting')
 
     def test_package_name_with_an_escape(self):
         self.write('main.py', 'print(1)\n')
@@ -440,12 +458,40 @@ class PartTests(Base):
         self.write('.github/workflows/one.yml', "jobs:\n  build:\n    runs-on: ${{ inputs.os }}\n    steps:\n      - run: cmake -A x64 .\n        if: inputs.os == 'windows-latest'\n      - run: cmake -A $platform .\n        if: inputs.os == 'windows-11-arm'\n")
         self.assertEqual(self.public()['route'], 'publish')
 
+    def test_graphics_card_switch_is_not_a_processor_test(self):
+        self.write('CMakeLists.txt', 'project(sample)\nadd_executable(editor main.cpp)\n')
+        self.write('main.cpp', '#ifdef INTEL_GPU\n#include "level_zero.h"\n#endif\n#include <immintrin.h>\nint main() { return _mm_cvtsi128_si32(_mm_setzero_si128()); }\n')
+        self.assertEqual(self.public()['route'], 'code')
+        self.write('main.cpp', '#ifdef __INTEL_COMPILER\n#include <immintrin.h>\n#endif\nint main() { return 0; }\n')
+        self.assertEqual(self.public()['route'], 'add-target')
+
     def test_library_with_a_folder_for_each_processor(self):
         self.write('CMakeLists.txt', 'project(sample)\nadd_executable(editor main.cpp)\n')
         self.write('src/math/arch/AVX/Complex.h', '#include <immintrin.h>\n')
         self.assertEqual(self.public()['route'], 'code')
         self.write('src/math/arch/NEON/Complex.h', '#include <arm_neon.h>\n')
         self.assertEqual(self.public()['route'], 'add-target')
+
+    def test_newer_preview_with_an_arm64_download(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'], '  <ItemGroup><PackageReference Include="Grpc.Core" Version="2.46.6" /></ItemGroup>\n'))
+        def releases(name, date, preview=True):
+            source = GitHubSource.__new__(GitHubSource)
+            source.repository = 'owner/sample'
+            latest = {'tag_name': 'v1', 'published_at': '2026-05-01T00:00:00Z', 'assets': [{'name': 'Sample-win-x64.zip'}]}
+            other = {'tag_name': 'v2-beta', 'published_at': date, 'prerelease': preview, 'assets': [{'name': name}]}
+            source._api = lambda path: latest if path.endswith('/latest') else [other, latest]
+            source._find_release()
+            return source.release['tag_name'], source.preview
+        for name, date, preview, found in (('Sample-win-arm64.exe', '2026-06-01T00:00:00Z', True, True), ('Sample-win-arm64ec.exe', '2026-06-01T00:00:00Z', True, True),
+                                           ('Sample-win-x64.exe', '2026-06-01T00:00:00Z', True, False), ('Sample-win-arm64.exe', '2026-04-01T00:00:00Z', True, False),
+                                           ('Sample-win-arm64.exe', '2026-06-01T00:00:00Z', False, False), ('Sample-linux-arm64.zip', '2026-06-01T00:00:00Z', True, False)):
+            self.assertEqual((releases(name, date, preview)[0], bool(releases(name, date, preview)[1])), ('v1', found), (name, date, preview))
+        shown = releases('Sample-win-arm64.exe', '2026-06-01T00:00:00Z')[1]
+        with patch.object(PublicSource, 'preview', shown, create=True):
+            report = self.public(assets={'Sample-win-x64.zip': package(Sample=make_pe('x64'))})
+        self.assertEqual((report['route'], self.levels(report)['package-without-arm64']), ('publish', 'review'))
+        self.assertIn('Pre-release v2-beta already has one', report['smallest_change'])
+        self.assertIn('Preview   v2-beta: Sample-win-arm64.exe', render_check(report))
 
     def test_blockers_of_an_app_that_ships(self):
         self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'], '  <ItemGroup><PackageReference Include="Grpc.Core" Version="2.46.6" /></ItemGroup>\n'))

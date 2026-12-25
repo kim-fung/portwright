@@ -25,12 +25,12 @@ def main(argv: list[str] | None = None) -> int:
     checking = commands.add_parser("check", help="Quickly check an Electron app for Windows Arm64 readiness.")
     checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
-    inspect = commands.add_parser('inspect', help='Read PE machine headers in an unpacked Windows app.')
-    inspect.add_argument('directory', type=Path)
-    inspect.add_argument('--main', help='Relative app executable; defaults to one top-level EXE.')
+    inspect = commands.add_parser('inspect', help='Check whether a built Windows app and its DLLs are native Arm64.')
+    inspect.add_argument('target', type=Path, help='App folder, ZIP, or one EXE or DLL. Nothing is run.')
+    inspect.add_argument('--main', help='App EXE inside the target. Needed only when there are several.')
     inspect.add_argument('--expect', choices=ARCHES, default='arm64')
-    inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='Required DLL, .node or .pyd relative path. Repeatable.')
-    inspect.add_argument('--strict', action='store_true', help='Exit 3 on a required architecture mismatch.')
+    inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='A DLL, .node or .pyd the app loads itself. Repeatable.')
+    inspect.add_argument('--strict', action='store_true', help='Exit 3 if the app or a file it needs has the wrong architecture.')
     formats = inspect.add_mutually_exclusive_group()
     formats.add_argument('--json', action='store_true')
     formats.add_argument('--markdown', action='store_true')
@@ -60,9 +60,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         workspace = args.workspace.resolve(strict=True)
         if args.command == 'inspect':
-            report = inspect_package(args.directory, args.main, args.expect, args.require)
+            report = inspect_package(args.target, args.main, args.expect, args.require)
             print(json.dumps(report, indent=2) if args.json else render_inspection(report, args.markdown).rstrip())
-            return 3 if args.strict and report['required_mismatches'] else 0
+            if args.strict and report['required_mismatches']:
+                return 3
+            if args.strict and not any(item['role'] in ('main', 'required') for item in report['files']):
+                raise ValueError('Strict mode needs one app to check. ' + report['next'])
+            return 0
         elif args.command == 'init':
             output = init_workspace(args.destination)
         elif args.command == "check":

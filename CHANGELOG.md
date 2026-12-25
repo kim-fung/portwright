@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
+- New GitHub Action: `uses: kim-fung/portwright@v0.5.0` runs `inspect` after your build, and stops the job when the app isn't Arm64 or comes with DLLs that it can't load.
 - `suggest` can write the GitHub Actions job that builds your app for Arm64. It copies your Windows job, or its entry in a build matrix, for CMake, Rust, Go, Python and other apps. `--ci` does the same for .NET and Visual Studio projects.
 - `check` recognizes Flutter apps, in preview. It says when the Flutter version can only build x64 apps, and reads each Windows plugin on pub.dev to see if it has Arm64 files.
 - `check` also covers Python apps that run from source. It compares exact versions with PyPI, and points out packages that a project leaves out on Arm64 although they work there now.

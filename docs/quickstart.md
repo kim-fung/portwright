@@ -76,6 +76,8 @@ portwright inspect C:\src\my-app\dist
 
 This reads the built files and tells you if the app and its DLLs can run together as Arm64. [Learn more about `inspect`](inspect.md).
 
+To check every build from now on, [add one step to GitHub Actions](inspect.md#use-it-in-github-actions).
+
 ## 4. Try it on a real device
 
 Start the app on a Windows on Arm PC and use its main features. In Task Manager's **Details** tab, add the **Architecture** column. It should show Arm64. Then test an update from an older version, if your app has them.

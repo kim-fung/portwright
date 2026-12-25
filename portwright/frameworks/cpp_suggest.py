@@ -150,6 +150,13 @@ def _shared_output(source, files, item, texts):
     return ""
 
 
+def _fixed_machine(source, files, item, texts):
+    """Whether the ARM64 build would still tell the linker to make an x64 file, because that setting has no condition."""
+    configurations = {name.rpartition("|")[0].strip() for name in item.pairs if name.lower().endswith("|x64")}
+    return any((Build(source, files, item.path, configuration, "ARM64", texts).text(name) or "").lower() == "machinex64"
+               for configuration in sorted(configurations)[:12] for name in ("Link.TargetMachine", "Lib.TargetMachine"))
+
+
 def _not_copied(source, files, item, after):
     """x64 settings that the change leaves alone: in imported files, or behind something other than $(Platform)."""
     found = []
@@ -215,6 +222,7 @@ def suggest(source, files, report):
             build = path if build == chosen else build
     texts = {path: after for path, _, after in edits}
     shared = {item.path: place for item in changed if (place := _shared_output(source, files, item, texts))}
+    fixed = [item.path for item in changed if _fixed_machine(source, files, item, texts)]
     missed = list(dict.fromkeys(name for item in changed for name in _not_copied(source, files, item, texts)))
     copying = [item.path for item in changed if _copies_files(item)]
     modern = [path for path in files if path.lower().endswith(".slnx") and not NOT_AN_APP.search(path) and main.path.rsplit("/", 1)[-1] in source.read(path)
@@ -223,6 +231,8 @@ def suggest(source, files, report):
     if shared:
         path, place = next(iter(shared.items()))
         steps.append(f"Give ARM64 its own output folder first. {_names(shared)} would write ARM64 and x64 files to the same place, such as {place}, so one build could replace or break the other.")
+    if fixed:
+        steps.append(f"Remove TargetMachine from {_names(fixed)}, or limit it to x64. It says MachineX64 for every platform, so the ARM64 build would stop with LNK1112. Without it, Visual Studio picks the right value.")
     if any(item["level"] == "blocker" for item in report["findings"]):
         steps.append("Sort out the blockers listed above. The build will stop on them.")
     if toolsets:

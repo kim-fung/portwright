@@ -175,6 +175,13 @@ class FrameworkTests(unittest.TestCase):
         self.write('Out.props', '<Project><PropertyGroup><OutDir>..\\out\\$(PlatformShortName)\\</OutDir></PropertyGroup></Project>')
         self.assertEqual(warned(), [])
 
+    def test_cpp_suggestion_reports_a_machine_fixed_for_every_platform(self):
+        machine = '<Link><TargetMachine>MachineX64</TargetMachine></Link>'
+        self.write('App.vcxproj', vcxproj('x64', settings='', body=f'  <ItemDefinitionGroup>{machine}</ItemDefinitionGroup>\n'))
+        self.assertTrue(any('LNK1112' in step for step in suggest(str(self.root))['steps']))
+        self.write('App.vcxproj', vcxproj('x64', settings=machine))
+        self.assertFalse(any('LNK1112' in step for step in suggest(str(self.root))['steps']))
+
     def test_cpp_suggestion_lists_what_it_did_not_copy(self):
         def steps():
             return ' '.join(suggest(str(self.root))['steps'])

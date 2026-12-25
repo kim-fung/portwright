@@ -67,17 +67,18 @@ We made these changes after we saw the answers, so the score above stays at 15.
 
 | | .NET Framework | C++ |
 | --- | --- | --- |
-| Random projects | 500 | 150 |
-| Did not build even before the patch | 138 | 8 |
-| `suggest` said no and gave a reason | 238 | 0 |
-| Patch worked, and other builds stayed the same | **124** | **67** |
-| Patch had a problem that `suggest` warned about | 0 | 75 |
+| Random projects | 1,000 | 300 |
+| Did not build even before the patch | 291 | 14 |
+| `suggest` said no and gave a reason | 472 | 0 |
+| Patch worked, and other builds stayed the same | **237** | **154** |
+| Patch worked, but `suggest` warned about a problem that wasn't there | 0 | 2 |
+| Patch had a problem that `suggest` warned about | 0 | 130 |
 | Patch had a problem without a warning | **0** | **0** |
 
 We make these projects awkward on purpose, so real projects should get fewer refusals and warnings. A C++ warning usually means that a fixed setting stops the Arm64 build, or that x64 and Arm64 builds write to the same folder.
 
-Earlier rounds did find patches that failed without a warning. We fixed the causes, and the table shows the last round, with new projects.
+Earlier rounds did find patches that failed without a warning. We fixed the causes, and the table shows the last two rounds, with new projects.
 
-These projects are small and artificial. They show that a patch does what it says, not that a real app works afterwards.
+These projects are small and artificial, and they don't use other libraries. They show that a patch does what it says, not that a real app works afterwards. An independent AI review found cases where a working app stopped because it still loaded an x64 or x86 library. `suggest` now looks for those and refuses.
 
 An earlier [trial on 20 Electron apps](trial.md) used an older version.

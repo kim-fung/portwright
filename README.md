@@ -79,7 +79,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 
 We tested `check` on 20 apps it had never seen, and saved its answers before we looked at the right ones. **It was right for 15 of 20.** All five misses made the job look easier than it is, mostly because the app first needs Arm64 files from another project. [See every app and every miss](docs/validation.md).
 
-`suggest` is stricter. If it can't show from your project files that a change will work, it says why and stops.
+`suggest` is stricter. If your project files don't show that a change will work, it warns you or stops, and says why. In our last test with real builds, no patch failed without a warning.
 
 It has also helped a real release. We proposed two settings to GitHub Stars Manager, an Electron app. The project [adopted them](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now ships separate x64 and Arm64 installers. [Read the case study](case-studies/github-stars-manager).
 

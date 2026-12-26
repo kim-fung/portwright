@@ -399,7 +399,7 @@ def release_state(release: dict | None) -> dict:
     # A plain app-arm64.zip is a Windows download only when the release has nothing for other systems.
     only_windows = not any(OTHER_SYSTEM.search(name) for name in names)
     # Squirrel, an installer for Windows, names its packages App-1.0.0-full.nupkg.
-    windows = [name for name in names if name.lower().endswith("-full.nupkg") or not NOT_DOWNLOADS.search(name) and (
+    windows = [name for name in names if name.lower().endswith("-full.nupkg") and not OTHER_SYSTEM.search(name) or not NOT_DOWNLOADS.search(name) and (
         WINDOWS_ASSET.search(name) or ARCHIVE_ASSET.search(name) and (WINDOWS_WORD.search(name) or only_windows and name.lower().endswith((".zip", ".7z"))))]
     arm = [name for name in windows if ARM64_ASSET.search(name)]
     state = "labelled" if arm else "not-labelled" if windows else "no-windows-download"

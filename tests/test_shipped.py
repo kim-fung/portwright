@@ -48,6 +48,24 @@ class ShippedAppTests(Base):
         for name, chosen in (('Editor', 'src/Editor/Editor.csproj'), ('product', 'engine/CMakeLists.txt')):
             self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': package(**{name: make_pe('x64')})})), chosen)
 
+    def test_program_named_after_the_end_of_a_project(self):
+        self.write('engine/CMakeLists.txt', CMAKE.format('core'))
+        self.write('src/Company.Client.Editor/Company.Client.Editor.csproj', DESKTOP)
+        self.assertEqual(self.app(self.public(assets={'Sample.zip': package(Editor=make_pe('x64'))})), 'src/Company.Client.Editor/Company.Client.Editor.csproj')
+
+    def test_build_job_that_renames_the_program(self):
+        self.write('Product/Product.csproj', DESKTOP)
+        self.write('Product.New/Product.New.csproj', DESKTOP)
+        assets = {'Sample.zip': package(Product=make_pe('x64'))}
+        self.assertEqual(self.app(self.public(assets=assets)), 'Product/Product.csproj')
+        self.write('.github/workflows/release.yml', 'jobs:\n  build:\n    steps:\n      - run: dotnet publish Product.New/Product.New.csproj -r win-x64\n')
+        self.assertEqual(self.app(self.public(assets=assets)), 'Product.New/Product.New.csproj')
+
+    def test_main_download_comes_before_a_tool(self):
+        self.write('Sample.csproj', DESKTOP)
+        names = ('Tool-arm64.zip', 'Sample-cli-arm64.zip', 'Sample-arm64.zip')
+        self.assertEqual(self.public(assets={name: package(Main=make_pe('arm64')) for name in names})['release']['inside']['file'], 'Sample-arm64.zip')
+
     def test_framework_files_in_the_release(self):
         # The engine has the same name as the Electron app that contains it.
         self.write('package.json', json.dumps({'name': 'sample', 'devDependencies': {'electron': '40.0.0', 'electron-builder': '26.0.0'}}))
@@ -60,6 +78,8 @@ class ShippedAppTests(Base):
     def test_squirrel_package(self):
         assets = [{'name': name} for name in ('App-1.0.0-full.nupkg', 'App-1.0.0-delta.nupkg', 'App.dmg')]
         self.assertEqual(release_state({'assets': assets})['windows'], ['App-1.0.0-full.nupkg'])
+        other = [{'name': f'App-1.0.0-{system}-arm64-full.nupkg'} for system in ('osx', 'linux')]
+        self.assertEqual(release_state({'assets': assets + other})['arm64'], [])
         # The download has another program too, but this one belongs to the project.
         self.write('Viewer.csproj', DESKTOP)
         data = files(**{'lib/net48/Viewer.exe': make_pe('x86', clr=1, manifest=OPT_IN) + b'\0' * 9000, 'lib/net48/other.exe': make_pe('x64')})

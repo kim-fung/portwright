@@ -697,13 +697,19 @@ def assess(source, files, repository_name=""):
         return technology("dotnet", ".NET", "supported", paths, app=None)
     apps = [item for item in apps if not item.frameworks or not all(OTHER_SYSTEM.search(name) for name in item.frameworks)] or apps
     published, wanted = _published(source, files), simple(repository_name)
+    released = _published(source, [path for path in files if re.search(r"(^|/)(\.github/workflows/|\.?appveyor|azure-pipelines)", path, re.I)])
 
     def score(item):
         name = item.path.rsplit("/", 1)[-1].lower()
         stem = name.rsplit(".", 1)[0]
         names = {simple(stem), simple(item.text("AssemblyName"))}
         like = likeness(wanted, names)
-        return shipped(source, names), not INSTALLER.search(item.path[:-7]), item.desktop, name in published, like == 1, not HELPER.search(stem), like, -item.path.count("/")
+        # Company.Product.App often becomes App.exe.
+        ships = shipped(source, names | {simple(stem.rsplit(".", 1)[-1])})
+        if name in released and (ships == 2 or any(shipped(source, {simple(stem)[:end]}) == 2 for end in range(4, len(simple(stem))))):
+            # The build job publishes this project, and can rename what comes out.
+            ships = 3
+        return ships, not INSTALLER.search(item.path[:-7]), item.desktop, name in published, like == 1, not HELPER.search(stem), like, -item.path.count("/")
 
     main = choose(source, apps, lambda item: item.path, score)
     label = "UWP" if main.family == "uwp" else next((text for name, text in (("UseWPF", "WPF"), ("UseWindowsForms", "Windows Forms"), ("UseWinUI", "WinUI")) if main.on(name)), "")
@@ -744,7 +750,7 @@ def assess(source, files, repository_name=""):
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")
     result = technology("dotnet", f"{title} ({details})" if details else title, "supported", [main.path, *(item.path for item in apps if item is not main)],
-                      targets, findings, app=main.path, desktop=main.desktop, program=True, shipped=score(main)[0])
+                      targets, findings, app=main.path, desktop=main.desktop, program=True, shipped=min(score(main)[0], 2))
     unknown = sorted(package for key, (package, *_) in packages.items() if key not in NATIVE_PACKAGES and key not in SEPARATE and not key.startswith(("microsoft.", "system.")))
     if unknown:
         result["limits"].append(f"{count(len(unknown), 'NuGet package is', 'NuGet packages are')} not on Portwright's list, so x64 files inside would go unnoticed: "

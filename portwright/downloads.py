@@ -180,11 +180,13 @@ def look_inside(source, state):
     """The main program of the release as {file, program, arch, certain}, or None when no file could be read."""
     assets = {item["name"]: item for item in (source.release or {}).get("assets", [])}
     names = state["arm64"] or state["windows"]
+    wanted = simple(source.repository.rsplit("/", 1)[-1])
 
     def order(name):
-        return (not (PACKAGE.search(name) or BUNDLE.search(name)), "portable" not in name.lower(), bool(X86.search(name)), names.index(name))
+        # A release can also hold a command-line tool of the same project.
+        side = not likeness(wanted, {simple(name)}), bool(re.search(r"(?<![a-z])(cli|console|headless|server|sdk|tools?)(?![a-z])", name, re.I))
+        return (*side, not (PACKAGE.search(name) or BUNDLE.search(name)), "portable" not in name.lower(), bool(X86.search(name)), names.index(name))
 
-    wanted = simple(source.repository.rsplit("/", 1)[-1])
     for name in sorted(names, key=order)[:3]:
         url, size = assets[name].get("browser_download_url", ""), assets[name].get("size", 0)
         if not url.startswith("https://github.com/") or not size:

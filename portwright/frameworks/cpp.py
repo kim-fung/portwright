@@ -104,9 +104,12 @@ def _libraries(source, files, main=None):
     # An Arm64 copy settles it, unless the build only names the x64 file.
     names = [path for path in names if plain_name(path) not in arm or main and not ARM64.search(path)
              and _links(source, files, path) and _links(source, files, arm[plain_name(path)]) is False]
-    readable = [path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)][:12 if source.remote else 200]
+    wanted = "x64" if not main or "x64" in main.platforms else "x86"
+    # Only a few are downloaded, so start with the ones whose folder or name fits.
+    readable = sorted((path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)),
+                      key=lambda path: bool(X64_NAME.search(path)) != (wanted == "x64"))[:12 if source.remote else 200]
     source.prefetch(readable)
-    wanted, found, unread = "x64" if not main or "x64" in main.platforms else "x86", [], len(names) - len(readable)
+    found, unread = [], len(names) - len(readable)
     for path in readable:
         try:
             arch = library_arch(source.read_bytes(path))

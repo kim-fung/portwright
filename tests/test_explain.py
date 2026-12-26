@@ -33,6 +33,7 @@ class ExplainTests(unittest.TestCase):
                 ("\x1b[31;1mThe term 'winget' is not recognized as a name of a cmdlet", 'missing program', 'winget'),
                 ('^[[1m^[[91merror^[[0m: failed to run custom build command for `asio-sys v0.2.6`', 'Rust package', 'asio-sys'),
                 ('src/a.cpp(12,3): error C2065: undeclared identifier', 'compiler', 'build stopped'),
+                (r'C:\s\a.csproj : error NETSDK1045: The current .NET SDK does not support targeting .NET 11.0.', 'compiler', 'build stopped'),
                 (r'##[error]C:\Program Files\dotnet\Sdk.targets(197,5): error NETSDK1022: Duplicate items', 'compiler', 'build stopped'),
                 ('x.targets(47,5): warning : Tailwind command failed with exit code -1073741819 [a]', 'crash', 'crashed'),
                 ('##[error]No files were found with the provided path: out/app-arm64.zip. No artifacts will be uploaded.', 'nothing to save', 'out/app-arm64.zip')):
@@ -56,6 +57,37 @@ class ExplainTests(unittest.TestCase):
         failed = ('running 2 tests', 'sh: gcc: command not found', 'test a ... FAILED', 'test result: FAILED. 1 passed; 1 failed; 0 ignored')
         self.assertEqual(explain(log(*failed))['kind'], 'tests')
         self.assertEqual(explain(log('sh: gcc: command not found', *failed))['kind'], 'tests')
+
+    def test_only_the_failed_step_counts(self):
+        end = '##[error]Process completed with exit code 1.'
+        failed = ('test result: FAILED. 2 passed; 1 failed; 0 ignored', end)
+        link = ("a.obj : fatal error LNK1112: module machine type 'ARM64' conflicts with target machine type 'x64'", end)
+        # A full log also has the steps that worked, so the job went on after the first error.
+        full = '\n'.join((log('Preparing', step='Set up job'), log(*failed, step='Test'), log(*link, step='Build')))
+        self.assertEqual(explain(full)['kind'], 'x64 target')
+        only = '\n'.join((log(*failed, step='Test'), log('##[error]summary failed', step='Report')))
+        self.assertEqual(explain(only)['kind'], 'tests')
+        upload = log('##[error]No files were found with the provided path: out. No artifacts will be uploaded.', step='Upload')
+        self.assertEqual(explain(log(*link) + '\n' + upload)['kind'], 'x64 target')
+        self.assertEqual(explain(upload)['kind'], 'nothing to save')
+
+    def test_steps_that_clean_up_after_a_failure(self):
+        end = '##[error]Process completed with exit code 1.'
+        lines = ('##[group]Run cargo test', '##[endgroup]', 'test result: FAILED. 2 passed; 1 failed; 0 ignored', end, '##[group]Run ./report', '##[endgroup]', 'Writing the report', end)
+        self.assertEqual(explain(log(*lines, step='UNKNOWN STEP'))['kind'], 'tests')
+
+    def test_things_that_did_not_stop_the_build(self):
+        error = 'a.cpp(3,1): error C2065: x: undeclared identifier'
+        for line in ('100% tests passed, 0 tests failed out of 19', '===== 0 failed, 5 passed in 3.2s =====', '/bin/sh: ccache: command not found', '  ERROR: Failed building wheel for foo\nSuccessfully installed foo-1.0'):
+            with self.subTest(line=line):
+                self.assertEqual(explain(log(*line.split('\n'), error))['kind'], 'compiler')
+        self.assertIsNone(explain(log('Failed to build installer'))['kind'])
+
+    def test_hidden_characters_do_not_reach_the_screen(self):
+        for text in ('\x1b]0;title\x07', '\x1b]8;;http://x\x1b\\y', '\x1b[?1049h', '\x9b2J', 'a\x08b', '\x1bPq', '\u202eabc', '\x1bc'):
+            shown = render_explanation(explain(log(f'{text}x: error 7 {text}', step=f'Bu{text}ild')))
+            self.assertIn('error 7', shown)
+            self.assertNotRegex(shown, '[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]')
 
     def test_last_test_run_counts(self):
         first = ('  3 - test_old (Failed)', '90% tests passed, 1 tests failed out of 10')

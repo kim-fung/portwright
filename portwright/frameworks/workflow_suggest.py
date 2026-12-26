@@ -19,7 +19,7 @@ RELEASES = re.compile(r"action-gh-release|gh release upload|upload-release|relea
 # A second run of these would publish the same version again, or move what the first one published.
 PUBLISHES = re.compile(r"\b(cargo|npm|yarn|pnpm|bun|vsce|ovsx|uv|poetry|flit|hatch) publish|publish-(module|psresource)|nuget(\.exe)?[\"']? push|twine upload|pypi-publish|winget-?create|winget-releaser|choco push"
                        r"|\bgit( -\S+( [^\s-]\S*)?)* push\b|\bgit( -C \S+)? tag[ \t]+(-[afsm]\b|[\"'$\w])|git-auto-commit|add-and-commit|github-push-action|github-tag-action|create-tag|gh release (create|edit|delete)|gh api\b.*/releases\b.*\s-(X|f|F|-method)\b"
-                       r"|create-release@|automatic-releases|semantic-release|vpk upload|deploy-pages|actions-gh-pages|pages deploy|webhook|butler push|docker push|aws s3 (cp|mv|sync)\s+(?!s3:)\S+\s+[\"']?s3:|az storage blob upload|\b(rsync|scp|sftp)\b.*@\S+:", re.I)
+                       r"|create-release@|github-pages-deploy|create-pull-request|gh pr create|automatic-releases|semantic-release|vpk upload|deploy-pages|actions-gh-pages|pages deploy|webhook|butler push|docker push|aws s3 (cp|mv|sync)\s+(?!s3:)\S+\s+[\"']?s3:|az storage blob upload|\b(rsync|scp|sftp)\b.*@\S+:", re.I)
 DRY = re.compile(r"dry[-_]?run[\"']?\s*[:=]\s*[\"']?true|--dry-run|--snapshot", re.I)
 CHANGES = re.compile(r"GITHUB_(ENV|OUTPUT|PATH)|set-content|add-content|out-file|\.save\(|sed -i", re.I)
 MAKES = re.compile(r"build|package|release|publish|deploy|dist|installer|windows", re.I)
@@ -61,7 +61,9 @@ OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|
 PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
 PYTHON = 11
-INSTALLS = re.compile(r"\b(pip3?|uv|npm|pnpm|yarn|vcpkg|choco|conan|gem|dotnet|cargo)\b.*\b(install|ci|sync|restore|add)\b", re.I)
+# A command that installs something and reports a failure with its exit code. Chocolatey also uses other codes when it succeeds.
+INSTALLS = re.compile(r"\s*(?:&\s*)?(?:(?:python[\d.]*|py)(?:\.exe)?(?: -[\d.]+)? -m )?(?:pip3?|uv|npm|pnpm|yarn|vcpkg|conan|gem|dotnet|cargo)(?:\.exe|\.cmd)?\s(?:[^|;&]*\s)?(?:install|ci|sync|restore|add)\b[^|;&]*$", re.I)
+SIGNS = re.compile(r"\bsigntool\b.*\bsign\b|trusted-signing|submit-signing-request|azuresigntool|code-?sign", re.I)
 # What makes an app, and not only a library or its tests.
 APP = re.compile(r"dotnet publish|msbuild|iscc|makensis|vpk pack|\bwix\b|candle|compress-archive|\b7z\b|createdump|build[\w-]*\.(ps1|bat|cmd|py|sh)", re.I)
 TOOLSET = re.compile(r"<PlatformToolset>\s*(v14[0-4]\w*)\s*<", re.I)
@@ -271,11 +273,16 @@ def _stopping(block, lines):
             continue
         end = _end(step, run, len(step), _indent(step[run]) + (2 if step[run].lstrip().startswith("- ") else 0))
         commands = [line for line in step[run + 1:end] if line.strip() and not _comment(line)]
-        if len(commands) < 2 or not any(INSTALLS.search(line) for line in commands[:-1]) or any("LASTEXITCODE" in line or "PSNativeCommand" in line for line in commands):
+        if len(commands) < 2 or any("LASTEXITCODE" in line or "PSNativeCommand" in line or "$?" in line or re.search(r"@[\"']\s*$", line) for line in commands):
             continue
-        block.insert(first + run + 1, " " * _indent(commands[0]) + "$PSNativeCommandUseErrorActionPreference = $true")
+        # A command that goes on in the next line can't be followed by another one.
+        places = [number for number in range(run + 1, end) if INSTALLS.match(step[number]) and not step[number].rstrip().endswith(("`", ",", "(", "{")) and not step[number - 1].rstrip().endswith("`") and step[number] is not commands[-1]]
+        for number in reversed(places):
+            block.insert(first + number + 1, " " * _indent(step[number]) + "if ($LASTEXITCODE) { exit $LASTEXITCODE }")
+        if not places:
+            continue
         found.insert(0, _title(step))
-    return block, found and f"The copy stops when a command in {', '.join(f'`{title}`' for title in found[:3])} fails. Without that, PowerShell goes on, and the job can finish with an app that lacks its packages."
+    return block, found and f"The copy stops when an installation in {', '.join(f'`{title}`' for title in found[:3])} fails. Without that, PowerShell goes on, and the job can finish with an app that lacks its packages."
 
 
 def _old_python(line):
@@ -560,7 +567,7 @@ def _candidates(source, files):
             title = f"{path.rsplit('/', 1)[-1]} {name}"
             if OTHER.search(title):
                 continue
-            if re.search(r"\bdotnet pack\b|\bdotnet build\b[\s\S]*\.nupkg\b", text) and not APP.search(text):
+            if _only_packs(block, text):
                 reasons.append(f"The job {name} in {path} only packs libraries for NuGet, so a copy wouldn't give you an Arm64 app.")
                 continue
             steps = [block[a:b] for a, b in _steps(block)]
@@ -575,6 +582,17 @@ def _candidates(source, files):
     # A job that waits for another Windows job packs what that one built.
     first = [item for item in found if not any(_waits(item[2][item[4]:item[5]], other[3]) for other in found if other[1] == item[1] and other[3] != item[3])]
     return [item[1:] for item in sorted(found, key=lambda item: (item[0][0], item in first, *item[0][1:]), reverse=True)], reasons
+
+
+def _only_packs(block, text):
+    """Whether the job makes NuGet packages and no app."""
+    if not re.search(r"\bdotnet pack\b|\bdotnet build\b[\s\S]*\.nupkg\b", text) or APP.search(text):
+        return False
+    if any(not match[0].lower().startswith("dotnet") for match in BUILD.finditer(text)):
+        return False
+    built, packed = ({name.lower() for name in re.findall(rf"\bdotnet {verb}\s+[\"']?([^\s\"']+\.\w+proj)\b", text)} for verb in ("build", "pack"))
+    uploads = ["\n".join(_code(block[a:b])) for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
+    return not (built - packed and any(".nupkg" not in upload.lower() for upload in uploads))
 
 
 def _artifact(step):
@@ -759,6 +777,9 @@ def _copy_job(source, files, lines, name, first, last):
             steps.append("The copy doesn't save the app now. Add a step with `actions/upload-artifact`.")
     if re.search(r"^\s*[\w-]+:\s*write\b|secrets\.(?!GITHUB_TOKEN)", "\n".join(_code(copy)), re.M):
         steps.append(f"The copy has the same permissions and secrets as {name}. Remove the ones that it doesn't need.")
+    signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
+    if signing:
+        steps.append(f"The copy also signs, in {', '.join(f'`{title}`' for title in signing[:3])}. Leave that out while you only try the build.")
     if borrowed:
         steps.append("The job uses files that another job made. If they are for x64, build them for Arm64 too.")
     steps += _missing(source, files, pairs) + _x64_lines(copy[1:]) + _scripts(source, files, block)

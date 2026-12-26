@@ -191,6 +191,8 @@ class WorkflowTests(unittest.TestCase):
         for step, path, reason in (('run: dotnet pack Lib.csproj', 'out', 'only packs'), ('run: dotnet build Lib.csproj', 'out/*.nupkg', 'only packs')):
             with self.subTest(step=step), self.assertRaisesRegex(ValueError, reason):
                 self.added(self.steps_job('run: dotnet build', step, upload.format(path)))
+        self.added(self.steps_job('run: dotnet build App.csproj', 'run: dotnet pack Lib.csproj', upload.format('App/bin')))
+        self.added(self.steps_job('run: cargo build --release', 'run: dotnet pack Lib.csproj', upload.format('target')))
         with self.assertRaisesRegex(ValueError, 'only builds and runs tests'):
             self.added(self.steps_job('run: cmake -S tests/host -B build', 'run: cmake --build build'))
         self.added(self.steps_job('run: dotnet pack Lib.csproj', 'run: dotnet publish App.csproj -o out', upload.format('out')))
@@ -217,15 +219,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(lines[-1].strip(), '- run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64')
 
     def test_failed_installation_stops_the_job(self):
-        stop = '          $PSNativeCommandUseErrorActionPreference = $true'
-        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False),
+        stop = '          if ($LASTEXITCODE) { exit $LASTEXITCODE }'
+        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False), (('npm ci', 'if (-not $?) { echo no }', 'npm run build'), '', False), (('pip install `', '  x', 'robocopy a b'), '', False),
                                         (('pip install -e .', 'pyinstaller app.py'), '\n        shell: bash', False), (('npm ci', 'if ($LASTEXITCODE) { exit 1 }', 'npm run build'), '', False)):
             with self.subTest(commands=commands, extra=extra):
                 lines, steps = self.added(self.steps_job('run: |\n          ' + '\n          '.join(commands) + extra, 'run: pyinstaller app.py'))
                 self.assertEqual(stop in lines, wanted, lines)
                 self.assertEqual(any('PowerShell goes on' in step for step in steps), wanted)
                 if wanted:
-                    self.assertEqual(lines[lines.index(stop) + 1].strip(), commands[0])
+                    self.assertEqual(lines[lines.index(stop) - 1].strip(), commands[0])
 
     def test_recipe_for_both(self):
         self.write('app.x64.spec', '')
@@ -272,6 +274,14 @@ class WorkflowTests(unittest.TestCase):
                 lines, _ = self.added(self.steps_job('run: cmake .', upload.format(condition + '\n        ', 'app.zip')))
                 self.assertEqual(any('kim-fung/portwright@' in line for line in lines), copied)
                 self.assertEqual(sum(condition.splitlines()[0] in line for line in lines), 2 if copied else 1)
+
+    def test_other_commands_in_an_installation_step_stay(self):
+        lines, _ = self.added(self.steps_job('run: |\n          pip install x\n          robocopy a b\n          cmake --build b', 'run: cmake .'))
+        place = lines.index('          pip install x')
+        self.assertEqual([line.strip() for line in lines[place:place + 4]], ['pip install x', 'if ($LASTEXITCODE) { exit $LASTEXITCODE }', 'robocopy a b', 'cmake --build b'])
+
+    def test_signing_is_pointed_out(self):
+        self.assertTrue(any('also signs' in step for step in self.added(self.steps_job('run: cmake .', 'run: signtool sign /a app.exe'))[1]))
 
     def test_publishing_steps_are_left_out(self):
         text = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          name: app', 'name: Push to NuGet\n        run: dotnet nuget push out/*.nupkg --api-key ${{ secrets.NUGET }}',

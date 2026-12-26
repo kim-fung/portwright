@@ -223,7 +223,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_failed_installation_stops_the_job(self):
         stop = '          if ($LASTEXITCODE) { exit $LASTEXITCODE }'
-        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False), (('npm ci', 'if (-not $?) { echo no }', 'npm run build'), '', False), (('pip install `', '  x', 'robocopy a b'), '', False), (('pip install x', '  | Out-Null', 'robocopy a b'), '', False), (('dotnet nuget add source x', 'robocopy a b'), '', False),
+        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False), (('npm ci', 'if (-not $?) { echo no }', 'npm run build'), '', False), (('pip install `', '  x', 'robocopy a b'), '', False), (('pip install x', '  | Out-Null', 'robocopy a b'), '', False), (('pip install x', '# quiet', '  | Out-Null', 'robocopy a b'), '', False), (('dotnet nuget add source x', 'robocopy a b'), '', False),
                                         (('pip install -e .', 'pyinstaller app.py'), '\n        shell: bash', False), (('npm ci', 'if ($LASTEXITCODE) { exit 1 }', 'npm run build'), '', False)):
             with self.subTest(commands=commands, extra=extra):
                 lines, steps = self.added(self.steps_job('run: |\n          ' + '\n          '.join(commands) + extra, 'run: pyinstaller app.py'))
@@ -299,6 +299,9 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(version=version):
                 _, steps = self.added(self.steps_job('run: cmake .', f'uses: actions/upload-artifact@{version}\n        with:\n          name: app\n          path: app'))
                 self.assertEqual(any('switched off' in step for step in steps), warned)
+
+    def test_switched_off_action_in_a_matrix(self):
+        self.assertTrue(any('it can no longer run' in step for step in self.added(MATRIX + '      - uses: actions/upload-artifact@v3\n')[1]))
 
     def test_signing_is_pointed_out(self):
         self.assertTrue(any('also signs' in step for step in self.added(self.steps_job('run: cmake .', 'run: signtool sign /a app.exe'))[1]))

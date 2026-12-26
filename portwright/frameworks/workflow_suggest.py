@@ -279,7 +279,7 @@ def _stopping(block, lines):
             continue
         # A command that goes on in the next line can't be followed by another one.
         places = [number for number in range(run + 1, end) if INSTALLS.match(step[number]) and not step[number].rstrip().endswith(("`", ",", "(", "{")) and not step[number - 1].rstrip().endswith("`") and step[number] is not commands[-1]
-                  and not step[number + 1].lstrip().startswith(("|", "&&"))]
+                  and not next((line for line in step[number + 1:end] if line.strip() and not _comment(line)), "").lstrip().startswith(("|", "&&"))]
         for number in reversed(places):
             block.insert(first + number + 1, " " * _indent(step[number]) + "if ($LASTEXITCODE) { exit $LASTEXITCODE }")
         if not places:
@@ -650,6 +650,9 @@ def suggest(source, files, report, unchanged=False):
         steps.append(f"GitHub's Windows Arm64 machine has only Visual Studio 2026. The job asks for an older version in `{old.strip()[:80]}`. Change that for Arm64." if old
                      else "GitHub's Windows Arm64 machine has only Visual Studio 2026, so the copied job uses that version." if how == "job"
                      else "GitHub's Windows Arm64 machine has only Visual Studio 2026. The job names an older version. Keep it for x64, and use 2026 for Arm64.")
+    off = next((match[1] for line in _code(new if how == "job" else block) if (match := OFF.search(line))), None)
+    if off:
+        steps.append(f"The job uses {off}, which GitHub has switched off, so {'neither the original nor the copy can run' if how == 'job' else 'it can no longer run'}. Update it to v4 or later first. Its artifacts need different names, so read the notes of that version.")
     others = [other[2] for other in candidates[1:] if other[0] == path and not _waits(lines[other[3]:other[4]], name)]
     if others:
         steps.append(f"The {'job' if len(others) == 1 else 'jobs'} {', '.join(others[:4])} {'builds' if len(others) == 1 else 'build'} for Windows too, and may need the same change.")
@@ -784,9 +787,6 @@ def _copy_job(source, files, lines, name, first, last):
     if re.search(r"^\s*[\w-]+:\s*write\b|secrets\.(?!GITHUB_TOKEN)", "\n".join(_code(copy)), re.M):
         steps.append(f"The copy has the same permissions and secrets as {name}. Remove the ones that it doesn't need.")
     signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
-    off = next((match[1] for line in _code(copy) if (match := OFF.search(line))), None)
-    if off:
-        steps.append(f"The job uses {off}, which GitHub has switched off, so neither the original nor the copy can run. Update it to v4 or later first. Its artifacts need different names, so read the notes of that version.")
     if signing:
         steps.append(f"The copy also signs, in {', '.join(f'`{title}`' for title in signing[:3])}. Leave that out while you only try the build.")
     if borrowed:

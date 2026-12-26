@@ -80,7 +80,7 @@ We also compared the classifier with Microsoft's `dumpbin` on 366 files from Win
 Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL or addon that it can't load or that can't be read. The result also appears on the run's summary page.
 
 ```yaml
-- uses: kim-fung/portwright@v0.7.0
+- uses: kim-fung/portwright@v0.8.0
   with:
     path: dist/*arm64*.zip
 ```

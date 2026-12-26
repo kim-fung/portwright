@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - `suggest` now also says when your electron-builder version can make an Arm64 installer that leaves out the app, and what to do before you build. `check` already did.
 - `inspect` looks inside Electron installers made with electron-builder. It says which version of the app they contain, and finds Arm64 installers that leave out the app without an error. Strict mode and the GitHub Actions step fail when they find one.

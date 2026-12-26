@@ -32,7 +32,10 @@ class ExplainTests(unittest.TestCase):
                 ('/usr/bin/sh: line 1: x86_64-w64-mingw32-g++: command not found', 'missing program', 'x86_64-w64-mingw32-g++'),
                 ("\x1b[31;1mThe term 'winget' is not recognized as a name of a cmdlet", 'missing program', 'winget'),
                 ('^[[1m^[[91merror^[[0m: failed to run custom build command for `asio-sys v0.2.6`', 'Rust package', 'asio-sys'),
-                ('src/a.cpp(12,3): error C2065: undeclared identifier', 'compiler', 'compiler stopped')):
+                ('src/a.cpp(12,3): error C2065: undeclared identifier', 'compiler', 'build stopped'),
+                (r'##[error]C:\Program Files\dotnet\Sdk.targets(197,5): error NETSDK1022: Duplicate items', 'compiler', 'build stopped'),
+                ('x.targets(47,5): warning : Tailwind command failed with exit code -1073741819 [a]', 'crash', 'crashed'),
+                ('##[error]No files were found with the provided path: out/app-arm64.zip. No artifacts will be uploaded.', 'nothing to save', 'out/app-arm64.zip')):
             with self.subTest(line=line):
                 result = explain(log('Building', line, '##[error]Process completed with exit code 1.'))
                 self.assertEqual(result['kind'], kind)
@@ -49,14 +52,15 @@ class ExplainTests(unittest.TestCase):
                 result = explain(log(*lines, step='Test'))
                 self.assertEqual((result['kind'], result['names']), ('tests', [name]))
 
-    def test_error_before_or_inside_the_tests(self):
+    def test_failed_tests_win_over_earlier_errors(self):
         failed = ('running 2 tests', 'sh: gcc: command not found', 'test a ... FAILED', 'test result: FAILED. 1 passed; 1 failed; 0 ignored')
         self.assertEqual(explain(log(*failed))['kind'], 'tests')
-        self.assertEqual(explain(log('sh: gcc: command not found', *failed))['kind'], 'missing program')
+        self.assertEqual(explain(log('sh: gcc: command not found', *failed))['kind'], 'tests')
 
     def test_commands_and_harmless_lines_are_left_out(self):
         result = explain(log('##[group]Run make', '\x1b[36;1mecho "gcc: command not found"\x1b[0m', 'env:', '##[endgroup]', '0 Error(s)', '-- Looking for strings.h - not found', 'test an_error ... ok', 'something odd: error 7'))
         self.assertIsNone(result['kind'])
+        self.assertIsNone(explain(log('  Caused by: Failed to build a native library through cargo'))['kind'])
         self.assertEqual(result['evidence'], ['something odd: error 7'])
 
     def test_versions_that_pip_lists(self):

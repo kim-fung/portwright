@@ -8,6 +8,7 @@ from pathlib import Path
 from . import __version__
 from .approval import approve, render_approval
 from .check import check, render_check
+from .explain import MAX_SIZE, explain, render_explanation
 from .inspection import ARCHES, inspect_package, render_inspection
 from .migration import migrate, render_migration
 from .planning import plan, render_plan
@@ -42,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     suggestion.add_argument('--app', metavar='PROJECT', help='Project file to change when a repository holds several apps.')
     suggestion.add_argument('--ci', action='store_true', help='Change the GitHub Actions job that builds the app, instead of the project.')
     suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')
+    explaining = commands.add_parser('explain', help='Say in plain words why an Arm64 build failed.')
+    explaining.add_argument('log', help='Log file of the failed job, or - to read it from another command, for example: gh run view RUN_ID --log-failed | portwright explain -')
+    explaining.add_argument('--json', action='store_true')
     initialize = commands.add_parser('init', help='Create an experimental workflow workspace.')
     initialize.add_argument('destination', type=Path)
     analysis = commands.add_parser("analyze", help="Inspect source and emit an agent-guided task.")
@@ -78,6 +82,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.strict and not any(item['role'] in ('main', 'required') for item in report['files']):
                 raise ValueError('Strict mode needs one app to check. ' + report['next'])
             return 0
+        elif args.command == 'explain':
+            if args.log == '-':
+                data = sys.stdin.buffer.read(MAX_SIZE + 1)
+            else:
+                with open(args.log, 'rb') as stream:
+                    data = stream.read(MAX_SIZE + 1)
+            if len(data) > MAX_SIZE:
+                raise ValueError('The log is too large to read. Use the log of the failed job only.')
+            # PowerShell 5 saves redirected text as UTF-16.
+            result = explain(data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig', errors='replace'))
+            output = json.dumps(result, indent=2) + '\n' if args.json else render_explanation(result)
         elif args.command == 'init':
             output = init_workspace(args.destination)
         elif args.command == "check":

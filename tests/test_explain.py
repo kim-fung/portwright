@@ -1,0 +1,81 @@
+"""Reading the log of a failed build."""
+
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from portwright.cli import main
+from portwright.explain import explain, render_explanation
+
+
+def log(*lines, step='Build'):
+    return '\n'.join(f'build-arm64\t{step}\t2026-12-26T10:00:00.1234567Z {line}' for line in lines)
+
+
+class ExplainTests(unittest.TestCase):
+    def test_known_causes(self):
+        for line, kind, word in (
+                ("##[error]The version '3.8' with architecture 'arm64' was not found for Windows Enterprise.", 'python version', 'Python 3.8'),
+                ("a.targets(475,5): error MSB8020: The build tools for Visual Studio 2022 (Platform Toolset = 'v143') cannot be found.", 'build tools', 'v143'),
+                ('ERROR: PyICU-2.16-cp313-cp313-win_amd64.whl is not a supported wheel on this platform.', 'x64 package', 'PyICU'),
+                ('error: Failed to build `vapoursynth==79`', 'package from source', 'vapoursynth==79'),
+                ("foo.lib(a.obj) : fatal error LNK1112: module machine type 'x64' conflicts with target machine type 'ARM64'", 'wrong processor', 'for x64, but it builds for ARM64'),
+                ("Could not find 'dotnet.exe' host for the 'X64' architecture.", '.NET for x64', 'X64'),
+                ("a.c(3): fatal error C1083: Cannot open include file: 'emmintrin.h': No such file or directory", 'x86 code', 'only x64'),
+                ("a.c:3:10: fatal error: 'immintrin.h' file not found", 'x86 code', 'only x64'),
+                ('/usr/bin/sh: line 1: x86_64-w64-mingw32-g++: command not found', 'missing program', 'x86_64-w64-mingw32-g++'),
+                ("\x1b[31;1mThe term 'winget' is not recognized as a name of a cmdlet", 'missing program', 'winget'),
+                ('^[[1m^[[91merror^[[0m: failed to run custom build command for `asio-sys v0.2.6`', 'Rust package', 'asio-sys'),
+                ('src/a.cpp(12,3): error C2065: undeclared identifier', 'compiler', 'compiler stopped')):
+            with self.subTest(line=line):
+                result = explain(log('Building', line, '##[error]Process completed with exit code 1.'))
+                self.assertEqual(result['kind'], kind)
+                self.assertIn(word, result['what'])
+                self.assertEqual((result['step'], result['line']), ('Build', 2))
+
+    def test_failed_tests(self):
+        for lines, name in ((('FAILED tests/test_a.py::test_x - ValueError', '= 1 failed, 5 passed in 3.2s ='), 'tests/test_a.py::test_x'),
+                            (('--- FAIL: TestMenu (0.1s)', 'FAIL', 'FAIL\tapp/menu\t0.083s'), 'TestMenu'),
+                            (('89% tests passed, 2 tests failed out of 19', 'The following tests FAILED:', '\t  1 - loader (Failed)'), 'loader'),
+                            (('running 3 tests', 'test a::b ... FAILED', 'test result: FAILED. 2 passed; 1 failed; 0 ignored'), 'a::b'),
+                            (('01:56:18 [DBG]   Failed Closed(False) [5 s]', '01:56:18 [DBG] Failed!  - Failed:     1, Passed:   965'), 'Closed(False)')):
+            with self.subTest(name=name):
+                result = explain(log(*lines, step='Test'))
+                self.assertEqual((result['kind'], result['names']), ('tests', [name]))
+
+    def test_error_before_or_inside_the_tests(self):
+        failed = ('running 2 tests', 'sh: gcc: command not found', 'test a ... FAILED', 'test result: FAILED. 1 passed; 1 failed; 0 ignored')
+        self.assertEqual(explain(log(*failed))['kind'], 'tests')
+        self.assertEqual(explain(log('sh: gcc: command not found', *failed))['kind'], 'missing program')
+
+    def test_commands_and_harmless_lines_are_left_out(self):
+        result = explain(log('##[group]Run make', '\x1b[36;1mecho "gcc: command not found"\x1b[0m', 'env:', '##[endgroup]', '0 Error(s)', '-- Looking for strings.h - not found', 'test an_error ... ok', 'something odd: error 7'))
+        self.assertIsNone(result['kind'])
+        self.assertEqual(result['evidence'], ['something odd: error 7'])
+
+    def test_versions_that_pip_lists(self):
+        text = render_explanation(explain(log('ERROR: Could not find a version that satisfies the requirement onnxruntime==1.20.1 (from versions: 1.24.2, 1.32.0)', 'ERROR: No matching distribution found for onnxruntime==1.20.1')))
+        self.assertIn('onnxruntime==1.20.1', text)
+        self.assertIn('1.32.0', text)
+
+    def test_command_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, 'build.log')
+            for encoding in ('utf-8', 'utf-8-sig', 'utf-16'):
+                path.write_text('make: gcc: command not found\n', encoding=encoding)
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(['explain', str(path), '--json']), 0)
+                self.assertEqual(json.loads(output.getvalue())['kind'], 'missing program')
+            path.write_text('', encoding='utf-8')
+            self.assertEqual(main(['explain', str(path)]), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

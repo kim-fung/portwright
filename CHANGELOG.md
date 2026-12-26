@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New command `explain`: it reads the log of a failed build and says what stopped it. It tells failed tests apart from a failed build, and says when it doesn't know the cause.
 - The Arm64 job that `suggest` writes also checks the app before it saves it, and warns when it isn't Arm64. It does this when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
 - `suggest` doesn't copy a job that only packs libraries or runs tests.
 - It moves an old Python version to 3.11 in the copied job, because older ones don't exist for Windows Arm64.

@@ -216,6 +216,17 @@ class WorkflowTests(unittest.TestCase):
         lines, _ = self.added(self.steps_job('run: cmake .', 'run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64'))
         self.assertEqual(lines[-1].strip(), '- run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64')
 
+    def test_failed_installation_stops_the_job(self):
+        stop = '          $PSNativeCommandUseErrorActionPreference = $true'
+        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False),
+                                        (('pip install -e .', 'pyinstaller app.py'), '\n        shell: bash', False), (('npm ci', 'if ($LASTEXITCODE) { exit 1 }', 'npm run build'), '', False)):
+            with self.subTest(commands=commands, extra=extra):
+                lines, steps = self.added(self.steps_job('run: |\n          ' + '\n          '.join(commands) + extra, 'run: pyinstaller app.py'))
+                self.assertEqual(stop in lines, wanted, lines)
+                self.assertEqual(any('PowerShell goes on' in step for step in steps), wanted)
+                if wanted:
+                    self.assertEqual(lines[lines.index(stop) + 1].strip(), commands[0])
+
     def test_recipe_for_both(self):
         self.write('app.x64.spec', '')
         lines, _ = self.added(self.steps_job('run: pyinstaller app.x64.spec', 'run: 7z a app-x64.zip dist'))

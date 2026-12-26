@@ -8,6 +8,7 @@
 - It warns when a project asks for Visual Studio build tools that GitHub's Arm64 machine doesn't have, and names the exact line when a script needs an x64 file.
 - When a .NET project sets its runtime to `win-x64`, the copied job now asks for `win-arm64`. Before, it built an x64 app without an error.
 - It switches the MSYS2 environment to Arm64 together with its packages.
+- The copied job stops when an installation such as `pip install` fails. PowerShell goes on otherwise, and the job can finish with an app that doesn't start.
 
 ## 0.5.2
 

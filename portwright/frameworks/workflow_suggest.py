@@ -61,6 +61,7 @@ OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|
 PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
 PYTHON = 11
+INSTALLS = re.compile(r"\b(pip3?|uv|npm|pnpm|yarn|vcpkg|choco|conan|gem|dotnet|cargo)\b.*\b(install|ci|sync|restore|add)\b", re.I)
 # What makes an app, and not only a library or its tests.
 APP = re.compile(r"dotnet publish|msbuild|iscc|makensis|vpk pack|\bwix\b|candle|compress-archive|\b7z\b|createdump|build[\w-]*\.(ps1|bat|cmd|py|sh)", re.I)
 TOOLSET = re.compile(r"<PlatformToolset>\s*(v14[0-4]\w*)\s*<", re.I)
@@ -256,6 +257,25 @@ def _runtime(source, report, new, block, how):
         return new, f"{path}, line {fixed}, sets the runtime to win-x64, so the job builds an x64 app even on an Arm64 machine. Pass `-p:RuntimeIdentifier=win-arm64` to the `dotnet` commands of the Arm64 build."
     new = [line if _comment(line) or re.match(r"\s*(-\s+)?name:", line) else command.sub(r"\1 -p:RuntimeIdentifier=win-arm64", line) for line in new]
     return new, f"{path}, line {fixed}, sets the runtime to win-x64. The copy asks for win-arm64 in its `dotnet` commands instead."
+
+
+def _stopping(block, lines):
+    """PowerShell goes on when a command such as `pip install` fails and another one follows. The job then builds an app without its packages."""
+    shells = [line.split(":", 1)[1].strip() for line in _code([*lines[:next(number for number, line in enumerate(lines) if re.match(r"jobs:", line))], *block[slice(*_region(block, "defaults"))]]) if re.match(r"\s*shell:", line)]
+    block, found = list(block), []
+    for first, last in reversed(_steps(block)):
+        step = block[first:last]
+        run = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?run:\s*\|[+-]?\s*$", line)), None)
+        shell = _value(step, "shell") or (shells[-1] if shells else "pwsh")
+        if run is None or shell.strip("\"'") != "pwsh":
+            continue
+        end = _end(step, run, len(step), _indent(step[run]) + (2 if step[run].lstrip().startswith("- ") else 0))
+        commands = [line for line in step[run + 1:end] if line.strip() and not _comment(line)]
+        if len(commands) < 2 or not any(INSTALLS.search(line) for line in commands[:-1]) or any("LASTEXITCODE" in line or "PSNativeCommand" in line for line in commands):
+            continue
+        block.insert(first + run + 1, " " * _indent(commands[0]) + "$PSNativeCommandUseErrorActionPreference = $true")
+        found.insert(0, _title(step))
+    return block, found and f"The copy stops when a command in {', '.join(f'`{title}`' for title in found[:3])} fails. Without that, PowerShell goes on, and the job can finish with an app that lacks its packages."
 
 
 def _old_python(line):
@@ -745,6 +765,8 @@ def _copy_job(source, files, lines, name, first, last):
     if any(GCC.search(MSYS.sub("", line)) for line in _code(copy) if not re.match(r"\s*(-\s+)?name:|\s*suppress-", line)):
         steps.append("The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
     steps += _same_files(copy, _own(copy))
+    copy, strict = _stopping(copy, lines)
+    steps += [strict] if strict else []
     copy, note = _with_check(copy)
     steps += [note] if note else []
     waiting = [other for other, start, end in _blocks(lines) if other != name and _waits(lines[start:end], name)]

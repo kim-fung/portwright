@@ -123,7 +123,8 @@ def likeness(wanted: str, names) -> float:
 
 def shipped(source, names) -> bool:
     """Whether the main program in the release has one of these names."""
-    program = (getattr(source, "inside", None) or {}).get("program", "").rsplit("/", 1)[-1]
+    inside = getattr(source, "inside", None) or {}
+    program = inside.get("program", "").rsplit("/", 1)[-1] if inside.get("main") else ""
     name = simple(plain_name(re.sub(r"\.exe$", "", program, flags=re.I)))
     return bool(name) and any(name == item or name == simple(plain_name(item)) for item in names)
 
@@ -475,12 +476,15 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
         readable = chosen
     except (ValueError, LookupError, OSError):
         # One file that cannot be downloaded is no reason to stop.
+        failed = 0
         for path in chosen:
             try:
-                source.read_bytes(path)
-                readable.append(path)
+                # Each try can take seconds when the server is busy.
+                if failed < 3 or path in getattr(source, "cache", ()):
+                    source.read_bytes(path)
+                    readable.append(path)
             except (ValueError, LookupError, OSError):
-                continue
+                failed += 1
     source.code_files = chosen = readable
     open_code, guarded = [], []
     for path in chosen:

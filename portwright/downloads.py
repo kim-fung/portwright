@@ -102,12 +102,20 @@ def _processor(open_file, size):
     return arch
 
 
+def _has_window(open_file):
+    """Whether Windows starts this program without a console."""
+    with open_file() as stream:
+        start = stream.read(4096)
+    offset = struct.unpack_from("<I", start, 0x3C)[0] + 24 + 68 if len(start) >= 64 else len(start)
+    return len(start) >= offset + 2 and struct.unpack_from("<H", start, offset)[0] == 2
+
+
 def _in_package(stream, wanted, name):
     """The main program of a ZIP, NuGet or MSIX package, chosen by name and then by size."""
     with zipfile.ZipFile(stream) as archive:
         if BUNDLE.search(name):
             package = next((item.filename for item in archive.infolist() if ARM64.search(item.filename) and re.search(r"\.(msix|appx)$", item.filename, re.I)), None)
-            return (package, "arm64", True, None) if package else None
+            return (package, "arm64", True, None, True) if package else None
         programs = []
         for item in archive.infolist():
             stem, _, kind = item.filename.rsplit("/", 1)[-1].rpartition(".")
@@ -120,18 +128,20 @@ def _in_package(stream, wanted, name):
         kind = next((kind for kind, sign in MADE_WITH if any(map(sign.search, paths))), None)
         programs.sort(key=lambda entry: entry[:2], reverse=True)
         found = []
-        for like, _, item in programs[:4]:
+        for like, _, item in programs[:4 if programs and programs[0][0] else 8]:
             if found and like < found[0][0]:
                 break
             try:
-                found.append((like, item.filename, _processor(lambda: archive.open(item), item.file_size)))
+                found.append((like, item.filename, _processor(lambda: archive.open(item), item.file_size), bool(like) or _has_window(lambda: archive.open(item))))
             except ValueError:
                 continue
+    # Without a name to go by, a command-line program is more often a helper than the app.
+    found = [entry for entry in found if entry[3]] or found
     # An updater often puts a small x86 program with the same name next to the real one.
     best = next((entry for entry in found if entry[2] in NATIVE), None) or next((entry for entry in found if entry[2] != "x86"), None) or (found[0] if found else None)
     if not best:
         return None
-    return best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE, kind
+    return best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE, kind, best[3]
 
 
 def _in_inno_setup(stream, name):
@@ -198,12 +208,12 @@ def look_inside(source, state):
                 # Windows on Arm emulates an AnyCPU .NET Framework app unless it opts in.
                 arch = "arm64" if binary.arch == "anycpu" and binary.arm64_opt_in else binary.arch
                 if arch != "x86" and not re.search(r"set-?up|install", name, re.I) and not binary.installer:
-                    found = name, arch, True, None
+                    found = name, arch, True, None, True
                 # Unpacking takes a few seconds, so only do it to check a label.
                 elif state["arm64"] and (arch := _in_inno_setup(stream, source.repository.rsplit("/", 1)[-1])):
-                    found = "", arch, True, None
+                    found = "", arch, True, None, False
         except FAILURES:
             continue
         if found:
-            return {"file": name, "program": found[0], "arch": found[1], "certain": found[2], "made_with": found[3]}
+            return {"file": name, "program": found[0], "arch": found[1], "certain": found[2], "made_with": found[3], "main": found[4]}
     return None

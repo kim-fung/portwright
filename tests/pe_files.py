@@ -10,7 +10,7 @@ OPT_IN = ('<assembly xmlns="urn:schemas-microsoft-com:asm.v1"><application xmlns
 MISPLACED = OPT_IN.replace('<windowsSettings>', '<windowsSettings xmlns="http://schemas.microsoft.com/SMI/2024/WindowsSettings">')
 
 
-def make_pe(machine='arm64', *, clr=None, hybrid=False, imports=(), manifest=None, section=b'.rdata'):
+def make_pe(machine='arm64', *, clr=None, hybrid=False, imports=(), manifest=None, section=b'.rdata', window=True):
     number = MACHINES.get(machine, machine)
     wide = number != 0x14C
     base, raw = 0x1000, 0x400
@@ -47,6 +47,7 @@ def make_pe(machine='arm64', *, clr=None, hybrid=False, imports=(), manifest=Non
     struct.pack_into('<H', header, 148, size)
     start = 152
     struct.pack_into('<H', header, start, 0x20B if wide else 0x10B)
+    struct.pack_into('<H', header, start + 68, 2 if window else 3)
     tables = start + (112 if wide else 96)
     struct.pack_into('<I', header, tables - 4, 16)
     for index, entry in enumerate(directories):

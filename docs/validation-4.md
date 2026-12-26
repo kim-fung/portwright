@@ -31,13 +31,15 @@ In the last four groups, `check` got 13 of 15 right and the rule of thumb none. 
 
 ## Did it look at the right app?
 
-This was the main goal of the new version, and **the count did not improve**: 83 of 97, and 85 for version 0.5.1. Many of the differences are only two names for the same app, such as a build job and the script it runs. But in OpenHSP the new version picked an encoder instead of the app, which 0.5.1 did not.
+This was the main goal of the new version, and **the count did not improve**: 83 of 97, and 85 for version 0.5.1. Many of the misses are only two names for the same app, such as a build job and the script it runs. But in OpenHSP the new version picked an encoder and in SuperCollider a command-line part, where 0.5.1 picked the app.
+
+So the three extra right answers don't come from a better choice of app. Two are OpenHSP and SuperCollider, where it no longer reports problems that aren't real, although it looked at the wrong part. The third is video-compare, where 0.5.1 stopped with an error.
 
 ## Every miss of the new version
 
 | App | Right answer | Its answer | Why |
 | --- | --- | --- | --- |
-| [tstack/lnav](https://github.com/tstack/lnav) | dependency first | add a target | The Arm64 download holds an x64 program that needs an x64 runtime. It was not opened deeply enough. |
+| [tstack/lnav](https://github.com/tstack/lnav) | dependency first | add a target | It noticed that the "Arm64" download holds an x64 program, but not that the app needs a runtime without an Arm64 version. |
 | [previouslevelgames/recharged](https://github.com/previouslevelgames/recharged) | add a target | own code first | The x86 code is only for crash reports. |
 | [Eglantine-Community/Eglantine](https://github.com/Eglantine-Community/Eglantine) | add a target | own code first | The files it named are not needed for an Arm64 build. |
 | [henrypp/chrlauncher](https://github.com/henrypp/chrlauncher) | already there | publish it | The release does have an Arm64 program, but no file name says so. |
@@ -53,6 +55,8 @@ This was the main goal of the new version, and **the count did not improve**: 83
 | [jark006/FtpServer](https://github.com/jark006/FtpServer) | add a target | dependency first | The package without Arm64 files is listed but never used. |
 
 Version 0.5.1 also stopped with an error on pixop/video-compare, because of one very large file. That counts as wrong.
+
+The mistake in LogExpert was fixed after the test, in the version after `fa70c51`. The score doesn't change.
 
 ## How the answers were made
 

@@ -99,6 +99,14 @@ class ShippedAppTests(Base):
         self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': electron})), 'package.json')
         self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': package(sample=make_pe('x64'))})), 'engine/Cargo.toml')
 
+    def test_command_line_program_beside_the_app(self):
+        self.write('Product/Product.csproj', DESKTOP)
+        self.write('tools/Encode/Encode.csproj', DESKTOP)
+        encoder = make_pe('x64', window=False) + b'\0' * 9000
+        for others, chosen in (({}, 'Product/Product.csproj'), ({'Editor': make_pe('x64')}, 'src/Editor/Editor.csproj')):
+            self.assertEqual(self.app(self.public(assets={'Sample.zip': package(Encode=encoder, **others)})), chosen if others else 'Product/Product.csproj')
+            self.write('src/Editor/Editor.csproj', DESKTOP)
+
     def test_squirrel_package(self):
         assets = [{'name': name} for name in ('App-1.0.0-full.nupkg', 'App-1.0.0-delta.nupkg', 'App.dmg')]
         self.assertEqual(release_state({'assets': assets})['windows'], ['App-1.0.0-full.nupkg'])

@@ -32,7 +32,7 @@ MyApp.exe is x64, so Windows on Arm runs it with emulation
 Add this step after your Windows build. The job stops when the app isn't Arm64, or comes with DLLs that it can't load:
 
 ```yaml
-- uses: kim-fung/portwright@v0.7.0
+- uses: kim-fung/portwright@v0.8.0
   with:
     path: dist/win-arm64
 ```

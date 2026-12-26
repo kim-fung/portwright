@@ -11,6 +11,7 @@ STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 FRAME = re.compile(r"##\[(start|end)-action |Cleaning up orphan processes|Terminate orphan process|Post job cleanup|\[command\].*git(\.exe)?\"? |Removing credentials config|.*git-credentials-")
 MAX_SIZE = 200_000_000
 HARMLESS = re.compile(r"^fatal: (?:No tags|No names|HEAD does not|not a git)|\bwarning\b|\bcache\b.*not found|not found for input|\b0 (errors?|failed|failures?)\b|-- .*(?:not found|Failed)$|\.\.\. ok$|\bPASS(ED)?\b|(Downloaded|Compiling|Checking|Downloading) \S+ v\d", re.I)
+CODE = re.compile(r"\berror [A-Z]+\d+\b")
 ERROR = re.compile(r"\berror\b|\bfatal\b|\bFAIL(ED|URE)?\b|\bpanic\b|exception\b|cannot (find|open)|not recognized|command not found|no such file", re.I)
 
 # (kind, what the line looks like, what it means, what to try). The first match in the log wins, because later errors often follow from it.
@@ -29,6 +30,8 @@ CAUSES = [(kind, re.compile(pattern), meaning, action) for kind, pattern, meanin
      "The linker got a file for {0}, but it builds for {1}.", "The line names the library or object file. Get or build its Arm64 version."),
     (".NET for x64", r"Could not find '?dotnet(?:\.exe)?'? host for the '(X64|X86)' architecture",
      "The tests were built for {0}, but this machine only has .NET for Arm64.", "Build the tests for win-arm64, for example with -p:RuntimeIdentifier=win-arm64. Check if the app is also fixed to x64."),
+    ("Visual Studio", r"(could not find any instance of Visual Studio)",
+     "CMake didn't find the version of Visual Studio that the build asks for.", "GitHub's Windows Arm64 machine only has Visual Studio 2026. Use the generator \"Visual Studio 18 2026\", or leave the generator out."),
     ("runtime pack", r"error (NETSDK\d+: .*win-arm64.*)",
      ".NET says that something is missing for win-arm64.", "The error names it. An older .NET version or package may not support Windows Arm64."),
     ("x86 code", r"(?:Cannot open include file: '|fatal error: '?)((?:[xepstnwai]?mm|x86|imm|avx\w*|cpuid)(?:intrin)?\.h)|(This header is only meant to be used on x86)",
@@ -43,10 +46,10 @@ CAUSES = [(kind, re.compile(pattern), meaning, action) for kind, pattern, meanin
      "A patch no longer fits the source, at {0}.", "Update the patch. This has nothing to do with Arm64."),
     ("missing program", r"(?:^|\s)([\w.+-]+): command not found|The term '([^']+)' is not recognized as a name|'([^']+)' is not recognized as an internal or external command",
      "The program {0} wasn't found.", "GitHub's Windows Arm64 machine has fewer programs than the x64 one. Install it in an earlier step. If an earlier step should have done that, look for an error there."),
-    ("missing library", r"(?:error LNK2019|error LNK2001): unresolved external symbol (\S+)",
-     "The linker didn't find {0}.", "A library is missing, or it was built for another processor. Look for a line with LNK4272 above."),
+    ("missing library", r"(?:error LNK2019|error LNK2001): unresolved external symbol (?:\"[^\"(]*?([\w:~]+)\(|([\w@?$.]+))",
+     "The linker didn't find {0}.", "A library or a source file is missing from the Arm64 build, or it was built for another processor. Look for a line with LNK4272 above."),
     ("Rust package", r"error: failed to run custom build command for `([^`]+)`",
-     "The Rust package {0} failed while it prepared its own native code.", "The lines below show why. It may need a tool or a library for Arm64."),
+     "The Rust package {0} failed while it prepared its own native code.", "The lines below show why."),
 )]
 COMPILER = re.compile(r"^(?:##\[error\])?\s*((?:[A-Za-z]:)?[^\s:()][^:()]*?\.\w+)(?:\((\d+)[^)]*\)|:(\d+)(?::\d+)?)\s*:\s*(?:fatal )?error\b:?\s*(.*)|^\s*error(?:\[E\d+\]): (.*)")
 
@@ -54,7 +57,7 @@ COMPILER = re.compile(r"^(?:##\[error\])?\s*((?:[A-Za-z]:)?[^\s:()][^:()]*?\.\w+
 TESTS = [re.compile(pattern) for pattern in (
     r"^=+ .*\b(\d+) failed\b.* in [\d.:]+|^(\d+) failed, .* in [\d.]+", r"^\s*Failed!\s+- Failed:\s+(\d+)", r"^(\d+)% tests passed, (\d+) tests? failed out of", r"^test result: FAILED\..*? (\d+) failed",
     r"^FAIL\t\S+", r"^\[error\] Failed: Total \d+, Failed (\d+)", r"^Tests:\s+(\d+) failed", r"^\s*Tests\s+(\d+) failed", r"^\s*(\d+) failing\b", r"^\[  FAILED  \] (\d+) tests?", r"^Test Run Failed")]
-NAMES = [re.compile(pattern) for pattern in (r"^FAILED (\S+::\S+)", r"^--- FAIL: (\S+)", r"^test (\S+) \.\.\. FAILED$", r"^\s+Failed (\S+)(?:\(.*\))? \[", r"^\s+\d+ - (\S+) \(\w+\)$", r"^\[  FAILED  \] (\S+\.\S+)")]
+NAMES = [re.compile(pattern) for pattern in (r"^FAILED (\S+::\S+)", r"^--- FAIL: (\S+)", r"^test (\S+) \.\.\. FAILED$", r"^\s+Failed (\S+)(?:\(.*\))? \[", r"^\s+\d+ - (\S+) \((?!Disabled|Skipped|Not Run)[\w ]+\)", r"^\[  FAILED  \] (\S+\.\S+)")]
 
 
 def _read(text):
@@ -86,8 +89,10 @@ def explain(text):
     found = next(((place, cause, match) for place, (_, _, line) in enumerate(lines) for cause in CAUSES if (match := cause[1].search(line)) and not re.match(r"\s*(#(?!#)|//)", line)), None)
     # Tests that ran to the end and failed are what stopped the job. Errors before them didn't, and tests print errors on purpose.
     if tests:
-        names = list(dict.fromkeys(match[1] for _, _, line in lines for pattern in NAMES if (match := pattern.match(line))))
-        place = tests[0][0]
+        # The last run counts, because the job went on after the ones before it.
+        place = tests[-1][0]
+        steps = [other for other, _ in tests if place - other > 200]
+        names = list(dict.fromkeys(match[1] for _, _, line in lines[steps[-1] + 1 if steps else 0:] for pattern in NAMES if (match := pattern.match(line))))
         return {"kind": "tests", "what": "The tests failed, not the build itself.", "step": lines[place][1], "names": names, "line": lines[place][0], "evidence": [lines[place][2].strip()],
                 "next": "Run the same tests on x64. If they pass there, the failing ones point to code that behaves differently on Arm64. To get an app to try in the meantime, build it before the tests or in a job without them."}
     if found:
@@ -97,14 +102,19 @@ def explain(text):
         before = [lines[place - 1][2].strip()] if kind == "no matching package" and "from versions" in lines[place - 1][2] else []
         return {"kind": kind, "what": meaning.format(*values), "step": lines[place][1], "names": [], "line": lines[place][0], "evidence": [*before, lines[place][2].strip(), *after[:3]], "next": action}
     for number, step, line in lines:
-        if (match := COMPILER.match(line)) and not HARMLESS.search(line):
+        if (match := COMPILER.match(line)) and (CODE.search(line) or not HARMLESS.search(line)):
             return {"kind": "compiler", "what": "The build stopped at an error in the project or its code.", "step": step, "names": [], "line": number, "evidence": [line.strip()],
                     "next": "Start with this first error, because later ones often follow from it. If the same project builds for x64, look for a processor check that leaves out Arm64."}
-    errors = [(number, step, line.strip()) for number, step, line in lines if ERROR.search(line) and not HARMLESS.search(line) and "Process completed with exit code" not in line]
+    errors = [(number, step, line.strip()) for number, step, line in lines if ERROR.search(line) and (CODE.search(line) or not HARMLESS.search(line)) and "Process completed with exit code" not in line]
     errors = [item for item in errors if re.match(r"(##)?\[error\] ?\S", item[2])] or errors
+    # CMake explains its errors in the lines after the first one.
+    message = next((place for place in range(len(lines) - 1, -1, -1) if lines[place][2].startswith("CMake Error")), None)
+    if message is not None:
+        return {"kind": None, "what": "CMake stopped with an error.", "step": lines[message][1], "names": [], "line": lines[message][0],
+                "evidence": [line.strip() for _, _, line in lines[message:message + 6]], "next": "The lines after the first one say what is missing or wrong."}
     return {"kind": None, "what": "Portwright doesn't know this error." if errors else "The log shows no clear error.", "step": (errors or lines)[-1][1], "names": [], "line": errors[0][0] if errors else None,
-            "evidence": [line for _, _, line in (errors[:3] + [error for error in errors[3:][-2:]])] or [line.strip() for _, _, line in lines[-5:]],
-            "next": "Start with the first of these lines. It is often the cause of the others."}
+            "evidence": [line for _, _, line in (errors if len(errors) < 6 else errors[:2] + errors[-3:])] or [line.strip() for _, _, line in lines[-5:]],
+            "next": "One of these lines probably shows the cause. The full log has more around it."}
 
 
 def render_explanation(result):

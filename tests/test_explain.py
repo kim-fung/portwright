@@ -57,6 +57,19 @@ class ExplainTests(unittest.TestCase):
         self.assertEqual(explain(log(*failed))['kind'], 'tests')
         self.assertEqual(explain(log('sh: gcc: command not found', *failed))['kind'], 'tests')
 
+    def test_last_test_run_counts(self):
+        first = ('  3 - test_old (Failed)', '90% tests passed, 1 tests failed out of 10')
+        last = ('90% tests passed, 1 tests failed out of 10', '\t  4 - test_off (Disabled)', 'The following tests FAILED:', '\t  7 - test_ssl (Failed)')
+        result = explain(log(*first, *(f'compiling {number}' for number in range(300)), *last))
+        self.assertEqual(result['names'], ['test_ssl'])
+
+    def test_messages_that_need_care(self):
+        result = explain(log('a.obj : error LNK2019: unresolved external symbol "class std::string __cdecl berry::name(int)" (?name@berry@@YA) referenced in function main'))
+        self.assertEqual(result['what'], "The linker didn't find berry::name.")
+        self.assertEqual(explain(log("a.cpp(7,1): error C2220: the following warning is treated as an error"))['kind'], 'compiler')
+        self.assertEqual(explain(log('CMake Error at CMakeLists.txt:3 (project):', '  Generator', '    Visual Studio 17 2022', '  could not find any instance of Visual Studio.'))['kind'], 'Visual Studio')
+        self.assertIn('Could not find Foo', explain(log('CMake Error at CMakeLists.txt:3 (find_package):', '  Could not find Foo'))['evidence'])
+
     def test_commands_and_harmless_lines_are_left_out(self):
         result = explain(log('##[group]Run make', '\x1b[36;1mecho "gcc: command not found"\x1b[0m', 'env:', '##[endgroup]', '0 Error(s)', '-- Looking for strings.h - not found', 'test an_error ... ok', 'something odd: error 7'))
         self.assertIsNone(result['kind'])

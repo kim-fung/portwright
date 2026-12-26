@@ -283,6 +283,13 @@ class WorkflowTests(unittest.TestCase):
         place = lines.index('          pip install x')
         self.assertEqual([line.strip() for line in lines[place:place + 4]], ['pip install x', 'if ($LASTEXITCODE) { exit $LASTEXITCODE }', 'robocopy a b', 'cmake --build b'])
 
+    def test_check_only_what_is_the_app(self):
+        upload = 'uses: actions/upload-artifact@v7\n        with:\n          name: {}\n          path: {}'
+        for paths, wanted in ((('publish', 'publish'), 1), (('publish', 'other'), 2), (('artifacts/pdb',), 0), (('App/AppPackages',), 0)):
+            with self.subTest(paths=paths):
+                lines, _ = self.added(self.steps_job('run: cmake .', *(upload.format(f'app{number}', path) for number, path in enumerate(paths))))
+                self.assertEqual(sum('kim-fung/portwright@' in line for line in lines), wanted)
+
     def test_signing_is_pointed_out(self):
         self.assertTrue(any('also signs' in step for step in self.added(self.steps_job('run: cmake .', 'run: signtool sign /a app.exe'))[1]))
 

@@ -69,7 +69,7 @@ APP = re.compile(r"dotnet publish|msbuild|iscc|makensis|vpk pack|\bwix\b|candle|
 TOOLSET = re.compile(r"<PlatformToolset>\s*(v14[0-4]\w*)\s*<", re.I)
 # The commit of v0.5.1. A tag can move, and a copied job may hold secrets.
 CHECK = "kim-fung/portwright@25b80d48aa161cf9927598d4afe0d87666c3c9ed # v0.5.1"
-SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\blogs?\b|\bmsi\b|nuget", re.I)
+SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\bpdbs?\b|packages?$|\blogs?\b|\bmsi\b|nuget", re.I)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
 
 
@@ -412,6 +412,8 @@ def _with_check(block):
     for first, last in reversed(saves):
         step = block[first:last]
         path = _app(step)
+        if path and any(path == _app(block[a:b]) and not re.search(r"^\s*(-\s+)?if:", "\n".join(block[a:b]), re.M) for a, b in saves if a < first):
+            continue
         number = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?[\"']?if[\"']?:", line)), None)
         condition = step[number].strip().removeprefix("- ").strip() if number is not None else ""
         if not path or number is not None and _goes_on(step, number) or re.search(r":\s*[|>]|always\(|failure\(|cancelled\(", condition):

@@ -56,8 +56,8 @@
           <form id="checker" hidden>
             <div class="build">
               <label class="primary" for="build">Inspect your app</label>
-              <span>ZIP, EXE or DLL</span>
-              <input id="build" type="file" accept=".zip,.exe,.dll,.node,.pyd" />
+              <span id="kinds">ZIP, EXE or DLL</span>
+              <input id="build" type="file" aria-describedby="kinds" accept=".zip,.exe,.dll,.node,.pyd" />
             </div>
             <label for="repository">No build yet? Check a public GitHub repository</label>
             <div class="field">
@@ -119,17 +119,17 @@
         <div>
           <h3>Inspect</h3>
           <p>Confirm that the app you built, and the DLLs beside it, are really Arm64. It can check every build in GitHub Actions.</p>
-          <code>portwright inspect dist</code>
+          <code>py portwright.pyz inspect dist</code>
         </div>
         <div>
           <h3>Check</h3>
           <p>See what your project needs, with the file and line behind each answer.</p>
-          <code>portwright check .</code>
+          <code>py portwright.pyz check .</code>
         </div>
         <div>
           <h3>Suggest</h3>
           <p>Get a small patch, or the GitHub Actions job that builds your app for Arm64. You review it and apply it.</p>
-          <code>portwright suggest .</code>
+          <code>py portwright.pyz suggest .</code>
         </div>
       </section>
 
@@ -171,7 +171,7 @@
         </div>
         <div class="snippet">
           <button id="copy" hidden>Copy</button>
-          <pre><code id="commands">curl.exe -LO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
+          <pre><code id="commands">curl.exe -fLO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
 py portwright.pyz inspect C:\path\to\my-app</code></pre>
         </div>
       </section>

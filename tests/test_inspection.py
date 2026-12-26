@@ -119,6 +119,12 @@ class InspectionTests(unittest.TestCase):
         (self.root / 'codec.dll').write_bytes(b'')
         self.assertEqual(self.codes()['codec.dll'], ('linked', 'required-mismatch'))
 
+    def test_quote_that_windows_powershell_leaves(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
+            Path(folder, 'my app').mkdir()
+            Path(folder, 'my app', 'a.exe').write_bytes(make_pe())
+            self.assertEqual(main(['inspect', str(Path(folder, 'my app')) + '"']), 0)
+
     def test_mixed_mode_app_reports_its_native_imports(self):
         self.write(self.app.name, clr=0, imports=['engine.dll'])
         self.write('engine.dll', 'x64')

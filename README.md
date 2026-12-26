@@ -46,11 +46,11 @@ The result also appears on the run's summary page. Nothing leaves the machine th
 **On your PC:** Portwright is one file. You need Python 3.11 or newer. Paste this into PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
+curl.exe -fLO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
 py portwright.pyz inspect C:\path\to\my-app
 ```
 
-It has no other dependencies and doesn't need an account or an AI model. To update it, download the file again. The package named `portwright` on PyPI is unrelated.
+When Portwright or its guide says `portwright`, type `py portwright.pyz`. It has no other dependencies and doesn't need an account or an AI model. To update it, download the file again. The package named `portwright` on PyPI is unrelated.
 
 ## Find the smallest change
 
@@ -102,7 +102,7 @@ None of them runs your code or changes your files. For a public repository, `che
 
 We tested `check` on 99 apps that we hadn't used before, with the right answers locked before it ran. **It was right for 85 of 99** (84 after later fixes). A simple rule of thumb gets 78, because many apps only need a build target, and that gap is small enough to be luck. An earlier test with other apps gave 38 of 50, against 35. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every miss](docs/validation-4.md), and [the earlier tests](docs/validation.md).
 
-`suggest` is stricter. If your project files don't show that a change will work, it warns you or stops, and says why. In our last test with real builds, no patch failed without a warning.
+`suggest` is careful with patches. If your project files don't show that a change will work, it warns you or stops, and says why. In a test with generated Visual Studio projects, no patch failed without a warning. The GitHub Actions jobs that it writes are only a starting point: we ran them for 17 real apps, and 10 jobs never finished. [See those builds](https://github.com/kim-fung/portwright-builds).
 
 It has also helped a real release. We proposed two settings to GitHub Stars Manager, an Electron app. The project [adopted them](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now ships separate x64 and Arm64 installers. [Read the case study](case-studies/github-stars-manager).
 

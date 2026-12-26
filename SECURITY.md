@@ -1,13 +1,12 @@
 # Security
 
-Portwright runs local build tools and agent-guided engineering tasks. Treat repository content, build scripts, package hooks, and generated commands as untrusted until reviewed and approved.
+Report security problems privately through [GitHub's security advisories](https://github.com/kim-fung/portwright/security/advisories/new), not in a public issue. Don't include passwords or personal files.
 
-Report security issues privately through the repository's GitHub security advisory feature rather than a public issue.
+## What Portwright does with your files
 
-When investigating a report:
+- `inspect`, `check` and `suggest` only read. They never run, load or change your app or project.
+- For a folder on your PC, nothing goes over the network. For a public GitHub repository, `check` reads from GitHub, the Microsoft Store and PyPI.
+- In the browser version, your files stay on your PC.
+- The GitHub Actions step runs Portwright on the machine that builds your app and sends nothing anywhere.
 
-- do not include credentials, personal application data, or unrelated files;
-- preserve exact source, run, task, and artifact identities;
-- use synthetic fixtures and isolated application profiles;
-- do not bypass operating-system, browser, package, or trust warnings;
-- do not broaden execution or source-edit permissions without a new approval.
+`suggest` can write a GitHub Actions job. Read it before you use it: a copied job can have the same permissions and secrets as the original.

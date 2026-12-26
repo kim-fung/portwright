@@ -11,17 +11,22 @@ from .inspection import ARCHES, inspect_package, render_inspection
 from .suggest import render_suggestion, suggest
 
 
+def _target(value):
+    """Windows PowerShell 5.1 leaves a quote at the end of a path such as '.\\my app\\'."""
+    return value.rstrip('"')
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="portwright", description='Find the smallest change that gives a Windows app a native Arm64 build.',
                                      epilog='Start with inspect if you have a build, or with check if you have the source.')
     parser.add_argument('--version', action='version', version=f'portwright {__version__}')
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check", help="Find what a project needs for Windows on Arm.")
-    checking.add_argument("target", help="Local directory, owner/repository, or GitHub URL.")
+    checking.add_argument("target", type=_target, help="Local directory, owner/repository, or GitHub URL.")
     checking.add_argument("--app", metavar="PROJECT", help="Project file to check when a repository holds several apps.")
     checking.add_argument("--json", action="store_true", help="Print the full report as JSON.")
     inspect = commands.add_parser('inspect', help='Check whether a built Windows app and its DLLs are native Arm64.')
-    inspect.add_argument('target', type=Path, help='App folder, ZIP, or one EXE or DLL. Nothing is run.')
+    inspect.add_argument('target', type=lambda value: Path(_target(value)), help='App folder, ZIP, or one EXE or DLL. Nothing is run.')
     inspect.add_argument('--main', help='App EXE inside the target. Needed only when there are several.')
     inspect.add_argument('--expect', choices=ARCHES, default='arm64')
     inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='A DLL, .node or .pyd the app loads itself. Repeatable.')
@@ -31,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     formats.add_argument('--json', action='store_true')
     formats.add_argument('--markdown', action='store_true')
     suggestion = commands.add_parser("suggest", help="Print a project change that adds or turns on Windows Arm64.")
-    suggestion.add_argument("target", help="Local directory. It is never modified.")
+    suggestion.add_argument("target", type=_target, help="Local directory. It is never modified.")
     suggestion.add_argument('--app', metavar='PROJECT', help='Project file to change when a repository holds several apps.')
     suggestion.add_argument('--ci', action='store_true', help='Change the GitHub Actions job that builds the app, instead of the project.')
     suggestion.add_argument('--format', choices=('text', 'patch'), default='text', help='In patch mode, diagnostics go to stderr.')

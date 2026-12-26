@@ -192,6 +192,9 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(step=step), self.assertRaisesRegex(ValueError, reason):
                 self.added(self.steps_job('run: dotnet build', step, upload.format(path)))
         self.added(self.steps_job('run: dotnet build App.csproj', 'run: dotnet pack Lib.csproj', upload.format('App/bin')))
+        self.added(self.steps_job('run: dotnet build App.sln', 'run: dotnet pack Lib.csproj', upload.format('App/bin')))
+        with self.assertRaisesRegex(ValueError, 'only packs'):
+            self.added(self.steps_job('run: dotnet build App.sln', 'name: Make packages\n        run: dotnet pack Lib.csproj', upload.format('out/*.nupkg'), upload.format('out/*.trx')))
         self.added(self.steps_job('run: cargo build --release', 'run: dotnet pack Lib.csproj', upload.format('target')))
         with self.assertRaisesRegex(ValueError, 'only builds and runs tests'):
             self.added(self.steps_job('run: cmake -S tests/host -B build', 'run: cmake --build build'))
@@ -220,7 +223,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_failed_installation_stops_the_job(self):
         stop = '          if ($LASTEXITCODE) { exit $LASTEXITCODE }'
-        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False), (('npm ci', 'if (-not $?) { echo no }', 'npm run build'), '', False), (('pip install `', '  x', 'robocopy a b'), '', False),
+        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False), (('npm ci', 'if (-not $?) { echo no }', 'npm run build'), '', False), (('pip install `', '  x', 'robocopy a b'), '', False), (('pip install x', '  | Out-Null', 'robocopy a b'), '', False), (('dotnet nuget add source x', 'robocopy a b'), '', False),
                                         (('pip install -e .', 'pyinstaller app.py'), '\n        shell: bash', False), (('npm ci', 'if ($LASTEXITCODE) { exit 1 }', 'npm run build'), '', False)):
             with self.subTest(commands=commands, extra=extra):
                 lines, steps = self.added(self.steps_job('run: |\n          ' + '\n          '.join(commands) + extra, 'run: pyinstaller app.py'))

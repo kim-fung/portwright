@@ -76,6 +76,12 @@ class ExplainTests(unittest.TestCase):
         lines = ('##[group]Run cargo test', '##[endgroup]', 'test result: FAILED. 2 passed; 1 failed; 0 ignored', end, '##[group]Run ./report', '##[endgroup]', 'Writing the report', end)
         self.assertEqual(explain(log(*lines, step='UNKNOWN STEP'))['kind'], 'tests')
 
+    def test_failed_build_wins_over_the_tests_after_it(self):
+        end = '##[error]Process completed with exit code 1.'
+        build = log('##[group]Run make', '##[endgroup]', 'a.cpp(3,1): error C2065: x', end)
+        self.assertEqual(explain(log('Preparing', step='Set up job') + '\n' + build + '\n' + log('0% tests passed, 3 tests failed out of 3', end, step='Test'))['kind'], 'compiler')
+        self.assertEqual(explain(log('sh: ccache: command not found', 'src/a.c:3:5: error: use of undeclared identifier'))['kind'], 'compiler')
+
     def test_things_that_did_not_stop_the_build(self):
         error = 'a.cpp(3,1): error C2065: x: undeclared identifier'
         for line in ('100% tests passed, 0 tests failed out of 19', '===== 0 failed, 5 passed in 3.2s =====', '/bin/sh: ccache: command not found', '  ERROR: Failed building wheel for foo\nSuccessfully installed foo-1.0'):

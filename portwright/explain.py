@@ -53,7 +53,7 @@ CAUSES = [(kind, re.compile(pattern), meaning, action) for kind, pattern, meanin
      "A patch no longer fits the source, at {0}.", "Update the patch, or use the version of the source that it was made for."),
     ("missing program", r"(?:^|\s)([\w.+-]+): command not found|The term '([^']+)' is not recognized as a name|'([^']+)' is not recognized as an internal or external command",
      "The program {0} wasn't found.", "GitHub's Windows Arm64 machine has fewer programs than the x64 one. Install it in an earlier step. If an earlier step should have done that, look for an error there."),
-    ("missing library", r"(?:error LNK2019|error LNK2001): unresolved external symbol (?:\"[^\"(]*?([\w:~]+)\(|([\w@?$.]+))",
+    ("missing library", r"(?:error LNK2019|error LNK2001): unresolved external symbol (?:\"(?:[^\"(]*[^\w:~\"(])?([\w:~]+)\(|([\w@?$.]+))",
      "The linker didn't find {0}.", "A library or a source file is missing from the Arm64 build, or it was built for another processor. Look for a line with LNK4272 above."),
     ("Rust package", r"error: failed to run custom build command for `([^`]+)`",
      "The Rust package {0} failed while it prepared its own native code.", "The lines below show why."),
@@ -121,6 +121,8 @@ def explain(text):
     # A job can go on after a step that failed, so the last clear cause counts. Steps that clean up or save files
     # also run after a failure, and often fail because of it. A log of only the failed steps starts with the right one.
     clear = [result for result in results if result["kind"] not in (None, "missing program", "nothing to save")]
+    # Tests also fail when the build before them did.
+    clear = [result for result in clear if result["kind"] != "tests"] or clear
     return results[0] if only or not clear else clear[-1]
 
 
@@ -131,7 +133,7 @@ def _explain(lines):
     causes = [(place, cause, match) for place, (_, _, line) in enumerate(lines) if not re.match(r"\s*(#(?!#)|//)", line) for cause in CAUSES if (match := cause[1].search(line))]
     # Many builds look for a program and go on without it, and pip can go on after a package that it couldn't build.
     installed = max((place for place, (_, _, line) in enumerate(lines) if line.lstrip().startswith("Successfully installed")), default=-1)
-    strong = [place for place, cause, _ in causes if cause[0] != "missing program"] + coded
+    strong = [place for place, cause, _ in causes if cause[0] != "missing program"] + compiler
     causes = [item for item in causes if not (item[1][0] == "missing program" and any(place > item[0] for place in strong)) and not (item[1][0] == "package from source" and item[0] < installed)]
     # Tests print errors on purpose. Only an error after their result can be what stopped the job.
     if tests:

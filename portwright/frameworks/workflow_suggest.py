@@ -62,7 +62,7 @@ PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|ap
 FLUTTER = (3, 44)
 PYTHON = 11
 # A command that installs something and reports a failure with its exit code. Chocolatey also uses other codes when it succeeds.
-INSTALLS = re.compile(r"\s*(?:&\s*)?(?:(?:python[\d.]*|py)(?:\.exe)?(?: -[\d.]+)? -m )?(?:pip3?|uv|npm|pnpm|yarn|vcpkg|conan|gem|dotnet|cargo)(?:\.exe|\.cmd)?\s(?:[^|;&]*\s)?(?:install|ci|sync|restore|add)\b[^|;&]*$", re.I)
+INSTALLS = re.compile(r"(?!.*\bnuget add\b)\s*(?:&\s*)?(?:(?:python[\d.]*|py)(?:\.exe)?(?: -[\d.]+)? -m )?(?:pip3?|uv|npm|pnpm|yarn|vcpkg|conan|gem|dotnet|cargo)(?:\.exe|\.cmd)?\s(?:[^|;&]*\s)?(?:install|ci|sync|restore|add)\b[^|;&]*$", re.I)
 SIGNS = re.compile(r"\bsigntool\b.*\bsign\b|trusted-signing|submit-signing-request|azuresigntool|code-?sign", re.I)
 # What makes an app, and not only a library or its tests.
 APP = re.compile(r"dotnet publish|msbuild|iscc|makensis|vpk pack|\bwix\b|candle|compress-archive|\b7z\b|createdump|build[\w-]*\.(ps1|bat|cmd|py|sh)", re.I)
@@ -276,7 +276,8 @@ def _stopping(block, lines):
         if len(commands) < 2 or any("LASTEXITCODE" in line or "PSNativeCommand" in line or "$?" in line or re.search(r"@[\"']\s*$", line) for line in commands):
             continue
         # A command that goes on in the next line can't be followed by another one.
-        places = [number for number in range(run + 1, end) if INSTALLS.match(step[number]) and not step[number].rstrip().endswith(("`", ",", "(", "{")) and not step[number - 1].rstrip().endswith("`") and step[number] is not commands[-1]]
+        places = [number for number in range(run + 1, end) if INSTALLS.match(step[number]) and not step[number].rstrip().endswith(("`", ",", "(", "{")) and not step[number - 1].rstrip().endswith("`") and step[number] is not commands[-1]
+                  and not step[number + 1].lstrip().startswith(("|", "&&"))]
         for number in reversed(places):
             block.insert(first + number + 1, " " * _indent(step[number]) + "if ($LASTEXITCODE) { exit $LASTEXITCODE }")
         if not places:
@@ -586,13 +587,14 @@ def _candidates(source, files):
 
 def _only_packs(block, text):
     """Whether the job makes NuGet packages and no app."""
+    text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(-\s+)?name:", line))
     if not re.search(r"\bdotnet pack\b|\bdotnet build\b[\s\S]*\.nupkg\b", text) or APP.search(text):
         return False
     if any(not match[0].lower().startswith("dotnet") for match in BUILD.finditer(text)):
         return False
-    built, packed = ({name.lower() for name in re.findall(rf"\bdotnet {verb}\s+[\"']?([^\s\"']+\.\w+proj)\b", text)} for verb in ("build", "pack"))
-    uploads = ["\n".join(_code(block[a:b])) for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
-    return not (built - packed and any(".nupkg" not in upload.lower() for upload in uploads))
+    built, packed = ({name.lower() for name in re.findall(rf"\bdotnet {verb}\s+[\"']?([^\s\"']+\.(?:\w+proj|slnx?))\b", text)} for verb in ("build", "pack"))
+    uploads = [block[a:b] for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
+    return not (built - packed and any(not REPORT.search(_artifact(step)) and not re.search(r"\.nupkg|\.trx|coverage|nuget", "\n".join(_code(step)), re.I) for step in uploads))
 
 
 def _artifact(step):

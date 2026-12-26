@@ -148,7 +148,10 @@ class ActionTests(unittest.TestCase):
             data[data.rindex(name) - 46 + 8] |= 1
         self.write('app.zip', bytes(data))
         self.assertEqual(self.run_action('app.zip', ALLOW='other.dll')[0], 1)
-        self.assertEqual(self.run_action('app.zip', ALLOW='*.dll')[0], 1)
+        code, _, log = self.run_action('app.zip', ALLOW='*.dll')
+        self.assertEqual(code, 1)
+        self.assertIn('The app needs "engine.dll"', log)
+        self.assertNotIn('allow:', log)
 
     def test_updaters(self):
         self.write('App/App.exe', make_pe('arm64'))

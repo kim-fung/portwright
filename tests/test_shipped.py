@@ -178,6 +178,11 @@ class CodeTests(Base):
         self.assertIn('win-arm64', report['targets'][0]['excerpt'])
         self.assertLessEqual(len(report['targets'][0]['excerpt']), 160)
 
+    def test_address_of_a_download_is_not_a_target(self):
+        self.write('App.csproj', DESKTOP)
+        self.write('setup.iss', "Source: 'https://example.com/runtime-win-x64.exe', 'https://example.com/runtime-win-arm64.exe'")
+        self.assertEqual(check(str(self.root))['route'], 'add-target')
+
     def test_compiler_command(self):
         self.write('src/main.c', 'int main() { return 0; }')
         self.assertEqual(check(str(self.root))['route'], 'unknown')

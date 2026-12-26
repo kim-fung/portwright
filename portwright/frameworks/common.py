@@ -318,7 +318,8 @@ def build_lines(source, files, pattern) -> list[dict]:
             scripts[path] = _excluded(text) if workflow else set() if BUILDS.search(text) or not path.lower().endswith((".cmd", ".bat", ".ps1")) else None
         line = source.read(path).splitlines()[item["line"] - 1].strip()
         line = re.sub(r"\s#\s.*", "", line) if path.lower().endswith((".yml", ".yaml", ".ps1")) else line
-        if not pattern.search(line):
+        # The address of a download says nothing about what is built here.
+        if not pattern.search(re.sub(r"https?://[^\s\"'`]+", "", line)):
             continue
         if scripts[path] is not None and item["line"] not in scripts[path] and not NOT_A_BUILD.search(line) and not (CONDITION.match(line) and not BUILDS.search(line)):
             found.append(item)

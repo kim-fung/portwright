@@ -56,7 +56,13 @@ So the three extra right answers don't come from a better choice of app. Two are
 
 Version 0.5.1 also stopped with an error on pixop/video-compare, because of one very large file. That counts as wrong.
 
-The mistake in LogExpert was fixed after the test, in the version after `fa70c51`. The score doesn't change.
+## The released version gets 84
+
+Version 0.5.2 has fixes that we made after we saw the answers, so its result on these apps isn't a fair test. The score above stays at 85.
+
+- **LogExpert** is right again.
+- **OpenHSP** and **RALibretro** are now wrong. `check` looks at the main app now instead of a helper program, and sees libraries there without Arm64 files. It says to get those first, but the checked answer is to add a target. Before, it was right for the wrong reason.
+- In **SuperCollider**, it now looks at the main app too. The answer is the same.
 
 ## How the answers were made
 

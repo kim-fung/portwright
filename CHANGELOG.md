@@ -11,7 +11,7 @@
 - After a server error at GitHub, it could skip most C and C++ files. It now reads them.
 - A very large source file no longer stops `check` with an error.
 - When `inspect` can't read a DLL that the app needs, it no longer suggests listing it under `allow`.
-- In a [new test](docs/validation-4.md) with 99 apps that we hadn't used before, `check` was right for 85. Version 0.5.1 was right for 83, and a simple rule of thumb for 78. These gaps are small enough to be luck. The mistake in LogExpert and the wrong choice of app in OpenHSP and SuperCollider were fixed after the test.
+- In a [new test](docs/validation-4.md) with 99 apps that we hadn't used before, `check` was right for 85. Version 0.5.1 was right for 83, and a simple rule of thumb for 78. These gaps are small enough to be luck. Version 0.5.2 also has fixes made after the test. On the same apps it gets 84.
 
 ## 0.5.1
 

@@ -7,7 +7,7 @@ import re
 from ..pe import manifest_opts_in, read_binary
 from ..sources import ARM64
 from .common import (BUILD_OUTPUT, MAX_NATIVE_READ, REPOSITORY, HELPER, INSTALLER, NOT_AN_APP, SCRIPTS, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, finding, imported, imported_file, likeness, node_at,
-                     plain_name, read_xml, script_lines, simple, technology)
+                     plain_name, read_xml, script_lines, shipped, simple, technology)
 from .msbuild import Build
 
 PROJECT = re.compile(r"\.(cs|vb|fs)proj$", re.I)
@@ -701,8 +701,9 @@ def assess(source, files, repository_name=""):
     def score(item):
         name = item.path.rsplit("/", 1)[-1].lower()
         stem = name.rsplit(".", 1)[0]
-        like = likeness(wanted, {simple(stem), simple(item.text("AssemblyName"))})
-        return not INSTALLER.search(item.path[:-7]), item.desktop, name in published, like == 1, not HELPER.search(stem), like, -item.path.count("/")
+        names = {simple(stem), simple(item.text("AssemblyName"))}
+        like = likeness(wanted, names)
+        return shipped(source, names), not INSTALLER.search(item.path[:-7]), item.desktop, name in published, like == 1, not HELPER.search(stem), like, -item.path.count("/")
 
     main = choose(source, apps, lambda item: item.path, score)
     label = "UWP" if main.family == "uwp" else next((text for name, text in (("UseWPF", "WPF"), ("UseWindowsForms", "Windows Forms"), ("UseWinUI", "WinUI")) if main.on(name)), "")
@@ -742,5 +743,10 @@ def assess(source, files, repository_name=""):
     for item in findings:
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")
-    return technology("dotnet", f"{title} ({details})" if details else title, "supported", [main.path, *(item.path for item in apps if item is not main)],
-                      targets, findings, app=main.path, desktop=main.desktop, program=True)
+    result = technology("dotnet", f"{title} ({details})" if details else title, "supported", [main.path, *(item.path for item in apps if item is not main)],
+                      targets, findings, app=main.path, desktop=main.desktop, program=True, shipped=score(main)[0])
+    unknown = sorted(package for key, (package, *_) in packages.items() if key not in NATIVE_PACKAGES and key not in SEPARATE and not key.startswith(("microsoft.", "system.")))
+    if unknown:
+        result["limits"].append(f"{count(len(unknown), 'NuGet package is', 'NuGet packages are')} not on Portwright's list, so x64 files inside would go unnoticed: "
+                                f"{', '.join(unknown[:3])}{' and more' if len(unknown) > 3 else ''}.")
+    return result

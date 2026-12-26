@@ -24,6 +24,8 @@ PACKAGE = re.compile(r"\.(zip|nupkg|msix|appx)$", re.I)
 BUNDLE = re.compile(r"\.(msix|appx)bundle$", re.I)
 X86 = re.compile(r"(?<![a-z0-9])(x86|i?[36]86|ia32|win32)(?![a-z0-9_])", re.I)
 STUB = re.compile(r"_ExecutionStub$|^(createdump|squirrel|elevate|crashpad_handler|7za?|ffmpeg|ffprobe)$", re.I)
+# Files that only apps made with these frameworks have.
+MADE_WITH = (("electron", re.compile(r"(^|/)resources/(app\.asar|app/package\.json)$", re.I)), ("flutter", re.compile(r"(^|/)flutter_windows\.dll$", re.I)))
 NATIVE = ("arm64", "arm64x", "arm64ec")
 FAILURES = (OSError, ValueError, LookupError, EOFError, RuntimeError, NotImplementedError, struct.error, zipfile.BadZipFile, zlib.error, lzma.LZMAError, MemoryError)
 
@@ -105,7 +107,7 @@ def _in_package(stream, wanted, name):
     with zipfile.ZipFile(stream) as archive:
         if BUNDLE.search(name):
             package = next((item.filename for item in archive.infolist() if ARM64.search(item.filename) and re.search(r"\.(msix|appx)$", item.filename, re.I)), None)
-            return (package, "arm64", True) if package else None
+            return (package, "arm64", True, [], None) if package else None
         programs = []
         for item in archive.infolist():
             stem, _, kind = item.filename.rsplit("/", 1)[-1].rpartition(".")
@@ -114,6 +116,8 @@ def _in_package(stream, wanted, name):
             like = likeness(wanted, {simple(stem)})
             if like == 1 or not (INSTALLER.search(stem) or HELPER.search(stem)):
                 programs.append((like, item.file_size, item))
+        paths = [item.filename for item in archive.infolist()]
+        kind = next((kind for kind, sign in MADE_WITH if any(map(sign.search, paths))), None)
         programs.sort(key=lambda entry: entry[:2], reverse=True)
         found = []
         for like, _, item in programs[:4]:
@@ -125,7 +129,12 @@ def _in_package(stream, wanted, name):
                 continue
     # An updater often puts a small x86 program with the same name next to the real one.
     best = next((entry for entry in found if entry[2] in NATIVE), None) or next((entry for entry in found if entry[2] != "x86"), None) or (found[0] if found else None)
-    return (best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE) if best else None
+    if not best:
+        return None
+    # Its main program first, then the others from large to small.
+    others = [item.filename for _, _, item in programs if item.filename != best[1] and not HELPER.search(item.filename.rsplit("/", 1)[-1][:-4])]
+    names = [path.rsplit("/", 1)[-1][:-4] for path in [best[1], *others[:20]]]
+    return best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE, names, kind
 
 
 def _in_inno_setup(stream, name):
@@ -186,14 +195,16 @@ def look_inside(source, state):
             if PACKAGE.search(name) or BUNDLE.search(name):
                 found = _in_package(stream, wanted, name)
             elif name.lower().endswith(".exe"):
-                arch = _processor(lambda: io.BufferedReader(RangeFile(url, size), BLOCK), MAX_PROGRAM + 1)
-                if arch != "x86" and not re.search(r"set-?up|install", name, re.I) and not read_binary(io.BufferedReader(RangeFile(url, size), BLOCK)).installer:
-                    found = name, arch, True
+                binary = read_binary(io.BufferedReader(RangeFile(url, size), BLOCK))
+                # Windows on Arm emulates an AnyCPU .NET Framework app unless it opts in.
+                arch = "arm64" if binary.arch == "anycpu" and binary.arm64_opt_in else binary.arch
+                if arch != "x86" and not re.search(r"set-?up|install", name, re.I) and not binary.installer:
+                    found = name, arch, True, [re.split(r"[-_. ]v?\d", name[:-4])[0]], None
                 # Unpacking takes a few seconds, so only do it to check a label.
                 elif state["arm64"] and (arch := _in_inno_setup(stream, source.repository.rsplit("/", 1)[-1])):
-                    found = "", arch, True
+                    found = "", arch, True, [], None
         except FAILURES:
             continue
         if found:
-            return {"file": name, "program": found[0], "arch": found[1], "certain": found[2]}
+            return {"file": name, "program": found[0], "arch": found[1], "certain": found[2], "programs": found[3], "made_with": found[4]}
     return None

@@ -14,10 +14,10 @@ THIRD_PARTY = re.compile(r"(^|/)(third[_-]?party|3rd[_-]?party|externals?|extern
 SCRIPTS = re.compile(r"(^|/)(\.github/workflows/[^/]+\.ya?ml|appveyor\.ya?ml|\.appveyor\.ya?ml|azure-pipelines[^/]*\.ya?ml|[^/]+\.(cmd|bat|ps1|cake|nuke|iss|wxs|wixproj|pubxml))$", re.I)
 CPP = re.compile(r"\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl|ipp)$", re.I)
 X86_CODE = re.compile(r"#\s*include\s*[<\"](imm|emm|xmm|pmm|tmm|smm|nmm|wmm|amm|avx\w*)intrin\.h[>\"]|(?<!\w)_mm(256|512)?_\w+\s*\("
-                      r"|(?<!\w)__asm(?!\w)|(?<!\w)(__readgsqword|__readfsdword|__cpuid(ex)?|_xgetbv)\s*\("
+                      r"|(?<!\w)__asm(?!\w)|(?<!\w)(__readgsqword|__readfsdword|__cpuid(ex|_count)?|__?rdtscp?|_xgetbv)\s*\("
                       r"|(?<!\w)(ctx|context|threadcontext)\s*(\.|->)\s*[RE](ip|sp|ax)\b", re.I)
 # A quick test, because most files contain none of these.
-X86_WORDS = ("intrin.h", "_mm", "__asm", "__readgsqword", "__readfsdword", "__cpuid", "_xgetbv", "Rip", "Rsp", "Rax", "Eip", "Esp", "Eax")
+X86_WORDS = ("intrin.h", "_mm", "__asm", "__readgsqword", "__readfsdword", "__cpuid", "_rdtsc", "_xgetbv", "Rip", "Rsp", "Rax", "Eip", "Esp", "Eax")
 OTHER_SYSTEM_SCRIPT = re.compile(r"linux|macos|darwin|osx|android|freebsd|flatpak|snap|debian|ubuntu", re.I)
 # A processor test in the preprocessor. An include guard such as FAST_SSE_H is not one.
 GUARDED = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b(?![ \t]*\w+_H(PP|XX)?_*[ \t]*$)[^\n]*(?<![a-z])(x86|x64|amd64|m_ix86|ix86|i386|arm|aarch64|neon|s?sse|avx|simd|intel(?!_?gpu))"
@@ -121,6 +121,13 @@ def likeness(wanted: str, names) -> float:
     return max((len(wanted) / len(name) for name in names if wanted and wanted in name), default=0)
 
 
+def shipped(source, names) -> int:
+    """Whether the release contains a program with one of these names: 2 for its main program, 1 for another one."""
+    programs = [simple(plain_name(name)) for name in (getattr(source, "inside", None) or {}).get("programs", ())]
+    found = [index for index, name in enumerate(programs) if name and name in names]
+    return 0 if not found else 2 if found[0] == 0 else 1
+
+
 def choose(source, items, path, score):
     """The person's own choice of app, or the best guess."""
     wanted = getattr(source, "chosen", None)
@@ -128,8 +135,12 @@ def choose(source, items, path, score):
     return next((item for item in items if path(item) == wanted), None) or max(windows or items, key=score)
 
 
-def evidence(path: str, number: int, line: str) -> dict:
-    return {"path": path, "line": number, "excerpt": line.strip()[:160]}
+def evidence(path: str, number: int, line: str, pattern=None) -> dict:
+    """A line of a file. The end of a long one is shown when that is where the pattern matches."""
+    line = line.strip()
+    match = pattern.search(line) if pattern and len(line) > 160 else None
+    start = max(0, min(match.end() + 20, len(line)) - 160) if match and match.end() > 160 else 0
+    return {"path": path, "line": number, "excerpt": line[start:start + 160]}
 
 
 def line_of(text: str, needle: str, start: int = 0) -> int:
@@ -305,7 +316,8 @@ def build_lines(source, files, pattern) -> list[dict]:
             text = source.read(path)
             workflow = path.lower().endswith((".yml", ".yaml"))
             scripts[path] = _excluded(text) if workflow else set() if BUILDS.search(text) or not path.lower().endswith((".cmd", ".bat", ".ps1")) else None
-        line = re.sub(r"\s#\s.*", "", item["excerpt"]) if path.lower().endswith((".yml", ".yaml", ".ps1")) else item["excerpt"]
+        line = source.read(path).splitlines()[item["line"] - 1].strip()
+        line = re.sub(r"\s#\s.*", "", line) if path.lower().endswith((".yml", ".yaml", ".ps1")) else line
         if not pattern.search(line):
             continue
         if scripts[path] is not None and item["line"] not in scripts[path] and not NOT_A_BUILD.search(line) and not (CONDITION.match(line) and not BUILDS.search(line)):
@@ -346,7 +358,7 @@ def script_lines(source, files, pattern) -> list[dict]:
             continue
         for number, line in enumerate(source.read(path).splitlines(), 1):
             if pattern.search(line) and not is_comment(line) and (not OTHER_SYSTEM_SCRIPT.search(line) or re.search(r"(?<!dar)win", line, re.I)):
-                found.append(evidence(path, number, line))
+                found.append(evidence(path, number, line, pattern))
     return found
 
 
@@ -402,6 +414,29 @@ def _without_32_bit_branches(code):
     return "\n".join(lines)
 
 
+def _open_code(code):
+    """The first x86 code that no processor check surrounds. A check somewhere else in the file does not help it."""
+    checked = GUARDED.search(code)
+    if not checked:
+        return X86_CODE.search(code)
+    if re.search(r"sse2neon|simde", code, re.I):
+        return None
+    branches, offset = [], 0
+    for line in code.split("\n"):
+        match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b(.*)", line)
+        if match and match[1].startswith("if"):
+            # A test for the system or compiler, or an include guard, says nothing about the processor. Another name may.
+            branches.append(not re.fullmatch(r"[\s()!&|<>=\d]*((defined|_WIN32|_WIN64|WIN32|_MSC_VER|__cplusplus|_?DEBUG|NDEBUG|UNICODE|__GNUC__|__clang__|\w+_H(PP|XX)?_*|\w*INTEL_?GPU\w*)[\s()!&|<>=\d]*)+", match[2]))
+        elif match and match[1] == "elif" and branches:
+            branches[-1] = True
+        elif match and match[1] == "endif" and branches:
+            branches.pop()
+        elif not any(branches) and (found := X86_CODE.search(line)):
+            return X86_CODE.search(code, offset + found.start())
+        offset += len(line) + 1
+    return None
+
+
 def cpu_specific_code(source, files) -> tuple[list[dict], str]:
     """Find code that only compiles for x86 or x64. When a repository is too large to download, only read files whose names suggest it."""
     if "x86_code" in source.__dict__:
@@ -419,14 +454,16 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
             continue
         # Comments and strings often mention these names. Keep the line numbers.
         code = NOT_CODE.sub(lambda match: match[1] or "\n" * match[0].count("\n") or " ", text)
-        match = X86_CODE.search(_without_32_bit_branches(code))
+        code = _without_32_bit_branches(code)
+        unchecked = _open_code(code)
+        match = unchecked or X86_CODE.search(code)
         if match:
             number = code.count("\n", 0, match.start()) + 1
             entry = evidence(path, number, text.split("\n")[number - 1])
             folder = CPU_FOLDER.match(path)
             # A library that keeps each processor in a folder of its own picks the right one when it is built.
             beside = folder and any(item.startswith(folder[1]) and ARM_FOLDER.match(item, len(folder[1])) for item in names)
-            (guarded if beside or GUARDED.search(code) else open_code).append(entry)
+            (guarded if beside or not unchecked else open_code).append(entry)
     result = []
     own = [item for item in open_code if not THIRD_PARTY.search(item["path"])]
     other = [item for item in open_code if THIRD_PARTY.search(item["path"])]

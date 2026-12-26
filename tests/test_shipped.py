@@ -1,0 +1,155 @@
+"""Which app `check` looks at: the one that the release contains. No test uses the network."""
+
+import io
+import json
+import re
+import struct
+import unittest
+import zipfile
+from unittest.mock import patch
+
+from portwright.check import check
+from portwright.sources import GitHubSource, release_state
+from tests.pe_files import OPT_IN, make_pe
+from tests.test_frameworks import csproj
+from tests.test_lookups import LookupTests as Base, package
+
+DESKTOP = csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'])
+CMAKE = 'project({0})\nadd_executable({0} main.cpp)\n'
+
+
+def files(**content):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as archive:
+        for name, value in content.items():
+            archive.writestr(name, value)
+    return data.getvalue()
+
+
+class ShippedAppTests(Base):
+    def app(self, report):
+        return report['app']['app']
+
+    def test_released_program_picks_the_project(self):
+        self.write('Product.csproj', DESKTOP)
+        self.write('src/Editor/Editor.csproj', DESKTOP)
+        self.assertEqual(self.app(self.public()), 'Product.csproj')
+        self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': package(Editor=make_pe('x64'))})), 'src/Editor/Editor.csproj')
+        # A person's own choice still wins.
+        with patch('portwright.check.open_source', return_value=self.source):
+            self.assertEqual(self.app(check('owner/sample', 'Product.csproj')), 'Product.csproj')
+
+    def test_released_program_picks_the_technology(self):
+        self.write('engine/CMakeLists.txt', CMAKE.format('product'))
+        for index in range(9):
+            self.write(f'engine/part{index}.cpp', 'int x;')
+        self.write('src/Editor/Editor.csproj', DESKTOP)
+        self.write('src/Editor/Main.cs', 'class Main {}')
+        for name, chosen in (('Editor', 'src/Editor/Editor.csproj'), ('product', 'engine/CMakeLists.txt')):
+            self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': package(**{name: make_pe('x64')})})), chosen)
+
+    def test_framework_files_in_the_release(self):
+        # The engine has the same name as the Electron app that contains it.
+        self.write('package.json', json.dumps({'name': 'sample', 'devDependencies': {'electron': '40.0.0', 'electron-builder': '26.0.0'}}))
+        self.write('engine/Cargo.toml', '[package]\nname = "sample"\n')
+        self.write('engine/src/main.rs', 'fn main() {}')
+        electron = files(**{'Sample.exe': make_pe('x64'), 'resources/app.asar': b'', 'resources/sample.exe': make_pe('x64')})
+        self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': electron})), 'package.json')
+        self.assertEqual(self.app(self.public(assets={'Sample-win-x64.zip': package(sample=make_pe('x64'))})), 'engine/Cargo.toml')
+
+    def test_squirrel_package(self):
+        assets = [{'name': name} for name in ('App-1.0.0-full.nupkg', 'App-1.0.0-delta.nupkg', 'App.dmg')]
+        self.assertEqual(release_state({'assets': assets})['windows'], ['App-1.0.0-full.nupkg'])
+        # The download has another program too, but this one belongs to the project.
+        self.write('Viewer.csproj', DESKTOP)
+        data = files(**{'lib/net48/Viewer.exe': make_pe('x86', clr=1, manifest=OPT_IN) + b'\0' * 9000, 'lib/net48/other.exe': make_pe('x64')})
+        report = self.public(assets={'App-1.0.0-full.nupkg': data, 'App.dmg': b''})
+        self.assertEqual((report['release']['inside']['arch'], report['route']), ('arm64', 'already-shipping'))
+
+    def test_single_programs(self):
+        self.write('App.csproj', DESKTOP)
+        for data, route in ((make_pe('x64', hybrid=True), 'already-shipping'), (make_pe('arm64'), 'already-shipping'), (make_pe('x64'), 'add-target')):
+            self.assertEqual(self.public(assets={'Sample-arm64.exe': data})['route'], route)
+
+
+class CodeTests(Base):
+    def route(self, code, **more):
+        self.write('CMakeLists.txt', CMAKE.format('editor'))
+        self.write('main.cpp', code)
+        return check(str(self.root))['route']
+
+    def test_processor_check_must_surround_the_code(self):
+        use = 'int f() { return _mm_cvtsi128_si32(_mm_setzero_si128()); }\n'
+        for code, route in (
+            (use, 'code'),
+            (use + '#ifdef __aarch64__\n#endif\n', 'code'),
+            ('#ifdef _M_ARM64\nint g();\n#endif\n' + use, 'code'),
+            ('#ifdef _WIN32\n' + use + '#endif\n#ifdef _M_ARM64\n#endif\n', 'code'),
+            ('#ifndef MAIN_H\n#define MAIN_H\n' + use + '#endif\n#ifdef _M_ARM64\n#endif\n', 'code'),
+            ('#ifdef _M_X64\n' + use + '#endif\n', 'add-target'),
+            ('#ifdef _M_ARM64\nint f();\n#else\n' + use + '#endif\n', 'add-target'),
+            ('#ifdef _WIN32\n#ifdef _M_X64\n' + use + '#endif\n#endif\n', 'add-target'),
+            # The project's own name can stand for a processor.
+            ('#ifdef _M_X64\n#define FAST\n#endif\n#ifdef FAST\n' + use + '#endif\n', 'add-target'),
+            ('#ifdef _M_ARM64\n#include "sse2neon.h"\n#endif\n' + use, 'add-target'),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self.route(code), route)
+
+    def test_more_processor_functions(self):
+        for name in ('__rdtsc()', '_rdtsc()', '__rdtscp(&x)', '__cpuid_count(1, 0, a, b, c, d)'):
+            self.assertEqual(self.route(f'unsigned x; int f() {{ return (int){name}; }}\n'), 'code', name)
+
+    def test_long_build_command(self):
+        self.write('App.csproj', DESKTOP)
+        self.write('build.cmd', 'dotnet publish App.csproj ' + '-p:SomeLongProperty=value ' * 9 + '-r win-arm64')
+        report = check(str(self.root))
+        self.assertEqual(report['route'], 'publish')
+        self.assertIn('win-arm64', report['targets'][0]['excerpt'])
+        self.assertLessEqual(len(report['targets'][0]['excerpt']), 160)
+
+    def test_compiler_command(self):
+        self.write('src/main.c', 'int main() { return 0; }')
+        self.assertEqual(check(str(self.root))['route'], 'unknown')
+        self.write('.github/workflows/release.yml', 'on: push\njobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: cl /O2 src/main.c /Fe:app.exe\n')
+        report = check(str(self.root))
+        self.assertEqual((report['route'], report['app']['app']), ('add-target', '.github/workflows/release.yml'))
+        self.write('src/main.c', '#include <immintrin.h>\nint main() { return 0; }')
+        self.assertEqual(check(str(self.root))['route'], 'code')
+
+    def test_unknown_packages_are_named(self):
+        self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'],
+                                        '<ItemGroup><PackageReference Include="Contoso.Engine" Version="1.0" /><PackageReference Include="Microsoft.Extensions.Http" Version="9.0.0" /></ItemGroup>'))
+        limits = ' '.join(check(str(self.root))['limits'])
+        self.assertIn('Contoso.Engine', limits)
+        self.assertNotIn('Microsoft.Extensions', limits)
+
+
+class SubmoduleTests(unittest.TestCase):
+    def source(self, modules, answers):
+        source = GitHubSource.__new__(GitHubSource)
+        source.repository, source.revision = 'owner/sample', 'a' * 40
+        source.blobs, source.sizes, source.elsewhere = {'.gitmodules': 'x'}, {}, {}
+        source.cache = {'.gitmodules': modules.encode()}
+        source.commits = {'deps/bin': 'b' * 40}
+        source.submodules = list(source.commits)
+        source.look_up = lambda urls, raw=False: {url: answers[url] for url in urls if url in answers}
+        return source
+
+    def test_libraries_in_a_submodule(self):
+        tree = {'tree': [{'type': 'blob', 'path': 'x64/a b.lib', 'sha': '1', 'size': 9}, {'type': 'blob', 'path': 'readme.md', 'sha': '2'}]}
+        for url in ('https://github.com/other/bin.git', 'git@github.com:other/bin.git', '../../other/bin', 'https://github.com/other/bin'):
+            source = self.source(f'[submodule "bin"]\n\tpath = deps/bin\n\turl = {url}\n', {f"https://api.github.com/repos/other/bin/git/trees/{'b' * 40}?recursive=1": tree})
+            with self.subTest(url=url):
+                self.assertEqual(source.linked_libraries(), ['deps/bin/x64/a b.lib'])
+                self.assertEqual(source.elsewhere['deps/bin/x64/a b.lib'], f"https://raw.githubusercontent.com/other/bin/{'b' * 40}/x64/a%20b.lib")
+
+    def test_unreadable_submodules(self):
+        for modules in ('', '[submodule "bin"]\n\tpath = deps/bin\n', '[submodule "bin"]\n\tpath = deps/bin\n\turl = https://example.com/other/bin\n'):
+            self.assertEqual(self.source(modules, {}).linked_libraries(), [])
+
+
+del Base
+
+if __name__ == '__main__':
+    unittest.main()

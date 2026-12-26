@@ -3,6 +3,9 @@
 ## Unreleased
 
 - The Arm64 job that `suggest` writes also checks the app before it saves it, and warns when it isn't Arm64. It does this when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
+- `suggest` doesn't copy a job that only packs libraries or runs tests.
+- It moves an old Python version to 3.11 in the copied job, because older ones don't exist for Windows Arm64.
+- It warns when a project asks for Visual Studio build tools that GitHub's Arm64 machine doesn't have, and names the exact line when a script needs an x64 file.
 
 ## 0.5.2
 

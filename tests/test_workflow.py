@@ -186,6 +186,32 @@ class WorkflowTests(unittest.TestCase):
             text = self.steps_job('run: cmake .', f'uses: actions/upload-artifact@v7\n        with:\n          name: {name}').replace('    steps:', '    env:\n      RID: win-x64\n    steps:')
             self.assertEqual(self.added(text)[0][-1].strip(), f'name: {wanted}')
 
+    def test_jobs_that_make_no_app(self):
+        upload = 'uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: {}'
+        for step, path, reason in (('run: dotnet pack Lib.csproj', 'out', 'only packs'), ('run: dotnet build Lib.csproj', 'out/*.nupkg', 'only packs')):
+            with self.subTest(step=step), self.assertRaisesRegex(ValueError, reason):
+                self.added(self.steps_job('run: dotnet build', step, upload.format(path)))
+        with self.assertRaisesRegex(ValueError, 'only builds and runs tests'):
+            self.added(self.steps_job('run: cmake -S tests/host -B build', 'run: cmake --build build'))
+        self.added(self.steps_job('run: dotnet pack Lib.csproj', 'run: dotnet publish App.csproj -o out', upload.format('out')))
+        self.added(self.steps_job('run: cmake -S . -B build', 'run: cmake -S tests -B build2', upload.format('build')))
+
+    def test_python_that_has_no_arm64_version(self):
+        for version, new in (("'3.8'", "'3.11'"), ('3.10.4', "'3.11'"), ("'3.12'", "'3.12'"), ('${{ env.PY }}', '${{ env.PY }}')):
+            with self.subTest(version=version):
+                lines, steps = self.added(self.steps_job(f'uses: actions/setup-python@v6\n        with:\n          python-version: {version}', 'run: pyinstaller app.py'))
+                self.assertIn(f'          python-version: {new}', lines)
+                self.assertEqual(any('Python 3.11, the oldest' in step for step in steps), new != version and '11' in new)
+                self.assertEqual(any('starts at version 3.11' in step for step in steps), 'env' in version)
+
+    def test_build_tools_that_the_machine_lacks(self):
+        self.write('App.vcxproj', '<Project><PropertyGroup><PlatformToolset>v143</PlatformToolset></PropertyGroup></Project>')
+        self.write('make.bat', 'msbuild App.sln')
+        for command, warned in (('make.bat', True), ('msbuild App.sln /p:Platform=x64', True), ('msbuild App.sln /p:PlatformToolset=v145', False), ('cmake --build .', False)):
+            with self.subTest(command=command):
+                _, steps = self.added(self.steps_job(f'run: {command}', 'run: cmake .'))
+                self.assertEqual(any('MSB8020' in step for step in steps), warned)
+
     def test_check_before_the_app_is_saved(self):
         upload = "{}uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: {}"
         for path in ('app-x64.zip', 'out/app.exe', 'build/MyApp', '|\n            app-x64.zip'):

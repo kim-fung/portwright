@@ -251,7 +251,7 @@ def _runtime(source, report, new, block, how):
     fixed = next((number for number, line in enumerate(source.read(path).splitlines(), 1) if re.search(r"<RuntimeIdentifier>\s*win-x64\s*<", line, re.I)), None)
     if fixed is None or re.search(r"RuntimeIdentifier|\bdotnet\b[^\n]*\s(-r|--runtime|--arch|-a)\b", "\n".join(_code(block))):
         return new, None
-    command = re.compile(r"(\bdotnet(?:\.exe)? (?:restore|build|publish))(?![\w-])")
+    command = re.compile(r"(\bdotnet(?:\.exe)? (?:restore|build|publish|test))(?![\w-])")
     if how != "job" or not any(command.search(line) for line in _code(new)):
         return new, f"{path}, line {fixed}, sets the runtime to win-x64, so the job builds an x64 app even on an Arm64 machine. Pass `-p:RuntimeIdentifier=win-arm64` to the `dotnet` commands of the Arm64 build."
     new = [line if _comment(line) or re.match(r"\s*(-\s+)?name:", line) else command.sub(r"\1 -p:RuntimeIdentifier=win-arm64", line) for line in new]
@@ -685,6 +685,9 @@ def _copy_job(source, files, lines, name, first, last):
     names = (swapped, *(f"{swapped}-{number}" for number in range(2, 20))) if swapped != name else (f"{name}-arm64", f"{name}-windows-arm64", *(f"{name}-arm64-{number}" for number in range(2, 20)))
     new_name = next(item for item in names if not re.search(rf"^\s+[\"']?{re.escape(item)}[\"']?:", text, re.M))
     skipped, borrowed, cached = _left_out(block), [], []
+    # PyInstaller builds for the machine it runs on, so its recipe works for both.
+    own = {path.rsplit("/", 1)[-1].lower() for path in files}
+    recipes = {name for name in re.findall(r"[\w.+-]+\.spec\b", "\n".join(_code(block))) if name.lower() in own and _convert(name).lower() not in own}
     for a, b in _steps(block):
         step = "\n".join(_code(block[a:b]))
         if "actions/download-artifact@" in step and _artifact(block[a:b]) not in _uploaded(block):
@@ -701,7 +704,7 @@ def _copy_job(source, files, lines, name, first, last):
         if re.match(r"\s*runs-on:", line):
             new = RUNNER.sub(ARM_RUNNER, line, count=1)
         elif number not in waiting and number not in borrowed:
-            new = _convert(line, kept)
+            new = _convert(line, [*kept, *recipes])
             pairs.append((line, new))
             # Both jobs run on Windows, so a cache without the processor in its name would mix their files.
             if number in cached and not re.search(r"runner\.arch", new) and not ARM64.search(new.split(" #")[0]):

@@ -212,6 +212,14 @@ class WorkflowTests(unittest.TestCase):
                 _, steps = self.added(self.steps_job(f'run: {command}', 'run: cmake .'))
                 self.assertEqual(any('MSB8020' in step for step in steps), warned)
 
+    def test_recipe_for_both(self):
+        self.write('app.x64.spec', '')
+        lines, _ = self.added(self.steps_job('run: pyinstaller app.x64.spec', 'run: 7z a app-x64.zip dist'))
+        self.assertIn('      - run: pyinstaller app.x64.spec', lines)
+        self.assertIn('      - run: 7z a app-arm64.zip dist', lines)
+        self.write('app.arm64.spec', '')
+        self.assertIn('      - run: pyinstaller app.arm64.spec', self.added(self.steps_job('run: pyinstaller app.x64.spec'))[0])
+
     def test_msys2(self):
         lines, steps = self.added(self.steps_job('uses: msys2/setup-msys2@v2\n        with:\n          msystem: MINGW64\n          install: mingw-w64-x86_64-gcc', 'run: mingw32-make && cp /mingw64/bin/a.dll .'))
         self.assertIn('          msystem: CLANGARM64', lines)
@@ -226,7 +234,7 @@ class WorkflowTests(unittest.TestCase):
         for command, wanted, note in (('dotnet publish -c Release', 'dotnet publish -p:RuntimeIdentifier=win-arm64 -c Release', 'instead'), ('./build.ps1', './build.ps1', 'Pass `-p:RuntimeIdentifier'),
                                       ('dotnet publish -r win-x64', 'dotnet publish -r win-arm64', '')):
             with self.subTest(command=command):
-                lines, steps = self.added(self.steps_job(f'run: {command}', 'uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: out'))
+                lines, steps = self.added(self.steps_job(f'run: {command}', 'uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: out'), ci=True)
                 self.assertTrue(any(line.endswith(f'run: {wanted}') for line in lines), lines)
                 self.assertEqual([step for step in steps if 'win-x64' in step and note in step] != [], bool(note))
 

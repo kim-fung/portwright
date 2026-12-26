@@ -1,6 +1,6 @@
 # How often is `check` right?
 
-In our latest test, `check` named the right kind of change for **85 of 99 apps** that we hadn't used before. Version 0.5.1 got 83, so the new version isn't proven to be better.
+In our latest test, `check` named the right kind of change for **85 of 99 apps** that we hadn't used before. Version 0.5.1 got 83, so the new version isn't proven to be better. After fixes that we made later, the released version 0.5.2 gets 84 on the same apps.
 
 Many of these apps are easy. A simple rule of thumb gets 78, and that gap could be luck too: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. So treat the main answer as a good first guess. The files and lines in the report show why, and you can check them.
 
@@ -8,7 +8,7 @@ We test in rounds, always with new apps, and we publish every miss.
 
 | Test | Apps | New version | Version before | Rule of thumb |
 | --- | --- | --- | --- | --- |
-| [Fourth test](validation-4.md), for version 0.5.2 | 99 | **85** | 83 | 78 |
+| [Fourth test](validation-4.md), for a test version of 0.5.2 | 99 | **85** | 83 | 78 |
 | [Third test](#third-test-25-december-2026), for version 0.5.0 | 50 | 38 | 38 | 35 |
 | [Second test](#second-test-25-december-2026), for version 0.4.0 | 26 | 22 | 20 | 18 |
 | [First test](#first-test-24-december-2026), an early version | 20 | 15 | not tested | not counted |

@@ -2,7 +2,7 @@
 
 `inspect` answers one question about files you already have: **will this app and its DLLs run natively together on Windows on Arm?** It reads headers and import tables. It never runs, loads or extracts anything.
 
-You can also [inspect a ZIP, EXE or DLL in your browser](https://kim-fung.github.io/portwright/).
+If you downloaded the single file, type `py portwright.pyz` instead of `portwright`. You can also [inspect a ZIP, EXE or DLL in your browser](https://kim-fung.github.io/portwright/).
 
 ```powershell
 portwright inspect C:\builds\MyApp
@@ -67,7 +67,7 @@ We also compared the classifier with Microsoft's `dumpbin` on 366 files from Win
 Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL or addon that it can't load or that can't be read. The result also appears on the run's summary page.
 
 ```yaml
-- uses: kim-fung/portwright@v0.6.0
+- uses: kim-fung/portwright@v0.7.0
   with:
     path: dist/*arm64*.zip
 ```

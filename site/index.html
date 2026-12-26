@@ -50,11 +50,16 @@
         <div class="intro">
           <h1 id="headline">Bring your Windows apps to <em>Arm64.</em></h1>
           <p>
-            Portwright finds the smallest change your app needs to run natively on Windows on Arm,
-            and shows you where to make it.
+            Check if the app you built is really Arm64. If it isn't there yet, find the smallest
+            change that gets it there.
           </p>
           <form id="checker" hidden>
-            <label for="repository">Check a public GitHub repository</label>
+            <div class="build">
+              <label class="primary" for="build">Inspect your app</label>
+              <span>ZIP, EXE or DLL</span>
+              <input id="build" type="file" accept=".zip,.exe,.dll,.node,.pyd" />
+            </div>
+            <label for="repository">No build yet? Check a public GitHub repository</label>
             <div class="field">
               <input
                 id="repository"
@@ -65,18 +70,13 @@
                 spellcheck="false"
                 required
               />
-              <button class="primary">Check</button>
+              <button class="primary" id="check">Check</button>
             </div>
             <div class="choices">
               <span>Try</span>
               <button type="button" data-repository="Tichau/FileConverter">File Converter</button>
               <button type="button" data-repository="hovancik/stretchly">Stretchly</button>
               <button type="button" data-repository="sabrogden/Ditto">Ditto</button>
-            </div>
-            <div class="build">
-              Already have a build?
-              <label for="build" tabindex="0">Inspect a ZIP, EXE or DLL</label>
-              <input id="build" type="file" accept=".zip,.exe,.dll,.node,.pyd" />
             </div>
           </form>
           <noscript><a class="primary" href="#install">Get started</a></noscript>
@@ -117,6 +117,11 @@
 
       <section class="steps" aria-label="How it works">
         <div>
+          <h3>Inspect</h3>
+          <p>Confirm that the app you built, and the DLLs beside it, are really Arm64. It can check every build in GitHub Actions.</p>
+          <code>portwright inspect dist</code>
+        </div>
+        <div>
           <h3>Check</h3>
           <p>See what your project needs, with the file and line behind each answer.</p>
           <code>portwright check .</code>
@@ -125,11 +130,6 @@
           <h3>Suggest</h3>
           <p>Get a small patch, or the GitHub Actions job that builds your app for Arm64. You review it and apply it.</p>
           <code>portwright suggest .</code>
-        </div>
-        <div>
-          <h3>Inspect</h3>
-          <p>Confirm that the app you built, and the DLLs beside it, are really Arm64. It can check every build in GitHub Actions.</p>
-          <code>portwright inspect dist</code>
         </div>
       </section>
 
@@ -159,10 +159,10 @@
 
       <section id="install" class="row">
         <div>
-          <h2>Install the command line</h2>
+          <h2>One file, nothing to install</h2>
           <p>
-            Paste into PowerShell. You need Windows and Python 3.11 or newer. Portwright has no
-            other dependencies, and local checks work offline.
+            Paste into PowerShell. You need Windows and Python 3.11 or newer. Files and folders on
+            your PC are checked offline.
           </p>
           <p class="hint">
             The package named <code>portwright</code> on PyPI is unrelated. Use
@@ -171,11 +171,8 @@
         </div>
         <div class="snippet">
           <button id="copy" hidden>Copy</button>
-          <pre><code id="commands">py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.6.0/portwright-0.6.0-py3-none-any.whl'
-.\.pw\Scripts\python -m pip install --no-deps $wheel
-$pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
-&amp; $pw check C:\src\my-app</code></pre>
+          <pre><code id="commands">curl.exe -LO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
+py portwright.pyz inspect C:\path\to\my-app</code></pre>
         </div>
       </section>
 
@@ -211,8 +208,8 @@ $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
           Portwright reads source, settings and file headers. It can't tell you that every feature
           works. Test the app on a Windows on Arm PC before you publish.
         </p>
-        <a href="https://github.com/kim-fung/portwright/blob/main/docs/validation.md"
-          >See how it did on 50 real apps →</a
+        <a href="https://github.com/kim-fung/portwright/blob/main/docs/validation-4.md"
+          >See how it did on 99 real apps →</a
         >
       </aside>
     </main>

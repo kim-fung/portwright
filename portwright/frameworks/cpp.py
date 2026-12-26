@@ -5,12 +5,12 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
-from ..discovery import _project
 from ..pe import library_arch
 from ..sources import ARM64
 from .common import (BUILD_OUTPUT, CPP, HELPER, MAX_NATIVE_READ, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
                      node_at, plain_name, read_xml, script_lines, shipped, simple, technology)
 from .msbuild import Build
+from .vcxproj import missing_arm64_settings
 
 ARM_PLATFORMS = {"arm64", "arm64ec"}
 OLD_TOOLSET = re.compile(r"v(90|100|110|120|140)(_|$)|v141_xp$")
@@ -207,9 +207,8 @@ def assess_msbuild(source, files, repository_name=""):
 
 
 def _configured_issues(source, files, main):
-    """Reuse the precompiled-header and missing-library rules from the detailed workflow."""
     try:
-        _, issues = _project(main.path, source.read(main.path), None, {path.casefold() for path in files})
+        issues = missing_arm64_settings(main.path, source.read(main.path), {path.casefold() for path in files})
     except (ValueError, KeyError, ET.ParseError):
         return []
     return [finding(item["code"], "action", item["title"], item["why"], item["evidence"][:4], "target") for item in issues]

@@ -37,4 +37,4 @@ Please don't add rules for one specific app. Put what you learned from an app in
 
 ## Pull requests
 
-Describe the problem, the smallest change that solves it, and how you checked it. The [experimental workflow](docs/workflow.md) for coding agents has stricter rules: don't weaken its approval, source-scope, artifact-identity or Examiner checks.
+Describe the problem, the smallest change that solves it, and how you checked it.

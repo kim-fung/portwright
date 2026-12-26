@@ -9,16 +9,55 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-**Portwright finds the smallest change your Windows app needs to run natively on Windows on Arm, and shows you where to make it.**
+**Is your Windows app really Arm64? Portwright checks the app you built. If it isn't there yet, it finds the smallest change that gets it there.**
 
-Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Flutter, Rust, Go or Python.
+Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively, whether they're written in C++, .NET, Electron, Flutter, Rust, Go or Python.
 
-## See it work
+## Check the app you built
 
-[File Converter](https://github.com/Tichau/FileConverter) is a popular .NET app. Its release is x64 only, so Windows on Arm runs it through emulation.
+A build can finish without an error and still give you an x64 app. This one was meant to be Arm64:
 
 ```text
-> portwright check Tichau/FileConverter
+> py portwright.pyz inspect dist\win-arm64
+
+MyApp.exe is x64, so Windows on Arm runs it with emulation
+
+  x64  main      emulated     MyApp.exe
+```
+
+`inspect` also finds DLLs that an Arm64 app can't load. It works on any Windows app and never runs it.
+
+### Check every build in GitHub Actions
+
+Add this step after your Windows build. The job stops when the app isn't Arm64, or comes with DLLs that it can't load:
+
+```yaml
+- uses: kim-fung/portwright@v0.7.0
+  with:
+    path: dist/win-arm64
+```
+
+The result also appears on the run's summary page. Nothing leaves the machine that builds your app. [See all settings](docs/inspect.md#use-it-in-github-actions).
+
+## Install
+
+**Nothing to install:** [inspect an app or check a public repository in your browser](https://kim-fung.github.io/portwright/). Your files are never uploaded.
+
+**On your PC:** Portwright is one file. You need Python 3.11 or newer. Paste this into PowerShell:
+
+```powershell
+curl.exe -LO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
+py portwright.pyz inspect C:\path\to\my-app
+```
+
+It has no other dependencies and doesn't need an account or an AI model. To update it, download the file again. The package named `portwright` on PyPI is unrelated.
+
+## Find the smallest change
+
+No Arm64 build yet? `check` reads your project, or a public GitHub repository, and tells you what it needs. [File Converter](https://github.com/Tichau/FileConverter) is a popular .NET app with an x64 release:
+
+```text
+> py portwright.pyz check Tichau/FileConverter
 
 Smallest likely change: Add an Arm64 build target
 
@@ -38,43 +77,15 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 
 [Run this example yourself](examples/dotnet)
 
-## Install
-
-**No install:** [check a public repository or inspect a built app in your browser](https://kim-fung.github.io/portwright/). Your files are never uploaded.
-
-**Command line:** on Windows with Python 3.11 or newer, paste this into PowerShell:
-
-```powershell
-py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.6.0/portwright-0.6.0-py3-none-any.whl'
-.\.pw\Scripts\python -m pip install --no-deps $wheel
-$pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
-& $pw check C:\src\my-app
-```
-
-It has no other dependencies and doesn't need an account or an AI model. The package named `portwright` on PyPI is unrelated.
-
 ## Three commands
 
 | Command | What it does |
 | --- | --- |
-| `check` | Reads a folder or a public GitHub repository. Tells you the smallest likely change and what stands in the way, with the file and line. |
-| `suggest` | Prints that change as a patch. You review it and apply it. |
 | `inspect` | Looks at an app you built and tells you if its files are Arm64 and can run together. |
+| `check` | Reads a folder or a public GitHub repository. Tells you the smallest likely change and what stands in the way, with the file and line. |
+| `suggest` | Prints that change as a patch, or writes the GitHub Actions job that builds for Arm64. You review it and apply it. |
 
-`check` and `suggest` never run your code or change your files. For a public repository, `check` also looks inside the latest release and the app's Microsoft Store page, because some apps already have an Arm64 version that few people know about.
-
-## Check every build
-
-A build can finish without an error and still give you an x64 app. Add this step after your Windows build in GitHub Actions, and the job stops when the app isn't Arm64 or comes with DLLs that it can't load:
-
-```yaml
-- uses: kim-fung/portwright@v0.6.0
-  with:
-    path: dist/win-arm64
-```
-
-The result also appears on the run's summary page. Nothing leaves the machine that builds your app. [See all settings](docs/inspect.md#use-it-in-github-actions).
+None of them runs your code or changes your files. For a public repository, `check` also looks inside the latest release and the app's Microsoft Store page, because some apps already have an Arm64 version that few people know about.
 
 ## What it supports
 

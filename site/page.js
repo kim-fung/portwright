@@ -2,7 +2,7 @@ const report = document.querySelector('#report');
 const form = document.querySelector('#checker');
 const field = document.querySelector('#repository');
 const build = document.querySelector('#build');
-const command = form.querySelector('.primary');
+const command = document.querySelector('#check');
 let worker;
 
 // The only addresses that Portwright's own advice links to.

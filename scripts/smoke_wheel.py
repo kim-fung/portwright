@@ -1,4 +1,4 @@
-"""Install only the wheel, outside the checkout, and exercise both entry points."""
+"""Try the wheel and the single file outside the checkout."""
 import json
 import platform
 import shutil
@@ -39,6 +39,8 @@ with tempfile.TemporaryDirectory() as folder:
     other = 'arm64' if target == 'x64' else 'x64'
     mismatch = subprocess.run([cli, 'inspect', package, '--strict', '--expect', other], cwd=cwd)
     assert mismatch.returncode == 3
-    run(cli, 'init', 'workspace')
-    run(cli, '--workspace', 'workspace', 'analyze', demo)
-    assert list((cwd / 'workspace' / 'runs').glob('*/run.json'))
+    # The single file has to work without an installation.
+    single = shutil.copyfile(wheel.with_name('portwright.pyz'), cwd / 'portwright.pyz')
+    assert run(sys.executable, '-I', single, '--version').strip().endswith(version)
+    assert json.loads(run(sys.executable, '-I', single, 'inspect', package, '--expect', target, '--json')) == headers
+    assert json.loads(run(sys.executable, '-I', single, 'check', demo, '--json')) == report

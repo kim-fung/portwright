@@ -210,17 +210,16 @@ button:disabled {
 }
 .build {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 30px;
   font-size: 15px;
   color: var(--muted);
 }
 .build label {
-  color: var(--green);
   font-weight: 600;
   cursor: pointer;
-}
-.build label:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .build input {
   position: absolute;
@@ -231,7 +230,6 @@ button:disabled {
 .build:focus-within label {
   outline: 3px solid #437aff;
   outline-offset: 4px;
-  border-radius: 4px;
 }
 .intro .hint {
   font-size: 14px;

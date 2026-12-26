@@ -29,8 +29,4 @@ Issues = "https://github.com/kim-fung/portwright/issues"
 version = {attr = "portwright.__version__"}
 
 [tool.setuptools]
-packages = ["portwright", "portwright.frameworks", "portwright.skill", "portwright.skill.references", "portwright.roles", "portwright.patterns"]
-package-dir = {"portwright.skill" = ".github/skills/portwright", "portwright.roles" = "instructions", "portwright.patterns" = "patterns"}
-
-[tool.setuptools.package-data]
-"*" = ["*.md"]
+packages = ["portwright", "portwright.frameworks"]

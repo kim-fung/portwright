@@ -1,6 +1,8 @@
 # Guide
 
-[Install Portwright](../README.md#install) first, or [use it in your browser](https://kim-fung.github.io/portwright/). The commands below use `portwright`. If you installed it as the README shows, type `& $pw` instead.
+[Install Portwright](../README.md#install) first, or [use it in your browser](https://kim-fung.github.io/portwright/). The commands below start with `portwright`. If you downloaded the single file, type `py portwright.pyz` instead.
+
+Already have a build? Go straight to [inspecting it](#3-build-it-then-inspect-it).
 
 ## 1. Check your project
 

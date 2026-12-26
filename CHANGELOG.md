@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Portwright is now also one file, `portwright.pyz`. Python runs it without an installation.
+- The experimental commands `init`, `analyze`, `plan`, `approve`, `migrate`, `stage`, `verify` and `status` are gone, and so is the `--workspace` option. Version 0.6.0 still has them.
+- The README and the website start with the check of the app you built.
+
 ## 0.6.0
 
 - The Arm64 job that `suggest` writes also checks the app before it saves it, and warns when it isn't Arm64. It does this when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.

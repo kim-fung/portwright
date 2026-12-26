@@ -26,6 +26,6 @@ C++ with Visual Studio, .NET and Electron have checks and patches. Flutter, Rust
 
 - More patches, starting with CI workflows that build Arm64.
 - Opening more kinds of installers. `check` already looks inside many releases.
-- A `port` command that applies the change, builds it and inspects the result, asking before each step. An [experimental workflow](workflow.md) for coding agents covers parts of this today.
+- A `port` command that applies the change, builds it and inspects the result, asking before each step.
 
 Translating large amounts of SIMD or assembly code is not a goal. Portwright finds that code and tells you what it is. [Other tools](comparison.md) are built to translate it.

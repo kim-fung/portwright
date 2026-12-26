@@ -20,6 +20,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install build
       - run: python -m build
+      - run: python scripts/build_pyz.py dist/portwright.pyz
       - name: Verify version and prepare checksums
         shell: pwsh
         run: |

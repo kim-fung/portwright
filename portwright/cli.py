@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     inspect.add_argument('--expect', choices=ARCHES, default='arm64')
     inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='A DLL, .node or .pyd the app loads itself. Repeatable.')
     inspect.add_argument('--allow', action='append', default=[], metavar='PATTERN', help='A DLL or addon for another processor that you ship on purpose. Repeatable.')
-    inspect.add_argument('--strict', action='store_true', help='Exit 3 if the app, or a DLL or addon shipped with it, has the wrong architecture.')
+    inspect.add_argument('--strict', action='store_true', help='Exit 3 if the app, or a DLL or addon shipped with it, has the wrong architecture or cannot be read.')
     formats = inspect.add_mutually_exclusive_group()
     formats.add_argument('--json', action='store_true')
     formats.add_argument('--markdown', action='store_true')

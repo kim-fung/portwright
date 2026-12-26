@@ -127,11 +127,43 @@ class ActionTests(unittest.TestCase):
         self.write('App/App.exe', make_pe('arm64'))
         self.write('App/prebuilds/linux-x64/addon.node', b'\x7fELF')
         self.assertEqual(self.run_action('App')[0], 0)
+        for data in (b'', b'damaged'):
+            self.write('App/prebuilds/linux-x64/addon.node', data)
+            self.assertEqual(self.run_action('App')[0], 1)
+        self.write('App/prebuilds/linux-x64/addon.node', b'\xcf\xfa\xed\xfe')
         self.write('App/engine.dll', b'MZ')
         code, _, log = self.run_action('App')
         self.assertEqual(code, 1)
         self.assertIn('could not be read', log)
         self.assertEqual(self.run_action('App', ALLOW='engine.dll')[0], 0)
+
+    def test_encrypted_file_that_the_app_links_to(self):
+        self.write('app.zip', b'')
+        with zipfile.ZipFile(self.root / 'app.zip', 'w') as archive:
+            archive.writestr('App.exe', make_pe('arm64', imports=['engine.dll']))
+            archive.writestr('engine.dll', make_pe('x64'))
+            archive.writestr('other.dll', make_pe('x64'))
+        data = bytearray((self.root / 'app.zip').read_bytes())
+        for name in (b'engine.dll', b'other.dll'):
+            data[data.rindex(name) - 46 + 8] |= 1
+        self.write('app.zip', bytes(data))
+        self.assertEqual(self.run_action('app.zip', ALLOW='other.dll')[0], 1)
+        self.assertEqual(self.run_action('app.zip', ALLOW='*.dll')[0], 1)
+
+    def test_updaters(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/AppUpdater.exe', make_pe('x64'))
+        self.assertEqual(self.run_action('App')[0], 0)
+        # Here the updater is the product.
+        self.write('Tool/DriverUpdater.exe', make_pe('x64'))
+        self.write('Tool/crashhelper.exe', make_pe('arm64'))
+        self.assertEqual(self.run_action('Tool')[0], 1)
+        self.write('Deep/DriverUpdater.exe', make_pe('arm64'))
+        self.write('Deep/tools/7za.exe', make_pe('arm64'))
+        code, _, log = self.run_action('Deep')
+        self.assertEqual(code, 1)
+        self.assertIn('main: "DriverUpdater.exe"', log)
+        self.assertEqual(self.run_action('Deep', MAIN='DriverUpdater.exe')[0], 0)
 
     def test_allowed_files_are_shown(self):
         self.write('App/App.exe', make_pe('arm64'))
@@ -148,6 +180,13 @@ class ActionTests(unittest.TestCase):
         self.write('App/lib/win-x64/a.dll', make_pe('x64'))
         self.write('App/lib/arm64/a.dll', make_pe('arm64'))
         self.assertEqual(self.run_action('App')[0], 0)
+        # Only folders below the matching copy say what a file is for.
+        self.write('Top/App-win64/App.exe', make_pe('arm64'))
+        self.write('Top/App-win64/core.dll', make_pe('arm64'))
+        self.write('Top/App-win64/x64/core.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('Top')[0], 0)
+        self.write('Top/App-win64/plugins/core.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('Top')[0], 1)
         # A copy for something else does not help.
         self.write('App/one/x64/core.dll', make_pe('x64'))
         self.write('App/two/arm64/core.dll', make_pe('arm64'))

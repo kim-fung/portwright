@@ -29,15 +29,12 @@ class Binary(NamedTuple):
     installer: str | None = None
 
 
-NOT_WINDOWS = 'not a Windows executable'
-
-
 class _Image:
     def __init__(self, stream):
         self.stream = stream
         prefix = self._read(0, 64)
         if prefix is None or prefix[:2] != b'MZ':
-            raise ValueError(NOT_WINDOWS)
+            raise ValueError('not a Windows executable')
         offset = struct.unpack_from('<I', prefix, 0x3C)[0]
         header = self._read(offset, 24) if offset >= 64 else None
         if header is None or header[:4] != b'PE\0\0':

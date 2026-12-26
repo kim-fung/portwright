@@ -153,3 +153,5 @@ Cases that were unclear in the third test:
 - AerialWindows/Aerial has an Arm64 `.scr` file, a kind of file that section 2 does not name. It counts as an app without an `arm64` file, for the quota and for the rule of thumb.
 - Windows Defender blocked the downloads of pgkt04/defender-control, ION28/BLUESPAWN and indiff/qttabbar. Their answers come from the source.
 - pgkt04/defender-control is a program that turns off Windows Defender. One of the two models declined to answer for it, so it is "undecided" and left out of the score. This was decided before any version ran.
+- The answers are finished and locked, before any version ran. The two models agreed on 91 of 99 apps, and the third one decided the other 8. SHA-256 of the answers: `811d4444f3c92f4dd8eb5f674a56a678f018f47dab178f7e878740c41a65c0cd`.
+- The scoring script now accepts every project path that an answer names as the main app, because one app can have more than one build file. This only affects the count of "right app", not the score.

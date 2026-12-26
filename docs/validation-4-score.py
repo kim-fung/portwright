@@ -25,4 +25,4 @@ for field in ('class', 'group'):
     for value in sorted({r[0][field] for r in rows}): print(field, value, sum(r[0][field] == value for r in rows), {w: sum(ok for ok, r in zip(right[w], rows) if r[0][field] == value) for w in who})
 folder = lambda path: (path or '').rpartition('/')[0].lower()
 known = [r for r in rows if r[0].get('main_project')]
-print('right app of', len(known), {'new': sum(folder(r[2]) == folder(r[0]['main_project']) for r in known), 'v0.5.1': sum(folder(r[3]) == folder(r[0]['main_project']) for r in known)})
+print('right app of', len(known), {'new': sum(bool(r[2]) and folder(r[2]) in map(folder, r[0]['main_project']) for r in known), 'v0.5.1': sum(bool(r[3]) and folder(r[3]) in map(folder, r[0]['main_project']) for r in known)})

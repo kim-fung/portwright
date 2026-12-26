@@ -16,11 +16,19 @@ async function start() {
 
 // GitHub sometimes fails for a moment. The browser hides the status of some of its error pages, so those look like a lost connection.
 async function get(url, optional) {
+  const ask = async (address, headers) => {
+    try {
+      const response = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', headers });
+      return { status: response.status, data: new Uint8Array(await response.arrayBuffer()) };
+    } catch {
+      return null;
+    }
+  };
   let answered = false;
-  for (let attempt = 0; attempt < (optional ? 3 : 6); attempt++) {
+  for (let attempt = 0; attempt < (optional ? 3 : 4); attempt++) {
     // Uneven pauses, so that the files that failed together aren't all asked for again at the same moment.
     if (attempt) await new Promise((resume) => setTimeout(resume, Math.min(4000, 300 * 2 ** attempt) * (0.5 + Math.random())));
-    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null);
+    const response = await ask(url);
     if (response && response.status < 500) return response;
     answered ||= Boolean(response);
   }
@@ -29,8 +37,8 @@ async function get(url, optional) {
   const file = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)\/(.+)$/);
   if (file) {
     const address = `https://api.github.com/repos/${file[1]}/contents/${file[3]}?ref=${file[2]}`;
-    const response = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/vnd.github.raw' } }).catch(() => null);
-    if (response?.ok) return response;
+    const response = await ask(address, { Accept: 'application/vnd.github.raw' });
+    if (response?.status === 200) return response;
   }
   throw new Error(answered ? 'GitHub is too busy to send the project files right now. Try again in a few minutes, or use the command line.' : 'GitHub did not answer. Check your connection, or try again in a few minutes.');
 }
@@ -42,7 +50,7 @@ async function download({ need: urls, optional }, check) {
     while (next < urls.length) {
       const url = urls[next++];
       const response = await get(url, optional);
-      check.add(url, response?.status ?? 0, new Uint8Array(response ? await response.arrayBuffer() : 0));
+      check.add(url, response?.status ?? 0, response?.data ?? new Uint8Array(0));
       done++;
       if (urls.length > 20 && done % 10 === 0) say(`Read ${done} of ${urls.length} files from GitHub`);
     }

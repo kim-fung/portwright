@@ -127,6 +127,7 @@ function show(message, name) {
     return;
   }
   command.disabled = false;
+  build.disabled = false;
   report.removeAttribute('aria-busy');
   if (message.error) report.replaceChildren(element('h2', 'No result'), prose(message.error));
   else if (name) showBuild(message.report, name);
@@ -135,6 +136,7 @@ function show(message, name) {
 
 function run(request, title) {
   command.disabled = true;
+  build.disabled = true;
   report.setAttribute('aria-busy', 'true');
   report.replaceChildren(
     element('div', title, { className: 'target' }),

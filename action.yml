@@ -14,6 +14,9 @@ inputs:
   require:
     description: Files that the app loads while it runs, such as addons and plug-ins. One path per line, inside the app folder.
     default: ''
+  allow:
+    description: DLLs and addons for another processor that you ship on purpose. One path per line, inside the app folder. Wildcards work.
+    default: ''
   expect:
     description: The architecture that the app should have. One of arm64, arm64ec, x64 or x86.
     default: arm64
@@ -33,6 +36,7 @@ runs:
         PORTWRIGHT_PATH: ${{ inputs.path }}
         PORTWRIGHT_MAIN: ${{ inputs.main }}
         PORTWRIGHT_REQUIRE: ${{ inputs.require }}
+        PORTWRIGHT_ALLOW: ${{ inputs.allow }}
         PORTWRIGHT_EXPECT: ${{ inputs.expect }}
         PORTWRIGHT_FAIL: ${{ inputs.fail }}
       run: |

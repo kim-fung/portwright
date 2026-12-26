@@ -60,10 +60,10 @@ We also compared the classifier with Microsoft's `dumpbin` on 366 files from Win
 
 ## Use it in GitHub Actions
 
-Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL that it can't load. The result also appears on the run's summary page.
+Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL or addon that it can't load. The result also appears on the run's summary page.
 
 ```yaml
-- uses: kim-fung/portwright@v0.5.0
+- uses: kim-fung/portwright@v0.5.1
   with:
     path: dist/*arm64*.zip
 ```
@@ -73,6 +73,7 @@ Add this step after your build. The job fails when the app has the wrong archite
 | `path` | The app you built: a folder, a ZIP, or one EXE or DLL. Wildcards work, and every match is checked. |
 | `main` | The app's EXE. Needed only when a folder holds several. |
 | `require` | Files that the app loads while it runs, such as Node addons and plug-ins. One path per line. |
+| `allow` | DLLs and addons for another processor that you ship on purpose, such as a plug-in for an x64 program. One path per line. Wildcards work. |
 | `expect` | `arm64` (default), `arm64ec`, `x64` or `x86`. |
 | `fail` | Set it to `'false'` to only show a warning. |
 
@@ -80,14 +81,14 @@ The step needs Python 3.11 or newer, which GitHub's own machines have. It never 
 
 ## Use it in another build system
 
-Add `--strict` to stop a build when the app or a file it needs is wrong.
+Add `--strict` to stop a build when the app, or a DLL or addon shipped with it, is wrong. Use `--allow` for files that you ship on purpose.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Report completed. Without `--strict`, this includes reports with problems. |
 | 1 | The input couldn't be checked, or `--strict` had no single app to check. |
 | 2 | Invalid command options. |
-| 3 | `--strict` found the wrong architecture in the app or a file it needs. |
+| 3 | `--strict` found the wrong architecture in the app, or in a DLL or addon shipped with it. |
 
 - `--main 'My App.exe'` picks the app when a folder holds several.
 - `--expect` accepts `arm64` (default), `arm64ec`, `x64` or `x86`. The x64 and x86 rules describe Intel PCs.

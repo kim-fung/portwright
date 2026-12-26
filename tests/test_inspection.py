@@ -161,7 +161,8 @@ class InspectionTests(unittest.TestCase):
         self.write('sqlite3.dll', 'x64')
         self.assertIn('Next: Get Arm64 versions', self.cli()[1])
         self.write(self.app.name, 'x86', clr=1, manifest=OPT_IN)
-        self.assertEqual(self.cli('--strict')[0], 0)
+        self.assertEqual(self.cli('--strict')[0], 3)
+        self.assertEqual(self.cli('--strict', '--allow', 'sqlite3.dll')[0], 0)
 
     def test_setting_that_windows_ignores(self):
         self.write(self.app.name, 'x86', clr=1, manifest=MISPLACED)
@@ -183,7 +184,7 @@ class InspectionTests(unittest.TestCase):
         self.write('app-1.0/Demo App.exe')
         self.assertEqual(inspect_package(self.root)['main'], 'app-1.0/Demo App.exe')
 
-    def test_helpers_and_other_copies_do_not_fail_strict(self):
+    def test_helpers_and_other_copies(self):
         self.write('tools/elevate.exe', 'x86')
         self.write('lib/prebuilds/win32-x64/key.node', 'x64')
         self.write('lib/prebuilds/win32-arm64/key.node')
@@ -192,7 +193,8 @@ class InspectionTests(unittest.TestCase):
         self.assertEqual(found['tools/elevate.exe'], ('helper', 'review-architecture'))
         self.assertEqual(found['lib/prebuilds/win32-x64/key.node'], ('module', 'other-architecture'))
         self.assertEqual(found['runtimes/win-x64/native/only.dll'], ('module', 'review-architecture'))
-        self.assertEqual(self.cli('--strict')[0], 0)
+        self.assertEqual(self.cli('--strict')[0], 3)
+        self.assertEqual(self.cli('--strict', '--allow', 'runtimes/win-x64/*')[0], 0)
 
     def test_explicitly_required_module(self):
         self.write('lib/prebuilds/key.node', 'x64')
@@ -275,7 +277,7 @@ class InspectionTests(unittest.TestCase):
         self.write('future.dll', 0x9999)
         (self.root / 'empty.node').write_bytes(b'')
         code, output, _ = self.cli('--strict', '--json')
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 3)
         self.assertIn('0x9999', output)
         self.assertIn('invalid-pe', output)
         self.assertEqual(self.cli('--strict', '--require', 'future.dll')[0], 3)

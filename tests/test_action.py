@@ -61,8 +61,52 @@ class ActionTests(unittest.TestCase):
     def test_required_file(self):
         self.write('App/App.exe', make_pe('arm64'))
         self.write('App/plugins/addon.node', make_pe('x64'))
-        self.assertEqual(self.run_action('App')[0], 0)
         self.assertEqual(self.run_action('App', REQUIRE='plugins/addon.node\n')[0], 1)
+
+    def test_module_for_another_processor(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/plugins/addon.node', make_pe('x64'))
+        code, output, log = self.run_action('App')
+        self.assertEqual((code, output), (1, 'passed=false'))
+        self.assertIn('allow: "plugins/addon.node"', log)
+        for allow in ('plugins/addon.node', 'Plugins\\*.node\n', './plugins/*'):
+            self.assertEqual(self.run_action('App', ALLOW=allow)[0], 0, allow)
+        self.assertEqual(self.run_action('App', ALLOW='other/*')[0], 1)
+        # Allowing a file does not excuse one that the app links to.
+        self.write('App/App.exe', make_pe('arm64', imports=['engine.dll']))
+        self.write('App/engine.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('App', ALLOW='*')[0], 1)
+
+    def test_emulated_helper_with_its_own_dll(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/tools/encode.exe', make_pe('x64', imports=['codec.dll']))
+        self.write('App/tools/codec.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('App')[0], 0)
+        # The helper can load this one by name. The app is in another folder.
+        self.write('App/tools/other.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('App')[0], 0)
+        self.write('App/tools/old.dll', make_pe('x86'))
+        self.assertEqual(self.run_action('App')[0], 1)
+
+    def test_runtime_file_from_microsoft(self):
+        # The Arm64 package of the Visual C++ runtime contains this file as Arm64EC.
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/vcruntime140_1.dll', make_pe('x64', hybrid=True))
+        self.assertEqual(self.run_action('App')[0], 0)
+        self.write('App/vcruntime140_1.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('App')[0], 1)
+
+    def test_required_file_without_an_app(self):
+        self.write('Addon/addon.node', make_pe('arm64', imports=['engine.dll']))
+        self.write('Addon/engine.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('Addon', REQUIRE='addon.node')[0], 1)
+
+    def test_required_file_does_not_choose_the_app(self):
+        self.write('App/One.exe', make_pe('arm64'))
+        self.write('App/Two.exe', make_pe('x64'))
+        self.write('App/engine.dll', make_pe('arm64'))
+        self.assertEqual(self.run_action('App', REQUIRE='engine.dll')[0], 1)
+        self.assertEqual(self.run_action('App', REQUIRE='engine.dll', MAIN='One.exe')[0], 0)
 
     def test_problems_are_explained(self):
         self.write('two/One.exe', make_pe('arm64'))

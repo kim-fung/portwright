@@ -212,6 +212,24 @@ class WorkflowTests(unittest.TestCase):
                 _, steps = self.added(self.steps_job(f'run: {command}', 'run: cmake .'))
                 self.assertEqual(any('MSB8020' in step for step in steps), warned)
 
+    def test_msys2(self):
+        lines, steps = self.added(self.steps_job('uses: msys2/setup-msys2@v2\n        with:\n          msystem: MINGW64\n          install: mingw-w64-x86_64-gcc', 'run: mingw32-make && cp /mingw64/bin/a.dll .'))
+        self.assertIn('          msystem: CLANGARM64', lines)
+        self.assertIn('          install: mingw-w64-clang-aarch64-gcc', lines)
+        self.assertTrue(any('/clangarm64/bin/a.dll' in line for line in lines))
+        self.assertFalse(any('uses GCC' in step for step in steps))
+
+    def test_project_that_names_x64(self):
+        (self.root / 'CMakeLists.txt').unlink()
+        self.write('App.csproj', '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net9.0-windows</TargetFramework><UseWPF>true</UseWPF>\n'
+                                 '<RuntimeIdentifier>win-x64</RuntimeIdentifier></PropertyGroup></Project>')
+        for command, wanted, note in (('dotnet publish -c Release', 'dotnet publish -p:RuntimeIdentifier=win-arm64 -c Release', 'instead'), ('./build.ps1', './build.ps1', 'Pass `-p:RuntimeIdentifier'),
+                                      ('dotnet publish -r win-x64', 'dotnet publish -r win-arm64', '')):
+            with self.subTest(command=command):
+                lines, steps = self.added(self.steps_job(f'run: {command}', 'uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: out'))
+                self.assertTrue(any(line.endswith(f'run: {wanted}') for line in lines), lines)
+                self.assertEqual([step for step in steps if 'win-x64' in step and note in step] != [], bool(note))
+
     def test_check_before_the_app_is_saved(self):
         upload = "{}uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: {}"
         for path in ('app-x64.zip', 'out/app.exe', 'build/MyApp', '|\n            app-x64.zip'):

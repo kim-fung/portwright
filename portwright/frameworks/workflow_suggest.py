@@ -30,6 +30,8 @@ WORD = re.compile(X64_WORD.replace("(?<![a-z0-9])", "(?<![a-z0-9$])").replace("|
 X86_WORD = re.compile(r"(?<![a-z0-9$])(x86|win32|i686|ia32)(?![a-z0-9]|[_-]64)", re.I)
 DOWNLOAD = re.compile(r"://|(?<!\w)(curl|wget|invoke-webrequest|iwr|downloadfile|gh release download)\b", re.I)
 GCC = re.compile(r"windows-gnu\b|win64_mingw|(?<!llvm[-_])mingw(?!-w64-clang|32-clang)", re.I)
+# The MSYS2 environment, its packages and its folder. Each has an Arm64 counterpart.
+MSYS = re.compile(r"mingw-w64-\S+|\bmsystem:\s*\S+|\bmsystem-\w+|/(ucrt64|mingw64|clang64)(?=/)|\bmingw32-make\b", re.I)
 # Names that something else defines, or that a script gives to its own variables. Only their values are for a processor.
 NAME = re.compile(r"(?<![a-z])-?T?host=x64|-f ?win64\b|\S+://\S+|\$\{?(?:env:)?\w+\}?|%\w+%|\b(?:needs|secrets|vars|inputs|env|steps|matrix|github)\.[\w.-]+|(?<![\w-])[\w-]+(?=\s?=(?!=))|(?-i:[/-]D ?\w+)|(?<!\w)_WIN64\b", re.I)
 KEY = re.compile(r"^\s*(?:- +)?[\w-]+(?=:(?:\s|$))")
@@ -41,7 +43,7 @@ KNOWN = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"(triplet\S*?[ =:]+[\"']?|:|installed[\\/])x64-windows(-static-md)?-release\b", r"\1arm64-windows\2"),
     (r"x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"), (r"\bvcvars64\.bat", "vcvarsarm64.bat"), (r"(vcvarsall(?:\.bat)?[\"']?\s+)(x64|amd64|x86_amd64)\b", r"\1arm64"),
     (r"(win64_msvc\d+)_64\b", r"\1_arm64"), (r"(\bmsystem:\s*[\"']?)(UCRT64|MINGW64|CLANG64)\b", r"\1CLANGARM64"), (r"mingw-w64-(ucrt-|clang-)?x86_64-", "mingw-w64-clang-aarch64-"),
-    (r"(msys64[\\/])(ucrt64|mingw64|clang64)\b", r"\1clangarm64"), (r"((?<![a-z])(?:release|debug))64(?![\w])", r"\1ARM64"), (r"(?<![a-z0-9$])win64(?![a-z0-9_])", "win-arm64"))]
+    (r"(msys64[\\/])(ucrt64|mingw64|clang64)\b", r"\1clangarm64"), (r"(?<![\w-])/(ucrt64|mingw64|clang64)(?=/)", "/clangarm64"), (r"((?<![a-z])(?:release|debug))64(?![\w])", r"\1ARM64"), (r"(?<![a-z0-9$])win64(?![a-z0-9_])", "win-arm64"))]
 # GitHub's Windows Arm64 machine has only Visual Studio 2026. A command that fails to find 2022 does not always stop the job.
 MACHINE = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"Program Files(?: \(x86\))?([\\/]+Microsoft Visual Studio[\\/]+)20\d\d(?=[\\/])", r"Program Files\g<1>18"),
@@ -172,7 +174,7 @@ def _downloads(block):
 
 def _convert(line, kept=()):
     """One line of the job, for Arm64. `kept` holds names of downloaded files, which may have no Arm64 version."""
-    if _comment(line) or _downloading(line) or GCC.search(re.sub(r"mingw-w64-\S+", "", line)) or re.match(r"\s*(-\s+)?(uses|id|needs):", line) \
+    if _comment(line) or _downloading(line) or GCC.search(MSYS.sub("", line)) or re.match(r"\s*(-\s+)?(uses|id|needs):", line) \
             or re.match(r"\s*(-\s+)?if:", line) and re.search(r"\b(needs|inputs|vars|github)\.", line):
         return line
     names = []
@@ -239,6 +241,21 @@ def _for_machine(lines):
             inner = next((line for line in lines[given + 1:last] if line.strip() and not _comment(line)), " " * (depth + 2))
             lines.insert(given + 1, " " * _indent(inner) + "arch: arm64")
     return lines
+
+
+def _runtime(source, report, new, block, how):
+    """A .NET project can name win-x64 itself. Then the commands of the job have to ask for win-arm64, or the build is x64 without an error."""
+    path = (report.get("app") or {}).get("app", "")
+    if not path.lower().endswith("proj"):
+        return new, None
+    fixed = next((number for number, line in enumerate(source.read(path).splitlines(), 1) if re.search(r"<RuntimeIdentifier>\s*win-x64\s*<", line, re.I)), None)
+    if fixed is None or re.search(r"RuntimeIdentifier|\bdotnet\b[^\n]*\s(-r|--runtime|--arch|-a)\b", "\n".join(_code(block))):
+        return new, None
+    command = re.compile(r"(\bdotnet(?:\.exe)? (?:restore|build|publish))(?![\w-])")
+    if how != "job" or not any(command.search(line) for line in _code(new)):
+        return new, f"{path}, line {fixed}, sets the runtime to win-x64, so the job builds an x64 app even on an Arm64 machine. Pass `-p:RuntimeIdentifier=win-arm64` to the `dotnet` commands of the Arm64 build."
+    new = [line if _comment(line) or re.match(r"\s*(-\s+)?name:", line) else command.sub(r"\1 -p:RuntimeIdentifier=win-arm64", line) for line in new]
+    return new, f"{path}, line {fixed}, sets the runtime to win-x64. The copy asks for win-arm64 in its `dotnet` commands instead."
 
 
 def _old_python(line):
@@ -568,12 +585,15 @@ def suggest(source, files, report, unchanged=False):
     else:
         start, end, new, steps = _add_entry(source, files, lines, first, last, how)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
+    new, note = _runtime(source, report, new, block, how)
     if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) for line in new):
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
     after = _spliced(before, start, end, new)
     _checked(lines, after.splitlines(), name, how)
     steps += _unset(source, files, lines, new if how == "job" else block, how)
-    if unchanged:
+    if note:
+        steps.insert(0, note)
+    elif unchanged:
         steps.insert(0, "Make the change that `suggest` gives without --ci first. This job builds the project as it is, so on its own it may give you an x64 app.")
     steps[:0] = first_steps(report["findings"], "Otherwise the build stops on them.")
     steps += _python(new if how == "job" else block, how) + _toolset(source, files, block, how)
@@ -719,7 +739,7 @@ def _copy_job(source, files, lines, name, first, last):
     if borrowed:
         steps.append("The job uses files that another job made. If they are for x64, build them for Arm64 too.")
     steps += _missing(source, files, pairs) + _x64_lines(copy[1:]) + _scripts(source, files, block)
-    if any(GCC.search(re.sub(r"mingw-w64-clang-\S+", "", line)) for line in _code(copy)):
+    if any(GCC.search(MSYS.sub("", line)) for line in _code(copy) if not re.match(r"\s*(-\s+)?name:|\s*suppress-", line)):
         steps.append("The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
     steps += _same_files(copy, _own(copy))
     copy, note = _with_check(copy)

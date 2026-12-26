@@ -1,3 +1,3 @@
 """Find the smallest change that gives a Windows app a native Arm64 build."""
 
-__version__ = "0.5.2"
+__version__ = "0.6.0"

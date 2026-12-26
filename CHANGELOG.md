@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - The Arm64 job that `suggest` writes also checks the app before it saves it, and warns when it isn't Arm64. It does this when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
 - `suggest` doesn't copy a job that only packs libraries or runs tests.

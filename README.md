@@ -46,7 +46,7 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 
 ```powershell
 py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.5.2/portwright-0.5.2-py3-none-any.whl'
+$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.6.0/portwright-0.6.0-py3-none-any.whl'
 .\.pw\Scripts\python -m pip install --no-deps $wheel
 $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
 & $pw check C:\src\my-app
@@ -69,7 +69,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 A build can finish without an error and still give you an x64 app. Add this step after your Windows build in GitHub Actions, and the job stops when the app isn't Arm64 or comes with DLLs that it can't load:
 
 ```yaml
-- uses: kim-fung/portwright@v0.5.2
+- uses: kim-fung/portwright@v0.6.0
   with:
     path: dist/win-arm64
 ```

@@ -17,7 +17,7 @@ async function start() {
 // GitHub sometimes fails for a moment. The browser hides the status of some of its error pages, so those look like a lost connection.
 async function get(url, optional) {
   let answered = false;
-  for (let attempt = 0; attempt < (optional ? 3 : 9); attempt++) {
+  for (let attempt = 0; attempt < (optional ? 3 : 6); attempt++) {
     // Uneven pauses, so that the files that failed together aren't all asked for again at the same moment.
     if (attempt) await new Promise((resume) => setTimeout(resume, Math.min(4000, 300 * 2 ** attempt) * (0.5 + Math.random())));
     const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null);
@@ -25,6 +25,13 @@ async function get(url, optional) {
     answered ||= Boolean(response);
   }
   if (optional) return null;
+  // GitHub's API has the same files. It allows few requests an hour, so it only helps with files that keep failing.
+  const file = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)\/(.+)$/);
+  if (file) {
+    const address = `https://api.github.com/repos/${file[1]}/contents/${file[3]}?ref=${file[2]}`;
+    const response = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/vnd.github.raw' } }).catch(() => null);
+    if (response?.ok) return response;
+  }
   throw new Error(answered ? 'GitHub is too busy to send the project files right now. Try again in a few minutes, or use the command line.' : 'GitHub did not answer. Check your connection, or try again in a few minutes.');
 }
 

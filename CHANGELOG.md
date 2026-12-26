@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Arm64 job that `suggest` writes also checks the app before it saves it, when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
+
 ## 0.5.2
 
 - `check` starts from the program in the latest release, and looks for the project that builds it. Before, it could look at a bundled library or tool.

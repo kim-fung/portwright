@@ -58,6 +58,9 @@ OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
 PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
+# The commit of v0.5.1. A tag can move, and a copied job may hold secrets.
+CHECK = "kim-fung/portwright@25b80d48aa161cf9927598d4afe0d87666c3c9ed # v0.5.1"
+SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\blogs?\b|\bmsi\b|nuget", re.I)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
 
 
@@ -287,6 +290,48 @@ def _named_apart(block):
         elif not _depends(block[name], own):
             block[name] = _own_value(block[name], "name")
     return block
+
+
+def _app(step):
+    """The one app that a step saves: a ZIP, an EXE or a folder. Empty when that isn't clear."""
+    given = next((number for number, line in enumerate(step) if re.match(r"\s*with:\s*(#.*)?$", line)), len(step))
+    place = next((number for number in range(given, len(step)) if re.match(r"\s*path:", step[number])), None)
+    if place is None:
+        return ""
+    path = re.sub(r"\s+#.*$", "", step[place].split(":", 1)[1]).strip()
+    if re.fullmatch(r"[|>][+-]?", path):
+        inside = [line.strip() for line in _code(step[place + 1:_end(step, place, len(step), _indent(step[place]))]) if line.strip()]
+        path = inside[0] if len(inside) == 1 else ""
+    path = _plain(path)
+    # The names of steps and variables can't say whether this is one app.
+    if not re.fullmatch(r"(?:[\w./\\ +-]|\$\{\{\s*[\w.-]+\s*\}\})+", path):
+        return ""
+    name = re.split(r"[\\/]", re.sub(r"\$\{\{.*?\}\}", "*", path).rstrip("\\/"))[-1]
+    kind = re.search(r"\.(\w+)$", name)
+    if SEVERAL.search(name) or not re.search(r"[a-z]", name, re.I) or kind and kind[1].lower() not in ("zip", "exe") and re.fullmatch(r"[a-z]\w{1,10}", kind[1], re.I):
+        return ""
+    return path
+
+
+def _with_check(block):
+    """Check the app before the job saves it, and say what was added."""
+    block, added = list(block), []
+    if any("kim-fung/portwright@" in line for line in _code(block)):
+        return block, None
+    saves = [(a, b) for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
+    for first, last in reversed(saves):
+        step = block[first:last]
+        path = _app(step)
+        condition = next((line.strip().removeprefix("- ") for line in _code(step) if re.match(r"\s*(-\s+)?if:", line)), "")
+        if not path or re.search(r"^if:\s*[|>]|always\(|failure\(|cancelled\(", condition):
+            continue
+        depth = " " * _indent(step[0])
+        block[first:first] = [f"{depth}- name: Check that {'this app' if len(saves) > 1 else 'the app'} is Arm64", *([f"{depth}  {condition}"] if condition else []),
+                              f"{depth}  uses: {CHECK}", f"{depth}  with:", f"{depth}    path: '{path}'"]
+        added.insert(0, path)
+    if added:
+        return block, f"The job checks {', '.join(f'`{path}`' for path in added)} with Portwright before it saves the app, and stops when the app isn't Arm64. If there are several EXE files, add `main` to that step."
+    return block, "Add a step with `kim-fung/portwright` before the job saves the app, and give it the folder, ZIP or EXE as `path`. It stops the job when the app isn't Arm64."
 
 
 def _uploaded(block):
@@ -622,6 +667,8 @@ def _copy_job(source, files, lines, name, first, last):
     if any(GCC.search(re.sub(r"mingw-w64-clang-\S+", "", line)) for line in _code(copy)):
         steps.append("The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
     steps += _same_files(copy, _own(copy))
+    copy, note = _with_check(copy)
+    steps += [note] if note else []
     waiting = [other for other, start, end in _blocks(lines) if other != name and _waits(lines[start:end], name)]
     if waiting:
         one = len(waiting) == 1

@@ -186,6 +186,21 @@ class WorkflowTests(unittest.TestCase):
             text = self.steps_job('run: cmake .', f'uses: actions/upload-artifact@v7\n        with:\n          name: {name}').replace('    steps:', '    env:\n      RID: win-x64\n    steps:')
             self.assertEqual(self.added(text)[0][-1].strip(), f'name: {wanted}')
 
+    def test_check_before_the_app_is_saved(self):
+        upload = "{}uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: {}"
+        for path in ('app-x64.zip', 'out/app.exe', 'build/MyApp', '|\n            app-x64.zip'):
+            with self.subTest(path=path):
+                lines, _ = self.added(self.steps_job('run: cmake .', upload.format("if: github.ref == 'refs/heads/main'\n        ", path)))
+                place = next(number for number, line in enumerate(lines) if 'kim-fung/portwright@' in line)
+                self.assertEqual(lines[place - 1].strip(), "if: github.ref == 'refs/heads/main'")
+                self.assertLess(place, next(number for number, line in enumerate(lines) if 'upload-artifact@' in line))
+                self.assertEqual(lines[place + 2].strip(), f"path: '{path.split()[-1].replace('x64', 'arm64')}'")
+        for path in ('dist/', 'out/*', 'app-setup.exe', 'app.msi', 'test-results', '${{ steps.exe.outputs.path }}', '|\n            a.zip\n            b.zip'):
+            with self.subTest(path=path):
+                lines, steps = self.added(self.steps_job('run: cmake .', upload.format('', path)))
+                self.assertFalse(any('kim-fung/portwright@' in line for line in lines))
+                self.assertTrue(any('Add a step with `kim-fung/portwright`' in step for step in steps))
+
     def test_publishing_steps_are_left_out(self):
         text = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          name: app', 'name: Push to NuGet\n        run: dotnet nuget push out/*.nupkg --api-key ${{ secrets.NUGET }}',
                               'id: made\n        run: gh release create v1', 'run: echo ${{ steps.made.outputs.url }}', 'run: echo done')

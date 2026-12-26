@@ -311,9 +311,12 @@ class GitHubSource:
         """Download the whole repository in one request when it is small enough. False means only named files can be read."""
         if all(name in self.cache for name in self.blobs):
             return True
-        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY or self.__dict__.get("downloaded"):
+        if "downloaded" in self.__dict__:
+            # The ZIP file can lack a few files that the list names. It is not a reason to skip the others.
+            return self.downloaded
+        self.downloaded = False
+        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY:
             return False
-        self.downloaded = True
         try:
             data = self._open(f"https://codeload.github.com/{self.repository}/zip/{self.revision}", {}, MAX_REPOSITORY)
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -323,6 +326,7 @@ class GitHubSource:
                         self.cache[name] = archive.read(item)
         except (ValueError, LookupError, zipfile.BadZipFile):
             return False
+        self.downloaded = True
         return True
 
     def _open_again(self, url: str) -> bytes:

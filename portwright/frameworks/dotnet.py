@@ -708,7 +708,7 @@ def assess(source, files, repository_name=""):
         like = likeness(wanted, names)
         # Company.Product.App often becomes App.exe.
         ships = 2 * shipped(source, names | {simple(stem.rsplit(".", 1)[-1])})
-        if name in released and not HELPER.search(stem) and (ships or any(shipped(source, {simple(stem)[:end]}) for end in range(4, len(simple(stem))))):
+        if name in released and not HELPER.search(stem) and not re.search(r"(viewer|server|tray|monitor)$", stem) and (ships or any(shipped(source, {simple(stem)[:end]}) for end in range(4, len(simple(stem))))):
             # The build job publishes this project, and can rename what comes out.
             ships = 3
         return ships, not INSTALLER.search(item.path[:-7]), item.desktop, name in published, like == 1, not HELPER.search(stem), like, -item.path.count("/")

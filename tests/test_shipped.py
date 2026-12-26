@@ -138,6 +138,13 @@ class CodeTests(Base):
             ('#ifdef _MSC_VER\nint f();\n#else\n' + use + '#endif\n', 'add-target'),
             ('#if defined(__GNUC__)\n' + use + '#endif\n', 'add-target'),
             ('#ifndef _WIN32\nint f();\n#else\n' + use + '#endif\n', 'code'),
+            ('#if (!defined(_WIN32))\n' + use + '#endif\n', 'add-target'),
+            ('#if defined(_WIN32) && !defined(_MSC_VER)\n' + use + '#endif\n', 'add-target'),
+            ('#if _MSC_VER < 1300\n' + use + '#endif\n', 'add-target'),
+            ('#if _MSC_VER >= 1900\n' + use + '#endif\n', 'code'),
+            # A test in two lines.
+            ('#if defined(_WIN32) && \\\n    (defined(_M_X64) || defined(_M_IX86))\n' + use + '#endif\n', 'add-target'),
+            ('#if defined(_WIN32) && \\\r\n    defined(_M_X64)\r\n' + use + '#endif\r\n', 'add-target'),
             # This name stands for Windows, not for a processor.
             ('#ifdef _WIN32\n#define WINDOWS_CLOCK\n#endif\n#ifdef WINDOWS_CLOCK\n' + use + '#endif\n', 'code'),
             # A macro counts where it is used.
@@ -181,7 +188,7 @@ class CodeTests(Base):
 
     def test_commands_that_build_no_app(self):
         self.write('main.c', 'int main() { return 0; }')
-        for line in ('cl conftest.c', r'cl tests\smoke.c', 'gcc -o hello.exe hello.c', 'cl /LD hook.c', 'cl /c part.c', 'echo use cl main.c', 'findstr "cl foo.c" log.txt'):
+        for line in ('cl conftest.c', 'cl bench.c', r'cl examples\demo.c', r'cl tests\smoke.c', 'gcc -o hello.exe hello.c', 'cl /LD hook.c', 'cl /c part.c', 'echo use cl main.c', 'findstr "cl foo.c" log.txt'):
             self.write('build.cmd', line)
             self.assertEqual(check(str(self.root))['route'], 'unknown', line)
 
@@ -222,6 +229,15 @@ class SubmoduleTests(Base):
         source.prefetch = lambda names: [source.read_bytes(name) for name in names]
         with patch('portwright.check.open_source', return_value=source):
             self.assertEqual(check('owner/sample')['route'], 'add-target')
+
+    def test_download_without_every_file(self):
+        source = self.source('', {})
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as archive:
+            archive.writestr('sample/main.c', 'int x;')
+        source.truncated, source.blobs, source.cache = False, {'main.c': '1', 'left-out.c': '2'}, {}
+        source._open = lambda *_: data.getvalue()
+        self.assertEqual((source.load_all(), source.load_all(), list(source.cache)), (True, True, ['main.c']))
 
     def test_unreadable_submodules(self):
         for modules in ('', '[submodule "bin"]\n\tpath = deps/bin\n', '[submodule "bin"]\n\tpath = deps/bin\n\turl = https://example.com/other/bin\n'):

@@ -326,7 +326,7 @@ COMPILER = re.compile(r"(?<![\w./-])(cl|clang-cl)(\.exe)?[\"']?\s[^#\n]*\.(c|cc|
 
 
 # Libraries, single object files, tests of the compiler, and lines that only mention a command.
-NOT_A_PROGRAM = re.compile(r"(^|\s)([/-](LD|c)|-shared)\b|\b(echo|write-host|findstr|grep|select-string)\b|(?<![a-z])(conftest|tests?|smoke|hello|probe)(?![a-z])", re.I)
+NOT_A_PROGRAM = re.compile(r"(^|\s)([/-](LD|c)|-shared)\b|\b(echo|write-host|findstr|grep|select-string)\b|(?<![a-z])(conftest|tests?|smoke|hello|probe|bench\w*|examples?|samples?|demos?)(?![a-z])", re.I)
 
 
 def _compiler_command(source, files, code):

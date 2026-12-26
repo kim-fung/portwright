@@ -421,8 +421,11 @@ NEUTRAL_MACRO = re.compile(r"__cplusplus|_?N?DEBUG|_?UNICODE|\w+_H(PP|XX)?_*|\w*
 def _branch(word, test, plain):
     """What the two sides of a preprocessor test say: open (nothing about the processor), checked, or never (not compiled on Windows)."""
     names = {name for name in re.findall(r"[A-Za-z_]\w*", test) if name != "defined"}
-    negative = (word == "ifndef") != test.lstrip().startswith("!")
-    if names and names <= WINDOWS_MACROS:
+    denied = len(re.findall(r"!(?!=)", test))
+    negative = (word == "ifndef") != bool(denied)
+    # Today's Visual Studio decides the simple tests. One for an old version, or a mix, can mean anything.
+    simple_test = not re.search(r"<|==|!=", test) and denied in (0, len(re.findall(r"\b_?(?:WIN32|WIN64|MSC_VER)\b", test)))
+    if names and names <= WINDOWS_MACROS and simple_test:
         return ("never", "open") if negative else ("open", "never")
     if names and all(name in plain or NEUTRAL_MACRO.fullmatch(name) for name in names):
         return "open", "open"
@@ -437,6 +440,8 @@ def _open_code(code):
     # A name that the file defines without testing for a processor anywhere is not a processor check either.
     plain = set() if GUARDED.search(code) else set(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", code, re.M))
     branches, offset, macro = [], 0, False
+    # A test can go on in the next line. Keep the length, so that positions stay the same.
+    code = re.sub(r"^[ \t]*#[ \t]*(?:el)?if(?:[^\n]*\\\r?\n)+", lambda match: re.sub(r"\\\r?\n", lambda end: " " * len(end[0]), match[0]), code, flags=re.M)
     for line in code.split("\n"):
         match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif|define)\b(.*)", line)
         word = match[1] if match else ""

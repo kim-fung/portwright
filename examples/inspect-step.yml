@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v6
       - run: dotnet publish MyApp.csproj -c Release -r win-arm64 -o dist/win-arm64
       - name: Check that the app is Arm64
-        uses: kim-fung/portwright@v0.5.1
+        uses: kim-fung/portwright@v0.5.2
         with:
           path: dist/win-arm64
           # Needed only when the folder holds several EXE files:

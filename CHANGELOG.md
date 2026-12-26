@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.2
 
 - `check` starts from the program in the latest release, and looks for the project that builds it. Before, it could look at a bundled library or tool.
 - It recognizes Electron and Flutter apps by the files in their release, and apps that a script compiles without a project file.
@@ -9,6 +9,9 @@
 - It reads long build commands to the end.
 - It names NuGet packages that it doesn't know.
 - After a server error at GitHub, it could skip most C and C++ files. It now reads them.
+- A very large source file no longer stops `check` with an error.
+- When `inspect` can't read a DLL that the app needs, it no longer suggests listing it under `allow`.
+- In a [new test](docs/validation-4.md) with 99 apps that we hadn't used before, `check` was right for 85. Version 0.5.1 was right for 83, and a simple rule of thumb for 78. These gaps are small enough to be luck. The mistake in LogExpert and the wrong choice of app in OpenHSP and SuperCollider were fixed after the test.
 
 ## 0.5.1
 

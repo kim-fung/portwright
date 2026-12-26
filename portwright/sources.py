@@ -206,7 +206,7 @@ class GitHubSource:
     def linked_libraries(self) -> list[str]:
         """Libraries in the submodules, at the commits that this repository uses."""
         if "libraries" not in self.__dict__:
-            self.libraries = []
+            libraries = []
             text = self.read(".gitmodules") if self.submodules and ".gitmodules" in self.blobs else ""
             places = {}
             for section in re.split(r"^\s*\[", text, flags=re.M):
@@ -215,14 +215,17 @@ class GitHubSource:
                 if path and match and path[1] in self.commits:
                     name = match[1] if "/" in match[1] else f"{self.repository.split('/')[0]}/{match[1]}"
                     places[f"https://api.github.com/repos/{name}/git/trees/{self.commits[path[1]]}?recursive=1"] = name, path[1]
-            for url, tree in self.look_up(list(places)[:MAX_SUBMODULES]).items():
+            # Each one is a request, and there are few of those without a token.
+            likely = sorted(places, key=lambda url: not re.search(r"(?<![a-z])(bin|libs?|binaries|prebuil[td]s?|deps|dependencies|redist)(?![a-z])", " ".join(places[url]), re.I))
+            for url, tree in self.look_up(likely[:MAX_SUBMODULES if os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") else 2]).items():
                 name, folder = places[url]
                 for item in tree.get("tree", []):
                     if item["type"] == "blob" and item["path"].lower().endswith(".lib"):
                         path = f"{folder}/{item['path']}"
                         self.elsewhere[path] = f"https://raw.githubusercontent.com/{name}/{self.commits[folder]}/{urllib.parse.quote(item['path'])}"
                         self.sizes[path] = item.get("size", 0)
-                        self.libraries.append(path)
+                        libraries.append(path)
+            self.libraries = libraries
         return self.libraries
 
     def _find_release(self):
@@ -275,7 +278,7 @@ class GitHubSource:
         return json.loads(self._open(f"https://api.github.com/{path}", headers))
 
     def _raw(self, name: str) -> str:
-        return f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
+        return self.elsewhere.get(name) or f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
 
     def prefetch(self, names):
         """Fetch several files at once. Reads still work one at a time where threads are unavailable."""
@@ -336,7 +339,7 @@ class GitHubSource:
     def read_bytes(self, name: str) -> bytes:
         if name in self.cache:
             return self.cache[name]
-        url = self.elsewhere.get(name) or self._raw(name)
+        url = self._raw(name)
         try:
             data = self._open_again(url)
         except ValueError as error:

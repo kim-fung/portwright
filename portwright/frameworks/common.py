@@ -121,11 +121,11 @@ def likeness(wanted: str, names) -> float:
     return max((len(wanted) / len(name) for name in names if wanted and wanted in name), default=0)
 
 
-def shipped(source, names) -> int:
-    """Whether the release contains a program with one of these names: 2 for its main program, 1 for another one."""
-    programs = [simple(plain_name(name)) for name in (getattr(source, "inside", None) or {}).get("programs", ())]
-    found = [index for index, name in enumerate(programs) if name and name in names]
-    return 0 if not found else 2 if found[0] == 0 else 1
+def shipped(source, names) -> bool:
+    """Whether the main program in the release has one of these names."""
+    program = (getattr(source, "inside", None) or {}).get("program", "").rsplit("/", 1)[-1]
+    name = simple(plain_name(re.sub(r"\.exe$", "", program, flags=re.I)))
+    return bool(name) and any(name == item or name == simple(plain_name(item)) for item in names)
 
 
 def choose(source, items, path, score):
@@ -414,25 +414,45 @@ def _without_32_bit_branches(code):
     return "\n".join(lines)
 
 
+WINDOWS_MACROS = {"_WIN32", "_WIN64", "WIN32", "WIN64", "_MSC_VER"}
+NEUTRAL_MACRO = re.compile(r"__cplusplus|_?N?DEBUG|_?UNICODE|\w+_H(PP|XX)?_*|\w*INTEL_?GPU\w*")
+
+
+def _branch(word, test, plain):
+    """What the two sides of a preprocessor test say: open (nothing about the processor), checked, or never (not compiled on Windows)."""
+    names = {name for name in re.findall(r"[A-Za-z_]\w*", test) if name != "defined"}
+    negative = (word == "ifndef") != test.lstrip().startswith("!")
+    if names and names <= WINDOWS_MACROS:
+        return ("never", "open") if negative else ("open", "never")
+    if names and all(name in plain or NEUTRAL_MACRO.fullmatch(name) for name in names):
+        return "open", "open"
+    # A processor, another system or compiler, or a name of the project's own, which can stand for any of them.
+    return "checked", "checked"
+
+
 def _open_code(code):
-    """The first x86 code that no processor check surrounds. A check somewhere else in the file does not help it."""
-    checked = GUARDED.search(code)
-    if not checked:
-        return X86_CODE.search(code)
+    """The first x86 code that Windows compiles without any processor check around it. A check somewhere else in the file does not help it."""
     if re.search(r"sse2neon|simde", code, re.I):
         return None
-    branches, offset = [], 0
+    # A name that the file defines without testing for a processor anywhere is not a processor check either.
+    plain = set() if GUARDED.search(code) else set(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", code, re.M))
+    branches, offset, macro = [], 0, False
     for line in code.split("\n"):
-        match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b(.*)", line)
-        if match and match[1].startswith("if"):
-            # A test for the system or compiler, or an include guard, says nothing about the processor. Another name may.
-            branches.append(not re.fullmatch(r"[\s()!&|<>=\d]*((defined|_WIN32|_WIN64|WIN32|_MSC_VER|__cplusplus|_?DEBUG|NDEBUG|UNICODE|__GNUC__|__clang__|\w+_H(PP|XX)?_*|\w*INTEL_?GPU\w*)[\s()!&|<>=\d]*)+", match[2]))
-        elif match and match[1] == "elif" and branches:
-            branches[-1] = True
-        elif match and match[1] == "endif" and branches:
+        match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif|define)\b(.*)", line)
+        word = match[1] if match else ""
+        # A macro is only compiled where it is used.
+        macro = word == "define" or macro
+        if word.startswith("if"):
+            branches.append(_branch(word, match[2], plain))
+        elif word == "elif" and branches:
+            branches[-1] = "checked", "checked"
+        elif word == "else" and branches:
+            branches[-1] = branches[-1][::-1]
+        elif word == "endif" and branches:
             branches.pop()
-        elif not any(branches) and (found := X86_CODE.search(line)):
+        elif not macro and all(side[0] == "open" for side in branches) and (found := X86_CODE.search(line)):
             return X86_CODE.search(code, offset + found.start())
+        macro = macro and line.rstrip().endswith("\\")
         offset += len(line) + 1
     return None
 
@@ -456,6 +476,9 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
         code = NOT_CODE.sub(lambda match: match[1] or "\n" * match[0].count("\n") or " ", text)
         code = _without_32_bit_branches(code)
         unchecked = _open_code(code)
+        if unchecked and CPU_FILE.search(path.rsplit("/", 1)[-1]) and GUARDED.search(code):
+            # A file for one processor is often only included or built for it.
+            unchecked = None
         match = unchecked or X86_CODE.search(code)
         if match:
             number = code.count("\n", 0, match.start()) + 1

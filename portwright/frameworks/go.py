@@ -74,9 +74,12 @@ def assess(source, files, repository_name=""):
         return technology("go", "Go", "preview", modules, app=None)
     shells = {path.rpartition("/")[0] for path in files if path.rsplit("/", 1)[-1] == "wails.json"}
 
+    name = re.search(r"^module\s+(\S+)", source.read("go.mod"), re.M) if "go.mod" in modules else None
+    module = simple(re.sub(r"/v\d+$", "", name[1]).rpartition("/")[2]) if name else ""
+
     def score(path):
         folder = path.rpartition("/")[0]
-        return shipped(source, {simple(folder.rpartition("/")[2])}), folder in shells, likeness(wanted, {simple(folder.rpartition("/")[2])}) == 1 or not folder, not HELPER.search(folder), -path.count("/")
+        return shipped(source, {simple(folder.rpartition("/")[2]) or module}), folder in shells, likeness(wanted, {simple(folder.rpartition("/")[2])}) == 1 or not folder, not HELPER.search(folder), -path.count("/")
 
     main = choose(source, programs, lambda path: path, score)
     wails = main.rpartition("/")[0] in shells

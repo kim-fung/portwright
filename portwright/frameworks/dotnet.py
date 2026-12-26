@@ -47,6 +47,8 @@ NATIVE_PACKAGES = {
 }
 # The Arm64 files are in a package of their own.
 SEPARATE = {"opencvsharp4.runtime.win": "OpenCvSharp4.runtime.win-arm64", "opencvsharp4.windows": "OpenCvSharp4.runtime.win-arm64"}
+# Common packages with only .NET code.
+MANAGED = re.compile(r"microsoft\.|system\.|newtonsoft\.|nlog|serilog|log4net|xunit|nunit|moq|communitytoolkit\.|avalonia(\.|$)|autofac|humanizer|polly|csvhelper|commandlineparser|yamldotnet|fody|costura|markdig|dapper|mvvmlight|prism\.|reactiveui|nuget\.|stylecop|roslynator|gitversion|minver", re.I)
 CAN_WRITE = " `portwright suggest` can write this."
 NOTES = {"system.data.sqlite.core": " System.Data.SQLite 2 with SourceGear.sqlite3 has them.", "system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3."}
 
@@ -705,8 +707,8 @@ def assess(source, files, repository_name=""):
         names = {simple(stem), simple(item.text("AssemblyName"))}
         like = likeness(wanted, names)
         # Company.Product.App often becomes App.exe.
-        ships = shipped(source, names | {simple(stem.rsplit(".", 1)[-1])})
-        if name in released and (ships == 2 or any(shipped(source, {simple(stem)[:end]}) == 2 for end in range(4, len(simple(stem))))):
+        ships = 2 * shipped(source, names | {simple(stem.rsplit(".", 1)[-1])})
+        if name in released and not HELPER.search(stem) and (ships or any(shipped(source, {simple(stem)[:end]}) for end in range(4, len(simple(stem))))):
             # The build job publishes this project, and can rename what comes out.
             ships = 3
         return ships, not INSTALLER.search(item.path[:-7]), item.desktop, name in published, like == 1, not HELPER.search(stem), like, -item.path.count("/")
@@ -750,8 +752,8 @@ def assess(source, files, repository_name=""):
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")
     result = technology("dotnet", f"{title} ({details})" if details else title, "supported", [main.path, *(item.path for item in apps if item is not main)],
-                      targets, findings, app=main.path, desktop=main.desktop, program=True, shipped=min(score(main)[0], 2))
-    unknown = sorted(package for key, (package, *_) in packages.items() if key not in NATIVE_PACKAGES and key not in SEPARATE and not key.startswith(("microsoft.", "system.")))
+                      targets, findings, app=main.path, desktop=main.desktop, program=True, shipped=bool(score(main)[0]))
+    unknown = sorted(package for key, (package, *_) in packages.items() if key not in NATIVE_PACKAGES and key not in SEPARATE and not MANAGED.match(key))
     if unknown:
         result["limits"].append(f"{count(len(unknown), 'NuGet package is', 'NuGet packages are')} not on Portwright's list, so x64 files inside would go unnoticed: "
                                 f"{', '.join(unknown[:3])}{' and more' if len(unknown) > 3 else ''}.")

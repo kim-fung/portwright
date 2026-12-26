@@ -107,7 +107,7 @@ def _in_package(stream, wanted, name):
     with zipfile.ZipFile(stream) as archive:
         if BUNDLE.search(name):
             package = next((item.filename for item in archive.infolist() if ARM64.search(item.filename) and re.search(r"\.(msix|appx)$", item.filename, re.I)), None)
-            return (package, "arm64", True, [], None) if package else None
+            return (package, "arm64", True, None) if package else None
         programs = []
         for item in archive.infolist():
             stem, _, kind = item.filename.rsplit("/", 1)[-1].rpartition(".")
@@ -131,10 +131,7 @@ def _in_package(stream, wanted, name):
     best = next((entry for entry in found if entry[2] in NATIVE), None) or next((entry for entry in found if entry[2] != "x86"), None) or (found[0] if found else None)
     if not best:
         return None
-    # Its main program first, then the others from large to small.
-    others = [item.filename for _, _, item in programs if item.filename != best[1] and not HELPER.search(item.filename.rsplit("/", 1)[-1][:-4])]
-    names = [path.rsplit("/", 1)[-1][:-4] for path in [best[1], *others[:20]]]
-    return best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE, names, kind
+    return best[1], best[2], bool(best[0]) or len(programs) == 1 and best[2] in NATIVE, kind
 
 
 def _in_inno_setup(stream, name):
@@ -201,12 +198,12 @@ def look_inside(source, state):
                 # Windows on Arm emulates an AnyCPU .NET Framework app unless it opts in.
                 arch = "arm64" if binary.arch == "anycpu" and binary.arm64_opt_in else binary.arch
                 if arch != "x86" and not re.search(r"set-?up|install", name, re.I) and not binary.installer:
-                    found = name, arch, True, [re.split(r"[-_. ]v?\d", name[:-4])[0]], None
+                    found = name, arch, True, None
                 # Unpacking takes a few seconds, so only do it to check a label.
                 elif state["arm64"] and (arch := _in_inno_setup(stream, source.repository.rsplit("/", 1)[-1])):
-                    found = "", arch, True, [], None
+                    found = "", arch, True, None
         except FAILURES:
             continue
         if found:
-            return {"file": name, "program": found[0], "arch": found[1], "certain": found[2], "programs": found[3], "made_with": found[4]}
+            return {"file": name, "program": found[0], "arch": found[1], "certain": found[2], "made_with": found[3]}
     return None

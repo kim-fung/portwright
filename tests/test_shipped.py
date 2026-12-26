@@ -2,8 +2,7 @@
 
 import io
 import json
-import re
-import struct
+import time
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -11,8 +10,8 @@ from unittest.mock import patch
 from portwright.check import check
 from portwright.sources import GitHubSource, release_state
 from tests.pe_files import OPT_IN, make_pe
-from tests.test_frameworks import csproj
-from tests.test_lookups import LookupTests as Base, package
+from tests.test_frameworks import csproj, vcxproj
+from tests.test_lookups import LookupTests as Base, PublicSource, package
 
 DESKTOP = csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'])
 CMAKE = 'project({0})\nadd_executable({0} main.cpp)\n'
@@ -60,6 +59,31 @@ class ShippedAppTests(Base):
         self.assertEqual(self.app(self.public(assets=assets)), 'Product/Product.csproj')
         self.write('.github/workflows/release.yml', 'jobs:\n  build:\n    steps:\n      - run: dotnet publish Product.New/Product.New.csproj -r win-x64\n')
         self.assertEqual(self.app(self.public(assets=assets)), 'Product.New/Product.New.csproj')
+
+    def test_tool_with_a_similar_name(self):
+        self.write('Product/Product.csproj', DESKTOP)
+        self.write('Product.Cli/Product.Cli.csproj', DESKTOP)
+        self.write('.github/workflows/release.yml', 'jobs:\n  build:\n    steps:\n      - run: dotnet publish Product.Cli/Product.Cli.csproj -r win-x64\n')
+        self.assertEqual(self.app(self.public(assets={'Sample.zip': package(Product=make_pe('x64'))})), 'Product/Product.csproj')
+
+    def test_other_programs_in_the_release(self):
+        self.write('go.mod', 'module example.com/me/product/v2\n')
+        self.write('main.go', 'package main\n')
+        self.write('cmd/convert/main.go', 'package main\n')
+        assets = {'Sample.zip': package(product=make_pe('x64') + b'\0' * 9000, convert=make_pe('x64'))}
+        self.assertEqual(self.app(self.public(assets=assets)), 'main.go')
+
+    def test_cmake_output_name(self):
+        self.write('CMakeLists.txt', 'project(x)\nadd_subdirectory(gui)\n')
+        self.write('gui/deep/CMakeLists.txt', 'add_executable(product-gui main.cpp)\nset_target_properties(product-gui PROPERTIES WIN32_EXECUTABLE ON OUTPUT_NAME "Product")\n')
+        self.write('other/CMakeLists.txt', 'add_executable(converter main.cpp)\n')
+        self.assertEqual(self.app(self.public(assets={'Sample.zip': package(Product=make_pe('x64'))})), 'gui/deep/CMakeLists.txt')
+
+    def test_cmake_that_targets_arm64(self):
+        self.write('app.vcxproj', vcxproj('x64'))
+        self.write('CMakeLists.txt', CMAKE.format('app'))
+        self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    steps:\n      - run: cmake -B build -A ARM64\n')
+        self.assertEqual(self.app(self.public()), 'CMakeLists.txt')
 
     def test_main_download_comes_before_a_tool(self):
         self.write('Sample.csproj', DESKTOP)
@@ -109,12 +133,30 @@ class CodeTests(Base):
             ('#ifdef _M_X64\n' + use + '#endif\n', 'add-target'),
             ('#ifdef _M_ARM64\nint f();\n#else\n' + use + '#endif\n', 'add-target'),
             ('#ifdef _WIN32\n#ifdef _M_X64\n' + use + '#endif\n#endif\n', 'add-target'),
+            # Windows never compiles these.
+            ('#ifndef _WIN32\n' + use + '#endif\n', 'add-target'),
+            ('#ifdef _MSC_VER\nint f();\n#else\n' + use + '#endif\n', 'add-target'),
+            ('#if defined(__GNUC__)\n' + use + '#endif\n', 'add-target'),
+            ('#ifndef _WIN32\nint f();\n#else\n' + use + '#endif\n', 'code'),
+            # This name stands for Windows, not for a processor.
+            ('#ifdef _WIN32\n#define WINDOWS_CLOCK\n#endif\n#ifdef WINDOWS_CLOCK\n' + use + '#endif\n', 'code'),
+            # A macro counts where it is used.
+            ('#define ZERO() \\\n  _mm_setzero_si128()\n#ifdef _M_X64\nint f() { ZERO(); }\n#endif\n', 'add-target'),
             # The project's own name can stand for a processor.
             ('#ifdef _M_X64\n#define FAST\n#endif\n#ifdef FAST\n' + use + '#endif\n', 'add-target'),
             ('#ifdef _M_ARM64\n#include "sse2neon.h"\n#endif\n' + use, 'add-target'),
         ):
             with self.subTest(code=code):
                 self.assertEqual(self.route(code), route)
+
+    def test_file_for_one_processor(self):
+        self.write('utils_avx512.h', '#include <immintrin.h>\n#ifdef __AVX512F__\n#endif\n')
+        self.assertEqual(self.route('#ifdef _M_X64\n#include "utils_avx512.h"\n#endif\n'), 'add-target')
+
+    def test_long_macro_test_is_fast(self):
+        start = time.monotonic()
+        self.route('#if ' + 'A_H' * 60 + '!\nint f() { __rdtsc(); }\n#endif\n')
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_more_processor_functions(self):
         for name in ('__rdtsc()', '_rdtsc()', '__rdtscp(&x)', '__cpuid_count(1, 0, a, b, c, d)'):
@@ -137,15 +179,22 @@ class CodeTests(Base):
         self.write('src/main.c', '#include <immintrin.h>\nint main() { return 0; }')
         self.assertEqual(check(str(self.root))['route'], 'code')
 
+    def test_commands_that_build_no_app(self):
+        self.write('main.c', 'int main() { return 0; }')
+        for line in ('cl conftest.c', r'cl tests\smoke.c', 'gcc -o hello.exe hello.c', 'cl /LD hook.c', 'cl /c part.c', 'echo use cl main.c', 'findstr "cl foo.c" log.txt'):
+            self.write('build.cmd', line)
+            self.assertEqual(check(str(self.root))['route'], 'unknown', line)
+
     def test_unknown_packages_are_named(self):
         self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'],
-                                        '<ItemGroup><PackageReference Include="Contoso.Engine" Version="1.0" /><PackageReference Include="Microsoft.Extensions.Http" Version="9.0.0" /></ItemGroup>'))
+                                        '<ItemGroup><PackageReference Include="Contoso.Engine" Version="1.0" /><PackageReference Include="Microsoft.Extensions.Http" Version="9.0.0" /><PackageReference Include="NLog" Version="5.0.0" /></ItemGroup>'))
         limits = ' '.join(check(str(self.root))['limits'])
         self.assertIn('Contoso.Engine', limits)
         self.assertNotIn('Microsoft.Extensions', limits)
+        self.assertNotIn('NLog', limits)
 
 
-class SubmoduleTests(unittest.TestCase):
+class SubmoduleTests(Base):
     def source(self, modules, answers):
         source = GitHubSource.__new__(GitHubSource)
         source.repository, source.revision = 'owner/sample', 'a' * 40
@@ -163,6 +212,16 @@ class SubmoduleTests(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(source.linked_libraries(), ['deps/bin/x64/a b.lib'])
                 self.assertEqual(source.elsewhere['deps/bin/x64/a b.lib'], f"https://raw.githubusercontent.com/other/bin/{'b' * 40}/x64/a%20b.lib")
+
+    def test_library_that_cannot_be_downloaded(self):
+        self.write('app.vcxproj', vcxproj('x64'))
+        source = PublicSource(self.root)
+        source.linked_libraries = lambda: ['deps/one.lib']
+        source.sizes['deps/one.lib'] = 9
+        source.read_bytes = lambda name, read=source.read_bytes: (_ for _ in ()).throw(LookupError(name)) if name == 'deps/one.lib' else read(name)
+        source.prefetch = lambda names: [source.read_bytes(name) for name in names]
+        with patch('portwright.check.open_source', return_value=source):
+            self.assertEqual(check('owner/sample')['route'], 'add-target')
 
     def test_unreadable_submodules(self):
         for modules in ('', '[submodule "bin"]\n\tpath = deps/bin\n', '[submodule "bin"]\n\tpath = deps/bin\n\turl = https://example.com/other/bin\n'):

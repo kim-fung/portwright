@@ -152,3 +152,4 @@ Cases that were unclear in the third test:
 - 2026-12-26: the 100 apps were chosen and pinned, before any answer was worked out. [See the list](validation-4-apps.txt). SHA-256 `9880a31e8bae8c2bb434ce9736a9f8819719044bab0e0a4ea697f6e408ffcd30`. All groups are full and all quotas are kept.
 - AerialWindows/Aerial has an Arm64 `.scr` file, a kind of file that section 2 does not name. It counts as an app without an `arm64` file, for the quota and for the rule of thumb.
 - Windows Defender blocked the downloads of pgkt04/defender-control, ION28/BLUESPAWN and indiff/qttabbar. Their answers come from the source.
+- pgkt04/defender-control is a program that turns off Windows Defender. One of the two models declined to answer for it, so it is "undecided" and left out of the score. This was decided before any version ran.

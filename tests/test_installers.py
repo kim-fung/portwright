@@ -41,7 +41,7 @@ class InstallerTests(unittest.TestCase):
         for small in (True, False):
             code, output = self.inspect(app('arm64', ARM64, small=small), options=['--strict'])
             self.assertEqual(code, 3)
-            self.assertIn('Demo-Setup.exe leaves out Demo.exe and 1 other program files on Arm PCs', output)
+            self.assertIn('Demo-Setup.exe leaves out Demo.exe and 1 other program file on Arm PCs', output)
         self.assertEqual(self.inspect(app('arm64', ARM64), app('x64', BCJ), options=['--strict'])[0], 3)
 
     def test_x64_app_that_loses_only_an_arm64_addon(self):
@@ -56,7 +56,33 @@ class InstallerTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 code, output = self.inspect(*archives, options=['--strict'])
                 self.assertIn(expected, output)
-                self.assertEqual(code, 1)
+                self.assertEqual(code, 0 if 'the Arm64' in expected else 3 if 'only' in expected else 1)
+
+    def test_app_is_the_largest_program(self):
+        large = make_pe('arm64') + b'\0' * 5000
+        self.assertIn('leaves out Demo.exe', self.inspect(archive({'crashpad.exe': (make_pe('x64'), BCJ), 'Demo.exe': (large, ARM64)}))[1])
+        large = make_pe('x64') + b'\0' * 5000
+        self.assertIn('only the x64 version of Demo.exe', self.inspect(archive({'arm-helper.exe': (make_pe('arm64'), ARM64), 'Demo.exe': (large, BCJ)}))[1])
+
+    def test_folder_with_an_installer_for_each_processor(self):
+        self.inspect(app('x64', BCJ), name='Demo-Setup-x64.exe')
+        self.inspect(app('arm64', BCJ), name='Demo-Setup-z-arm64.exe')
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['inspect', str(self.root), '--strict']), 0)
+        self.assertIn('Demo-Setup-z-arm64.exe contains the Arm64 version', output.getvalue())
+
+    def test_known_broken_installer_can_be_allowed(self):
+        self.assertNotIn('leaves out Demo.exe', self.inspect(app('arm64', ARM64), options=['--allow', 'Demo-Setup.exe'])[1])
+
+    def test_work_is_limited(self):
+        tiny = archive({'Demo.exe': (make_pe('arm64'), ARM64)})
+        self.assertLess(len(read_installer(io.BytesIO(make_installer(STUB, *[tiny] * 500)))), 20)
+        self.assertEqual(read_installer(io.BytesIO(make_installer(STUB, *[b'7z\xbc\xaf\x27\x1c' + b'\0' * 40] * 5000))), [])
+
+    def test_second_app_after_a_large_one(self):
+        large = make_pe('x64') + b'\0' * 5_000_000
+        first = archive({'Demo.exe': (large, BCJ), 'z.dll': (large, BCJ)}, small=True)
+        self.assertEqual(len(read_installer(io.BytesIO(make_installer(STUB, first, app('arm64', ARM64))))), 2)
 
     def test_x64_check_ignores_the_arm64_part(self):
         self.assertIn('contains the x64 version', self.inspect(app('arm64', ARM64), app('x64', BCJ), options=['--expect', 'x64'])[1])

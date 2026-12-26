@@ -18,11 +18,11 @@ Pass an app folder, a ZIP, or one EXE, DLL, `.node` or `.pyd` file. An installer
 portwright inspect .\MyApp-Setup-arm64.exe
 ```
 
-This tells you which version of the app the installer contains. It also finds a serious bug: **electron-builder 26.15.0 to 26.15.5 can make an Arm64 installer that leaves out the app.** It reports no error, and the PC ends up with a shortcut to a program that isn't there. [Read the bug report](https://github.com/electron-userland/electron-builder/issues/9983). To fix it, update electron-builder to 26.15.6 or later and build the installer again.
+This usually tells you which version of the app the installer contains. It also finds a serious bug: **electron-builder 26.15.0 to 26.15.5 can make an Arm64 installer that leaves out the app.** It reports no error, and the PC ends up with a shortcut to a program that isn't there. [Read the bug report](https://github.com/electron-userland/electron-builder/issues/9983). Early test versions of electron-builder 27, up to alpha.5, have it too. To fix it, update electron-builder to 26.15.6 or later and build the installer again.
 
-We compared the result with 22 real installs on Windows 11 Arm64 machines. Portwright was right about all 22: 12 left out the app and 10 installed it. Nine of the 12 were the newest release of their app. [See the installs](https://github.com/kim-fung/portwright-builds/actions/workflows/install.yml).
+We compared the result with real installs on Windows 11 Arm64 machines. 21 installs finished, and Portwright was right about all of them: 11 left out the app and 10 installed it. The 11 include the newest releases of eight apps. One more installer crashed, for a reason that Portwright doesn't look for. [See the installs](https://github.com/kim-fung/portwright-builds/actions/workflows/install.yml).
 
-The DLLs inside aren't checked. Install the app and inspect its folder for that.
+The DLLs inside aren't checked, also in a strict check or in GitHub Actions. Install the app and inspect its folder for that. If you know about a broken installer and want to ignore it, list it with `--allow`.
 
 ## Read the result
 

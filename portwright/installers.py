@@ -13,20 +13,33 @@ SIGNATURE = b"7z\xbc\xaf\x27\x1c"
 NSIS = b"\xef\xbe\xad\xdeNullsoftInst"
 COPY, LZMA2, LZMA1, ARM64 = b"\x00", b"\x21", b"\x03\x01\x01", b"\x0a"
 MACHINES = {0x014C: "x86", 0x8664: "x64", 0xAA64: "arm64"}
-MAX_HEADER = 32 << 20
-MAX_ITEMS = 200_000
+MAX_HEADER = 16 << 20
+MAX_ITEMS = 100_000
+# A damaged or hostile file could ask for endless work, so each step has a price.
+BUDGET, ARCHIVE_PRICE, MISS_PRICE, BLOCK_PRICE = 16_000_000, 1_000_000, 40_000, 100
 START = 8192
 
 
 class Member(NamedTuple):
     name: str
+    size: int
     arch: str | None
     filters: tuple[bytes, ...]
 
 
+class _Budget:
+    def __init__(self):
+        self.left = BUDGET
+
+    def pay(self, price):
+        self.left -= price
+        if self.left < 0:
+            raise ValueError("The archive's file list is too long.")
+
+
 class _Reader:
-    def __init__(self, data):
-        self.data, self.at = data, 0
+    def __init__(self, data, budget):
+        self.data, self.at, self.budget = data, 0, budget
 
     def take(self, size):
         if size < 0 or self.at + size > len(self.data):
@@ -56,11 +69,13 @@ class _Reader:
             raise ValueError("The archive's file list has an unknown layout.")
 
     def bits(self, count):
+        self.budget.pay(count)
         data = self.take((count + 7) // 8)
         return [bool(data[index // 8] & (0x80 >> index % 8)) for index in range(count)]
 
     def checksums(self, count):
         """Return which items have a checksum."""
+        self.budget.pay(count)
         known = [True] * count if self.byte() else self.bits(count)
         self.take(4 * sum(known))
         return known
@@ -83,7 +98,7 @@ def _folder(reader):
 
 
 def _streams(reader):
-    start, sizes, folders, files = 0, [], [], None
+    start, sizes, folders, files, parts = 0, [], [], None, None
     while kind := reader.byte():
         if kind == 6:
             start, count = reader.number(), reader.count()
@@ -98,6 +113,7 @@ def _streams(reader):
             reader.expect(11)
             count = reader.count()
             reader.expect(0)
+            reader.budget.pay(count * BLOCK_PRICE)
             folders = [_folder(reader) for _ in range(count)]
             reader.expect(12)
             for folder in folders:
@@ -115,10 +131,11 @@ def _streams(reader):
             if part == 13:
                 files = [reader.count() for _ in folders]
                 part = reader.byte()
+            if sum(files) > MAX_ITEMS:
+                raise ValueError("The archive's file list is too long.")
+            reader.budget.pay(sum(files))
             if part == 9:
-                for count in files:
-                    for _ in range(count - 1):
-                        reader.number()
+                parts = [[reader.number() for _ in range(count - 1)] for count in files]
                 part = reader.byte()
             if part == 10:
                 reader.checksums(sum(count for count, folder in zip(files, folders) if count != 1 or not folder["checksum"]))
@@ -133,7 +150,17 @@ def _streams(reader):
         place += size
     for folder in folders:
         folder["at"] = [at.pop(0) for _ in folder["packed"]] if len(at) >= len(folder["packed"]) else []
-    return folders, files if files is not None else [1] * len(folders)
+    for index, folder in enumerate(folders):
+        known = parts[index] if parts else []
+        total = folder["sizes"][_last(folder)]
+        # The archive leaves out the size of the last file in each block.
+        folder["files"] = [*known, total - sum(known)] if files is None or files[index] else []
+    return folders
+
+
+def _last(folder):
+    """The step whose output is the files."""
+    return next((index for index in range(folder["outputs"]) if index not in folder["bound"].values()), 0)
 
 
 def _unpack(kind, settings, data, size):
@@ -155,7 +182,7 @@ def _unpack(kind, settings, data, size):
 
 def _beginning(data, base, folder, size, limit=1 << 17):
     """Unpack the start of a block. A filter for programs changes only jumps, so the headers stay readable."""
-    index = next((index for index in range(folder["outputs"]) if index not in folder["bound"].values()), 0)
+    index = _last(folder)
     for _ in folder["coders"]:
         if index >= len(folder["coders"]):
             return None
@@ -176,55 +203,70 @@ def _arch(start):
     return MACHINES.get(int.from_bytes(start[place + 4:place + 6], "little")) if start[place:place + 4] == b"PE\0\0" else None
 
 
-def _members(data, base):
+def _members(data, base, budget):
     head = data[base:base + 32]
     if len(head) < 32 or zlib.crc32(head[12:32]) != int.from_bytes(head[8:12], "little"):
         return None
     offset, size, checksum = (int.from_bytes(head[at:at + length], "little") for at, length in ((12, 8), (20, 8), (28, 4)))
     base += 32
-    if not 0 < size <= MAX_HEADER or base + offset + size > len(data):
+    end = base + offset + size
+    if not 0 < size <= MAX_HEADER or end > len(data):
         return None
-    header = data[base + offset:base + offset + size]
+    header = data[base + offset:end]
     if zlib.crc32(header) != checksum:
         return None
+    budget.pay(ARCHIVE_PRICE)
     while header[:1] == b"\x17":
-        reader = _Reader(header)
+        budget.pay(ARCHIVE_PRICE)
+        reader = _Reader(header, budget)
         reader.byte()
-        folders, _ = _streams(reader)
-        length = folders[0]["sizes"][-1] if folders else 0
+        folders = _streams(reader)
+        length = folders[0]["sizes"][_last(folders[0])] if folders else 0
         if not 0 < length <= MAX_HEADER:
             raise ValueError("The archive's file list is too long.")
         header = _beginning(data, base, folders[0], length, MAX_HEADER)
         if not header or len(header) != length:
             raise ValueError("The archive's file list could not be unpacked.")
-    reader = _Reader(header)
+    budget.pay(len(header))
+    reader = _Reader(header, budget)
     reader.expect(1)
-    folders, counts, names, empty = [], [], [], []
+    folders, names, empty = [], [], []
     while kind := reader.byte():
         if kind == 4:
-            folders, counts = _streams(reader)
+            folders = _streams(reader)
         elif kind == 5:
             count = reader.count()
+            budget.pay(count)
             empty = [False] * count
             while part := reader.byte():
-                block = _Reader(reader.take(reader.number()))
+                block = _Reader(reader.take(reader.number()), budget)
                 if part == 14:
                     empty = block.bits(count)
                 elif part == 17:
                     block.expect(0)
-                    names = bytes(block.data[1:]).decode("utf-16-le").split("\0")[:count]
+                    names = bytes(block.data[1:]).decode("utf-16-le").split("\0", count)[:count]
         else:
             raise ValueError("The archive's file list has an unknown layout.")
-    found, blocks = [], ((folder, place) for folder, count in zip(folders, counts) for place in range(count))
+    found, places = [], {}
+    blocks = ((folder, place, size) for folder in folders for place, size in enumerate(folder["files"]))
     for name, is_empty in zip(names, empty):
-        folder, place = (None, 0) if is_empty else next(blocks, (None, 0))
-        if not folder or not name.lower().endswith((".exe", ".dll", ".node")):
-            continue
-        arch = None
-        if not place and "/" not in name.replace("\\", "/") and name.lower().endswith(".exe"):
-            arch = _arch(_beginning(data, base, folder, START))
-        found.append(Member(name.replace("\\", "/"), arch, tuple(coder[0] for coder in folder["coders"])))
-    return found, base + offset + size
+        folder, place, size = (None, 0, 0) if is_empty else next(blocks, (None, 0, 0))
+        if folder and name.lower().endswith((".exe", ".dll", ".node")):
+            places[len(found)] = folder, place
+            found.append(Member(name.replace("\\", "/"), size, None, tuple(coder[0] for coder in folder["coders"])))
+    app = main_program(found)
+    if app:
+        index = found.index(app)
+        folder, place = places[index]
+        # Reading a later file would mean unpacking everything before it.
+        if not place:
+            found[index] = app._replace(arch=_arch(_beginning(data, base, folder, START)))
+    return found, end
+
+
+def main_program(members):
+    """An Electron app's own EXE contains the whole browser, so it is the largest one in the main folder."""
+    return max((item for item in members if "/" not in item.name and item.name.lower().endswith(".exe")), key=lambda item: item.size, default=None)
 
 
 class _File:
@@ -252,11 +294,12 @@ class _File:
 
 def read_installer(stream):
     """Return the programs in each app archive, or an empty list when this isn't such an installer."""
-    data = _File(stream)
+    data, budget = _File(stream), _Budget()
     at, archives = data.find(NSIS, 0, 4 << 20), []
-    while at >= 0 and (at := data.find(SIGNATURE, at)) >= 0:
+    while at >= 0 and budget.left > 0 and (at := data.find(SIGNATURE, at)) >= 0:
+        budget.left -= MISS_PRICE
         try:
-            members, end = _members(data, at) or ([], at + 1)
+            members, end = _members(data, at, budget) or ([], at + 1)
         except (ValueError, IndexError, OverflowError, MemoryError, lzma.LZMAError):
             members, end = [], at + 1
         if members:
@@ -268,7 +311,7 @@ def read_installer(stream):
 def apps_inside(container, key):
     """Return the app in each archive: its name, its processor, and how many program files the installer can't unpack.
 
-    Up to 26.15.5, electron-builder packs Arm64 programs with a filter that the installer doesn't know, so it skips them.
+    electron-builder 26.15.0 to 26.15.5 packs Arm64 programs with a filter that the installer doesn't know, so it skips them.
     An x64 app can come with Arm64 addons that it never loads. Losing those does no harm.
     """
     try:
@@ -278,7 +321,7 @@ def apps_inside(container, key):
         return []
     apps = []
     for members in archives:
-        app = next((item for item in members if "/" not in item.name and item.name.lower().endswith(".exe")), None)
+        app = main_program(members)
         if app:
             lost = sum(ARM64 in item.filters for item in members) if ARM64 in app.filters else 0
             apps.append({"name": app.name, "arch": app.arch or ("arm64" if lost else None), "lost": lost})

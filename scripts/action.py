@@ -47,7 +47,9 @@ def main():
         print(render_inspection(report).replace('##[', '## ['))
         append('GITHUB_STEP_SUMMARY', render_inspection(report, markdown=True) + '\n')
         checked = not report['candidates'] and any(item['role'] in ('main', 'required') for item in report['files'])
-        if report['required_mismatches'] or report['unexplained'] or report['unreadable'] or report['broken_installers'] or not checked:
+        if report['installer_fits']:
+            annotate('notice', f"{target.name}: {report['result']}. {report['next']}")
+        elif report['installer_fits'] is False or report['required_mismatches'] or report['unexplained'] or report['unreadable'] or not checked:
             problems.append(f"{target.name}: {report['result']}. {report['next']}")
         elif report['review']:
             annotate('notice', f"{target.name}: {report['result']}. {report['next']}")

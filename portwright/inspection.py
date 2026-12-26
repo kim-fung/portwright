@@ -313,7 +313,7 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
             code = 'required-mismatch' if role == 'linked' else 'allowed' if is_allowed(key) else 'invalid-pe'
         elif role == 'installer':
             lost = expect.startswith('arm64') and any(app['lost'] for app in installers.get(key, ()))
-            code = 'leaves-out-app' if lost else 'not-assessed'
+            code = ('allowed' if is_allowed(key) else 'leaves-out-app') if lost else 'not-assessed'
         elif role == 'main':
             code = 'match' if _process(binary) == expect or (arch == 'anycpu' and expect == 'x64') else 'required-mismatch'
         elif role == 'helper':
@@ -355,6 +355,11 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         'broken_installers': sum(item['code'] == 'leaves-out-app' for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }
+    inside = [app for found in report['installers'].values() for app in found]
+    known = len(installers) == sum(item['role'] == 'installer' for item in entries) and all(app['arch'] for app in inside)
+    # None when there is an app to check instead, or when an installer can't be read.
+    report['installer_fits'] = (False if report['broken_installers'] else None if selected or choices or required or not inside
+                                else True if any(app['arch'] == expect and not app['lost'] for app in inside) else False if known else None)
     report['result'], report['next'] = _advice(report, binaries.get(selected), entries)
     return report
 
@@ -369,7 +374,7 @@ def _advice(report, main, entries):
     broken = next((item['path'] for item in entries if item['code'] == 'leaves-out-app'), None)
     if broken:
         app = next(app for app in report['installers'][broken] if app['lost'])
-        others = f" and {app['lost'] - 1} other program files" if app['lost'] > 1 else ''
+        others = f" and {app['lost'] - 1} other program file{'s' if app['lost'] > 2 else ''}" if app['lost'] > 1 else ''
         return (f"{broken} leaves out {app['name']}{others} on Arm PCs, and reports no error",
                 f'Update electron-builder to 26.15.6 or later and build the installer again. Older versions pack Arm64 files in a way that the installer cannot unpack: {INSTALLER_BUG}')
     if main is None:
@@ -379,13 +384,13 @@ def _advice(report, main, entries):
             wrong = sum(item['code'] != 'match' for item in apps)
             return (f'{len(apps)} apps were found; ' + (f'{wrong} not {expect}' if wrong else f'all are {expect}'),
                     f"Check one together with its DLLs, for example --main \"{apps[0]['path']}\".")
-        inside = report['installers'].get(installers[0]['path'], []) if installers else []
-        arches = {app['arch'] for app in inside}
-        if inside and report['expected'] in arches:
-            return (f"{installers[0]['path']} contains the {expect} version of {inside[0]['name']}",
+        fits = next(((path, app) for path, found in report['installers'].items() for app in found if app['arch'] == report['expected'] and not app['lost']), None)
+        if fits:
+            return (f"{fits[0]} contains the {expect} version of {fits[1]['name']}",
                     'Install it, then inspect the app folder to check its DLLs too.')
-        if inside and report['expected'] == 'arm64' and arches <= {'x64', 'x86'}:
-            return (f"{installers[0]['path']} contains only the {' and '.join(sorted(arches))} version of {inside[0]['name']}, so Windows on Arm runs it with emulation",
+        if report['installer_fits'] is False and report['expected'] == 'arm64':
+            path, inside = next(iter(report['installers'].items()))
+            return (f"{path} contains only the {' and '.join(sorted({app['arch'] for app in inside}))} version of {inside[0]['name']}, so Windows on Arm runs it with emulation",
                     'If you have its source, run `portwright check` on it to see what an Arm64 build needs.')
         if installers:
             return (f"{installers[0]['path']} is an installer, so its own architecture does not describe the app",

@@ -105,7 +105,7 @@ Add `--strict` to stop a build when the app, or a DLL or addon shipped with it, 
 | 0 | Report completed. Without `--strict`, this includes reports with problems. |
 | 1 | The input couldn't be checked, or `--strict` found no app, or several and no `--main`. |
 | 2 | Invalid command options. |
-| 3 | `--strict` found an installer that leaves out the app, the wrong architecture in the app, or in a DLL or addon shipped with it, or couldn't read one of them. |
+| 3 | `--strict` found an installer that leaves out the app or contains only another architecture, the wrong architecture in the app, or in a DLL or addon shipped with it, or couldn't read one of them. |
 
 - `--main 'My App.exe'` picks the app when a folder holds several.
 - `--expect` accepts `arm64` (default), `arm64ec`, `x64` or `x86`. The x64 and x86 rules describe Intel PCs.

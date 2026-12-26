@@ -47,11 +47,10 @@ def main():
         print(render_inspection(report).replace('##[', '## ['))
         append('GITHUB_STEP_SUMMARY', render_inspection(report, markdown=True) + '\n')
         checked = not report['candidates'] and any(item['role'] in ('main', 'required') for item in report['files'])
-        if report['installer_fits']:
-            annotate('notice', f"{target.name}: {report['result']}. {report['next']}")
-        elif report['installer_fits'] is False or report['required_mismatches'] or report['unexplained'] or report['unreadable'] or not checked:
+        wrong = report['installer_fits'] is False or report['required_mismatches'] or report['unexplained'] or report['unreadable']
+        if wrong or not checked and not report['installer_fits']:
             problems.append(f"{target.name}: {report['result']}. {report['next']}")
-        elif report['review']:
+        elif report['review'] or report['installer_fits']:
             annotate('notice', f"{target.name}: {report['result']}. {report['next']}")
     for problem in problems:
         # The advice names command-line options. Here they are inputs.

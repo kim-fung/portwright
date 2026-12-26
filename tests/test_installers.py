@@ -72,17 +72,39 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('Demo-Setup-z-arm64.exe contains the Arm64 version', output.getvalue())
 
     def test_known_broken_installer_can_be_allowed(self):
-        self.assertNotIn('leaves out Demo.exe', self.inspect(app('arm64', ARM64), options=['--allow', 'Demo-Setup.exe'])[1])
+        for archives in ([app('arm64', ARM64)], [app('arm64', ARM64), app('x64', BCJ)]):
+            code, output = self.inspect(*archives, options=['--allow', 'Demo-Setup.exe', '--strict'])
+            self.assertEqual(code, 0)
+            self.assertIn('which you allowed', output)
+
+    def test_part_that_cannot_be_read(self):
+        damaged = bytearray(app('arm64', ARM64))
+        damaged[-1] ^= 255
+        for archives in ([bytes(damaged)], [app('x64', BCJ), bytes(damaged)], [app('x64', BCJ), app('arm64', ARM64)[:-40]]):
+            code, output = self.inspect(*archives, options=['--strict'])
+            self.assertEqual(code, 1)
+            self.assertIn('could not be read completely', output)
+
+    def test_other_architecture_is_named(self):
+        code, output = self.inspect(app('arm64', BCJ), options=['--expect', 'x64', '--strict'])
+        self.assertEqual(code, 3)
+        self.assertIn('contains only the Arm64 version of Demo.exe', output)
+
+    def test_wrong_dll_beside_a_good_installer(self):
+        (self.root / 'engine.dll').write_bytes(make_pe('x64'))
+        self.inspect(app('arm64', BCJ))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(['inspect', str(self.root), '--strict']), 3)
 
     def test_work_is_limited(self):
         tiny = archive({'Demo.exe': (make_pe('arm64'), ARM64)})
-        self.assertLess(len(read_installer(io.BytesIO(make_installer(STUB, *[tiny] * 500)))), 20)
-        self.assertEqual(read_installer(io.BytesIO(make_installer(STUB, *[b'7z\xbc\xaf\x27\x1c' + b'\0' * 40] * 5000))), [])
+        self.assertLess(len(read_installer(io.BytesIO(make_installer(STUB, *[tiny] * 500)))[0]), 20)
+        self.assertEqual(read_installer(io.BytesIO(make_installer(STUB, *[b'7z\xbc\xaf\x27\x1c' + b'\0' * 40] * 5000)))[0], [])
 
     def test_second_app_after_a_large_one(self):
         large = make_pe('x64') + b'\0' * 5_000_000
         first = archive({'Demo.exe': (large, BCJ), 'z.dll': (large, BCJ)}, small=True)
-        self.assertEqual(len(read_installer(io.BytesIO(make_installer(STUB, first, app('arm64', ARM64))))), 2)
+        self.assertEqual(len(read_installer(io.BytesIO(make_installer(STUB, first, app('arm64', ARM64))))[0]), 2)
 
     def test_x64_check_ignores_the_arm64_part(self):
         self.assertIn('contains the x64 version', self.inspect(app('arm64', ARM64), app('x64', BCJ), options=['--expect', 'x64'])[1])
@@ -109,7 +131,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_damaged_installers(self):
         good = make_installer(STUB, app('arm64', ARM64), app('x64', BCJ, small=False))
-        self.assertEqual(len(read_installer(io.BytesIO(good))), 2)
+        self.assertEqual(len(read_installer(io.BytesIO(good))[0]), 2)
         chance = random.Random(7)
 
         def damage(header):

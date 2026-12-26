@@ -49,13 +49,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'inspect':
             report = inspect_package(args.target, args.main, args.expect, args.require, args.allow)
             print(json.dumps(report, indent=2) if args.json else render_inspection(report, args.markdown).rstrip())
-            if args.strict and report['installer_fits'] is not None:
-                return 0 if report['installer_fits'] else 3
+            if args.strict and report['installer_fits'] is False:
+                return 3
             if args.strict and report['candidates']:
                 raise ValueError('Strict mode needs one app to check. ' + report['next'])
             if args.strict and (report['required_mismatches'] or report['unexplained'] or report['unreadable']):
                 return 3
-            if args.strict and not any(item['role'] in ('main', 'required') for item in report['files']):
+            if args.strict and not report['installer_fits'] and not any(item['role'] in ('main', 'required') for item in report['files']):
                 raise ValueError('Strict mode needs one app to check. ' + report['next'])
             return 0
         elif args.command == "check":

@@ -210,14 +210,16 @@ def _members(data, base, budget):
     offset, size, checksum = (int.from_bytes(head[at:at + length], "little") for at, length in ((12, 8), (20, 8), (28, 4)))
     base += 32
     end = base + offset + size
-    if not 0 < size <= MAX_HEADER or end > len(data):
+    if not size:
         return None
+    if size > MAX_HEADER or end > len(data):
+        raise ValueError("The archive's file list is incomplete or too long.")
     header = data[base + offset:end]
     if zlib.crc32(header) != checksum:
-        return None
+        raise ValueError("The archive's file list is damaged.")
     budget.pay(ARCHIVE_PRICE)
     while header[:1] == b"\x17":
-        budget.pay(ARCHIVE_PRICE)
+        budget.pay(ARCHIVE_PRICE + len(header))
         reader = _Reader(header, budget)
         reader.byte()
         folders = _streams(reader)
@@ -293,19 +295,21 @@ class _File:
 
 
 def read_installer(stream):
-    """Return the programs in each app archive, or an empty list when this isn't such an installer."""
+    """Return the programs in each app archive, and whether every archive could be read."""
     data, budget = _File(stream), _Budget()
-    at, archives = data.find(NSIS, 0, 4 << 20), []
-    while at >= 0 and budget.left > 0 and (at := data.find(SIGNATURE, at)) >= 0:
+    at, archives, complete = data.find(NSIS, 0, 4 << 20), [], True
+    while at >= 0 and (at := data.find(SIGNATURE, at)) >= 0:
+        if budget.left < MISS_PRICE:
+            return archives, False
         budget.left -= MISS_PRICE
         try:
             members, end = _members(data, at, budget) or ([], at + 1)
         except (ValueError, IndexError, OverflowError, MemoryError, lzma.LZMAError):
-            members, end = [], at + 1
+            members, end, complete = [], at + 1, False
         if members:
             archives.append(members)
         at = end
-    return archives
+    return archives, complete
 
 
 def apps_inside(container, key):
@@ -316,7 +320,7 @@ def apps_inside(container, key):
     """
     try:
         with container.open(key) as stream:
-            archives = read_installer(stream)
+            archives, complete = read_installer(stream)
     except OSError:
         return []
     apps = []
@@ -325,4 +329,5 @@ def apps_inside(container, key):
         if app:
             lost = sum(ARM64 in item.filters for item in members) if ARM64 in app.filters else 0
             apps.append({"name": app.name, "arch": app.arch or ("arm64" if lost else None), "lost": lost})
-    return apps
+    # An app without a name stands for a part that could not be read.
+    return apps if complete else [*apps, {"name": None, "arch": None, "lost": 0}]

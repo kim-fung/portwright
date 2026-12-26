@@ -49,6 +49,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'inspect':
             report = inspect_package(args.target, args.main, args.expect, args.require, args.allow)
             print(json.dumps(report, indent=2) if args.json else render_inspection(report, args.markdown).rstrip())
+            if args.strict and report['broken_installers']:
+                return 3
             if args.strict and report['candidates']:
                 raise ValueError('Strict mode needs one app to check. ' + report['next'])
             if args.strict and (report['required_mismatches'] or report['unexplained'] or report['unreadable']):

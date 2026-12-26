@@ -1,0 +1,103 @@
+import io
+import json
+import os
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from portwright.cli import main
+from portwright.installers import read_installer
+from tests.installer_files import ARM64, BCJ, archive, make_installer
+from tests.pe_files import make_pe
+
+STUB = make_pe('x86', manifest='<assemblyIdentity name="Nullsoft.NSIS.exehead"/>')
+
+
+def app(arch, kind, *, small=True, **more):
+    files = {'resources\\elevate.exe': (make_pe('x86'), BCJ), 'Demo.exe': (make_pe(arch), kind), 'ffmpeg.dll': (make_pe(arch), kind),
+             'resources\\app.asar': (b'text', None)}
+    return archive({**files, **more}, small=small)
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def inspect(self, *archives, options=(), name='Demo-Setup.exe'):
+        path = self.root / name
+        path.write_bytes(make_installer(STUB, *archives))
+        output, errors = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            code = main(['inspect', str(path), *options])
+        return code, output.getvalue() + errors.getvalue()
+
+    def test_installer_that_leaves_out_the_app(self):
+        for small in (True, False):
+            code, output = self.inspect(app('arm64', ARM64, small=small), options=['--strict'])
+            self.assertEqual(code, 3)
+            self.assertIn('Demo-Setup.exe leaves out Demo.exe and 1 other program files on Arm PCs', output)
+        self.assertEqual(self.inspect(app('arm64', ARM64), app('x64', BCJ), options=['--strict'])[0], 3)
+
+    def test_x64_app_that_loses_only_an_arm64_addon(self):
+        code, output = self.inspect(app('x64', BCJ, **{'resources\\arm64\\addon.node': (make_pe('arm64'), ARM64)}))
+        self.assertIn('contains only the x64 version of Demo.exe', output)
+
+    def test_installer_that_works(self):
+        for archives, expected in (([app('arm64', BCJ)], 'contains the Arm64 version of Demo.exe'),
+                                   ([app('x64', BCJ), app('arm64', None)], 'contains the Arm64 version of Demo.exe'),
+                                   ([app('x64', None)], 'contains only the x64 version of Demo.exe'),
+                                   ([], 'is an installer, so its own')):
+            with self.subTest(expected=expected):
+                code, output = self.inspect(*archives, options=['--strict'])
+                self.assertIn(expected, output)
+                self.assertEqual(code, 1)
+
+    def test_x64_check_ignores_the_arm64_part(self):
+        self.assertIn('contains the x64 version', self.inspect(app('arm64', ARM64), app('x64', BCJ), options=['--expect', 'x64'])[1])
+
+    def test_broken_installer_beside_a_good_app(self):
+        unpacked = self.root / 'win-arm64-unpacked'
+        unpacked.mkdir()
+        (unpacked / 'Demo.exe').write_bytes(make_pe('arm64'))
+        self.inspect(app('arm64', ARM64))
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['inspect', str(self.root), '--strict']), 3)
+        self.assertIn('leaves out Demo.exe', output.getvalue())
+        with redirect_stdout(io.StringIO()) as output:
+            main(['inspect', str(self.root), '--json'])
+        self.assertEqual(json.loads(output.getvalue())['broken_installers'], 1)
+
+    def test_action_fails(self):
+        self.inspect(app('arm64', ARM64))
+        script = Path(__file__).resolve().parents[1] / 'scripts' / 'action.py'
+        settings = {**os.environ, 'GITHUB_WORKSPACE': str(self.root), 'PORTWRIGHT_PATH': '*.exe', 'PORTWRIGHT_EXPECT': 'arm64', 'GITHUB_OUTPUT': '', 'GITHUB_STEP_SUMMARY': ''}
+        result = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(script)], env=settings, capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('leaves out Demo.exe', result.stdout)
+
+    def test_damaged_installers(self):
+        good = make_installer(STUB, app('arm64', ARM64), app('x64', BCJ, small=False))
+        self.assertEqual(len(read_installer(io.BytesIO(good))), 2)
+        chance = random.Random(7)
+
+        def damage(header):
+            data = bytearray(header)
+            for _ in range(chance.randint(0, 3)):
+                data[chance.randrange(len(data))] = chance.choice((0, 1, 127, 128, 255, chance.randrange(256)))
+            return bytes(data[:chance.choice((len(data), len(data), chance.randrange(1, len(data))))])
+
+        files = {'Demo.exe': (make_pe('arm64'), ARM64), 'a.dll': (make_pe('x64'), BCJ), 'b.txt': (b'text', None)}
+        for turn in range(1500):
+            read_installer(io.BytesIO(make_installer(STUB, archive(files, small=turn % 2 == 0, damage=damage))))
+        for size in range(len(STUB), len(good), 97):
+            read_installer(io.BytesIO(good[:size]))
+
+
+if __name__ == '__main__':
+    unittest.main()

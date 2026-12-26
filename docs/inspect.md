@@ -10,7 +10,19 @@ portwright inspect .\MyApp-1.4-win-arm64.zip
 portwright inspect .\engine.dll
 ```
 
-Pass an app folder, a ZIP, or one EXE, DLL, `.node` or `.pyd` file. For a setup program, install or unpack it first. An installer's own architecture doesn't describe the app inside, and Portwright tells you when it sees one.
+Pass an app folder, a ZIP, or one EXE, DLL, `.node` or `.pyd` file. An installer's own architecture doesn't describe the app inside. Portwright can look inside Electron installers made with electron-builder. For any other installer, install or unpack it first.
+
+## Check an Electron installer
+
+```powershell
+portwright inspect .\MyApp-Setup-arm64.exe
+```
+
+This tells you which version of the app the installer contains. It also finds a serious bug: **electron-builder 26.15.0 to 26.15.5 can make an Arm64 installer that leaves out the app.** It reports no error, and the PC ends up with a shortcut to a program that isn't there. [Read the bug report](https://github.com/electron-userland/electron-builder/issues/9983). To fix it, update electron-builder to 26.15.6 or later and build the installer again.
+
+We compared the result with 22 real installs on Windows 11 Arm64 machines. Portwright was right about all 22: 12 left out the app and 10 installed it. Nine of the 12 were the newest release of their app. [See the installs](https://github.com/kim-fung/portwright-builds/actions/workflows/install.yml).
+
+The DLLs inside aren't checked. Install the app and inspect its folder for that.
 
 ## Read the result
 
@@ -33,6 +45,7 @@ Next: Set PreferNativeArm64 to true in the project and rebuild. ...
 | `not readable` | This isn't a complete Windows file. A DLL like this fails a strict check. Addons for macOS or Linux don't. |
 | `for a helper` | A separate program links to this DLL, or has it in its own folder. The app itself can't load it. |
 | `allowed` | You listed this file with `--allow`. |
+| `leaves out app` | On an Arm PC, this installer doesn't install the app. It fails a strict check. |
 | `runtime file` | `vcruntime140_1.dll`, which is Arm64EC even in Microsoft's Arm64 package. |
 | `has another copy` | Another architecture's copy is there too, for example `lib/x64` beside `lib/arm64`. Shown only in `--json`. |
 | `uses Windows copy` | Windows skips this copy and uses its own, for example `version.dll`. Shown only in `--json`. |
@@ -92,7 +105,7 @@ Add `--strict` to stop a build when the app, or a DLL or addon shipped with it, 
 | 0 | Report completed. Without `--strict`, this includes reports with problems. |
 | 1 | The input couldn't be checked, or `--strict` found no app, or several and no `--main`. |
 | 2 | Invalid command options. |
-| 3 | `--strict` found the wrong architecture in the app, or in a DLL or addon shipped with it, or couldn't read one of them. |
+| 3 | `--strict` found an installer that leaves out the app, the wrong architecture in the app, or in a DLL or addon shipped with it, or couldn't read one of them. |
 
 - `--main 'My App.exe'` picks the app when a folder holds several.
 - `--expect` accepts `arm64` (default), `arm64ec`, `x64` or `x86`. The x64 and x86 rules describe Intel PCs.

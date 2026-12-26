@@ -10,6 +10,7 @@ import zlib
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 
+from .installers import apps_inside
 from .pe import MAX_MANIFEST, manifest_opts_in, read_binary
 
 # Which modules a process can load, checked with LoadLibrary and .NET on a Windows 11 Arm64 device.
@@ -40,6 +41,7 @@ OTHER_SYSTEMS = (b'\x7fELF', b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xca\xf
 MAX_MEMBER = 512 << 20
 MAX_TOTAL = 4 << 30
 NET_DOCS = 'https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/'
+INSTALLER_BUG = 'https://github.com/electron-userland/electron-builder/issues/9983'
 MSBUILD_BUG = 'https://github.com/dotnet/msbuild/issues/15543'
 LIMITS = ('Headers and import tables only. Nothing was run. Modules loaded by name at run time, files inside '
           'installers, nested archives or ASAR files, and real features still need a test on an Arm device.')
@@ -293,6 +295,10 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         return _tagged_arch(key) == arch and _untagged(key) in twins or any(
             (not above or f'{folder}/'.startswith(f'{above}/')) and _tagged_arch(key[len(above):]) == arch for above in native.get(name, ()))
 
+    installers = {}
+    for key in executables:
+        if is_installer(key) and (found := apps_inside(container, key)):
+            installers[key] = found
     entries = []
     for key, (name, _) in files.items():
         suffix = PureWindowsPath(key).suffix
@@ -306,7 +312,8 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
                 continue
             code = 'required-mismatch' if role == 'linked' else 'allowed' if is_allowed(key) else 'invalid-pe'
         elif role == 'installer':
-            code = 'not-assessed'
+            lost = expect.startswith('arm64') and any(app['lost'] for app in installers.get(key, ()))
+            code = 'leaves-out-app' if lost else 'not-assessed'
         elif role == 'main':
             code = 'match' if _process(binary) == expect or (arch == 'anycpu' and expect == 'x64') else 'required-mismatch'
         elif role == 'helper':
@@ -334,7 +341,7 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
     unread += [item['path'] for item in entries if item['code'] == 'invalid-pe' and item['role'] == 'module'
                and not _for_another_system(container, item['path'].casefold())]
     order = {'main': 0, 'required': 1, 'linked': 2}
-    ranks = {'required-mismatch': 0, 'review-architecture': 1, 'invalid-pe': 2, 'not-assessed': 3}
+    ranks = {'leaves-out-app': 0, 'required-mismatch': 0, 'review-architecture': 1, 'invalid-pe': 2, 'not-assessed': 3}
     entries.sort(key=lambda item: (order.get(item['role'], 3), ranks.get(item['code'], 4), item['path'].casefold()))
     report = {
         'schema_version': 2, 'expected': expect, 'main': files[selected][0] if selected else None,
@@ -344,6 +351,8 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         'unreadable': sorted(unread, key=lambda path: (PureWindowsPath(path).name.casefold() not in needed, path)),
         'unreadable_needed': any(PureWindowsPath(path).name.casefold() in needed for path in unread),
         'review': sum(item['code'] in ('review-architecture', 'invalid-pe') for item in entries),
+        'installers': {files[key][0]: found for key, found in installers.items()},
+        'broken_installers': sum(item['code'] == 'leaves-out-app' for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }
     report['result'], report['next'] = _advice(report, binaries.get(selected), entries)
@@ -357,6 +366,12 @@ def label(arch):
 def _advice(report, main, entries):
     expect = label(report['expected'])
     blocked = [item for item in entries if item['code'] == 'required-mismatch' and item['role'] != 'main']
+    broken = next((item['path'] for item in entries if item['code'] == 'leaves-out-app'), None)
+    if broken:
+        app = next(app for app in report['installers'][broken] if app['lost'])
+        others = f" and {app['lost'] - 1} other program files" if app['lost'] > 1 else ''
+        return (f"{broken} leaves out {app['name']}{others} on Arm PCs, and reports no error",
+                f'Update electron-builder to 26.15.6 or later and build the installer again. Older versions pack Arm64 files in a way that the installer cannot unpack: {INSTALLER_BUG}')
     if main is None:
         installers = [item for item in entries if item['role'] == 'installer']
         apps = [item for item in entries if item['path'] in report['candidates']]
@@ -364,6 +379,14 @@ def _advice(report, main, entries):
             wrong = sum(item['code'] != 'match' for item in apps)
             return (f'{len(apps)} apps were found; ' + (f'{wrong} not {expect}' if wrong else f'all are {expect}'),
                     f"Check one together with its DLLs, for example --main \"{apps[0]['path']}\".")
+        inside = report['installers'].get(installers[0]['path'], []) if installers else []
+        arches = {app['arch'] for app in inside}
+        if inside and report['expected'] in arches:
+            return (f"{installers[0]['path']} contains the {expect} version of {inside[0]['name']}",
+                    'Install it, then inspect the app folder to check its DLLs too.')
+        if inside and report['expected'] == 'arm64' and arches <= {'x64', 'x86'}:
+            return (f"{installers[0]['path']} contains only the {' and '.join(sorted(arches))} version of {inside[0]['name']}, so Windows on Arm runs it with emulation",
+                    'If you have its source, run `portwright check` on it to see what an Arm64 build needs.')
         if installers:
             return (f"{installers[0]['path']} is an installer, so its own architecture does not describe the app",
                     'Install or unpack it, then inspect the app folder.')
@@ -427,7 +450,7 @@ def _visible(value, markdown):
 WORDS = {
     'match': 'ok', 'required-mismatch': 'cannot load', 'review-architecture': 'review', 'invalid-pe': 'not readable',
     'other-architecture': 'has another copy', 'windows-copy': 'uses Windows copy', 'allowed': 'allowed',
-    'helper-module': 'for a helper', 'runtime': 'runtime file', 'not-assessed': 'installer',
+    'helper-module': 'for a helper', 'runtime': 'runtime file', 'not-assessed': 'installer', 'leaves-out-app': 'leaves out app',
 }
 
 

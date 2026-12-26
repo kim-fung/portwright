@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- The GitHub Action and `inspect --strict` could pass an Arm64 app that comes with x64 DLLs or addons which it loads while it runs. They now fail, unless a separate helper program uses the DLL or you list the file under `allow`. The report shows every file it let through.
+- They also fail when a folder holds several apps and none was chosen, even if `require` names a file.
+- They fail when a DLL or addon can't be read, for example because it's damaged or encrypted.
+- `inspect` follows the DLLs that a .NET app's own DLL needs, and the ones beside a file under `require`.
+
 ## 0.5.0
 
 - New GitHub Action: `uses: kim-fung/portwright@v0.5.0` runs `inspect` after your build, and stops the job when the app isn't Arm64 or comes with DLLs that it can't load.

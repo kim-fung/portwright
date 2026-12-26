@@ -7,6 +7,7 @@ import re
 import stat
 import zipfile
 import zlib
+from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 
 from .pe import MAX_MANIFEST, manifest_opts_in, read_binary
@@ -23,7 +24,7 @@ ARCHES = tuple(LOADS)
 LABELS = {'arm64': 'Arm64', 'arm64ec': 'Arm64EC', 'arm64x': 'Arm64X', 'anycpu': 'AnyCPU'}
 MODULES = {'.dll', '.node', '.pyd'}
 INSTALLER = re.compile(r'(^|[ ._-])(setup|install|installer|uninstall|unins\d*|update)(?=[ ._-]|$)', re.I)
-ARCH_FOLDER = re.compile(r'(?<![a-z0-9])(x64|amd64|x86_64|win64|x86|ia32|i386|win32|arm64|aarch64|arm64ec)(?![a-z0-9])', re.I)
+ARCH_TAG = re.compile(r'(?<![a-z0-9])(x64|amd64|x86_64|win64|x86|ia32|i386|win32|arm64|aarch64|arm64ec)(?![a-z0-9])', re.I)
 # Windows skips a DLL built for another processor and keeps searching. These names also exist in System32.
 WINDOWS_DLL = re.compile(
     r'(api-ms-win-.*|ext-ms-.*|advapi32|bcrypt|clbcatq|combase|comctl32|comdlg32|coml2|crypt32|cryptbase|d2d1|d3d(9|10|11|12)|'
@@ -31,7 +32,11 @@ WINDOWS_DLL = re.compile(
     r'mscoree|msctf|msimg32|msvcrt|mswsock|ncrypt|netapi32|normaliz|nsi|ntdll|ole32|oleacc|oleaut32|opengl32|powrprof|'
     r'propsys|psapi|rpcrt4|sechost|secur32|setupapi|shcore|shell32|shfolder|shlwapi|sspicli|ucrtbase|urlmon|user32|'
     r'userenv|usp10|uxtheme|version|winhttp|wininet|winmm|winspool|wintrust|wldap32|ws2_32|wtsapi32|xinput1_4)\.dll')
+# Microsoft's Arm64 package of the Visual C++ runtime contains this file as Arm64EC.
+EC_RUNTIME = 'vcruntime140_1.dll'
 VC_RUNTIME = re.compile(r'(vcruntime|msvcp|concrt|vccorlib|vcomp|mfc)\d+\w*\.dll')
+# The first bytes of a Linux file, and of the kinds of macOS files.
+OTHER_SYSTEMS = (b'\x7fELF', b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xca\xfe\xba\xbe')
 MAX_MEMBER = 512 << 20
 MAX_TOTAL = 4 << 30
 NET_DOCS = 'https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/'
@@ -142,6 +147,12 @@ def _container(target):
     return _File(path)
 
 
+def _for_another_system(container, key):
+    """Node addons have the same extension on macOS and Linux."""
+    with container.open(key) as stream:
+        return key.endswith('.node') and stream.read(4) in OTHER_SYSTEMS
+
+
 def _process(binary):
     """The architecture Windows on Arm gives the process started from this executable."""
     if binary.arch == 'anycpu':
@@ -162,32 +173,47 @@ def _external_manifest(container, key, binary):
     return binary._replace(arm64_opt_in=manifest_opts_in(text))
 
 
-def _linked(main, files, binaries, seeds):
-    """Follow import tables through the files next to the app. Windows needs those DLLs to start it."""
-    folder = main.rpartition('/')[0]
-    found, pending = set(), [main, *seeds]
-    # A modern .NET app is a native launcher, App.exe, that loads its own code from App.dll.
-    program = main[:-4] + '.dll'
-    if program in binaries and binaries[program].managed and not binaries[main].managed:
-        found.add(program)
+def _linked(files, binaries, loads, main=None, seeds=()):
+    """Follow import tables through the files that Windows finds next to the app, or next to a module it loads by name."""
+    home = [main.rpartition('/')[0]] if main else []
+    found, pending = set(), [(key, [key.rpartition('/')[0], *home]) for key in seeds]
+    if main:
+        pending.append((main, home))
+        # A modern .NET app is a native launcher, App.exe, that loads its own code from App.dll.
+        program = main[:-4] + '.dll'
+        if program in binaries and binaries[program].managed and not binaries[main].managed:
+            found.add(program)
+            pending.append((program, home))
+    seen = set()
     while pending:
-        current = pending.pop()
+        current, folders = pending.pop()
+        if (current, folders[0]) in seen:
+            continue
+        seen.add((current, folders[0]))
         for name in binaries[current].imports if current in binaries else ():
-            key = f'{folder}/{name}' if folder else name
-            if key in files and key not in found and key != main:
+            copies = [key for key in (f'{folder}/{name}' if folder else name for folder in folders) if key in files and key != main]
+            if copies:
+                # Windows skips a copy for another processor and keeps searching.
+                key = next((key for key in copies if key in binaries and binaries[key].arch in loads), copies[0])
                 found.add(key)
-                pending.append(key)
+                pending.append((key, folders))
     return found
 
 
-def _folder_arch(name):
-    tags = [tag.lower() for tag in ARCH_FOLDER.findall(name.rpartition('/')[0])]
+def _tagged_arch(name):
+    """The processor that a file's name or folder says it is for."""
+    tags = [tag.lower() for tag in ARCH_TAG.findall(name)]
     tags = [tag for tag in tags if tag != 'win32'] or tags
     aliases = {'amd64': 'x64', 'x86_64': 'x64', 'win64': 'x64', 'ia32': 'x86', 'i386': 'x86', 'win32': 'x86', 'aarch64': 'arm64'}
     return aliases.get(tags[-1], tags[-1]) if tags else None
 
 
-def inspect_package(target, main=None, expect='arm64', required=()):
+def _untagged(name):
+    """The same path for every processor: lib/win-x64/a.dll and lib/win-arm64/a.dll become one."""
+    return re.sub(r'(win(dows)?[-_])?\*([-_]\*)*', '*', ARCH_TAG.sub('*', name))
+
+
+def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
     if expect not in ARCHES:
         raise ValueError(f"Expected one of: {', '.join(ARCHES)}.")
     container = _container(target)
@@ -210,8 +236,19 @@ def inspect_package(target, main=None, expect='arm64', required=()):
 
     executables = [key for key in files if key.endswith('.exe')]
     apps = [key for key in executables if not is_installer(key)]
+
+    def updates_another(key):
+        """AppUpdater.exe beside or below App.exe."""
+        folder, _, name = key.rpartition('/')
+        return name.endswith('updater.exe') and any(
+            name.startswith(PureWindowsPath(app).stem) and f'{folder}/'.startswith(f"{app.rpartition('/')[0]}/".lstrip('/')) for app in apps if app != key)
+
+    apps = [key for key in apps if not updates_another(key)]
     depth = min((key.count('/') for key in apps), default=0)
     choices = sorted(key for key in apps if key.count('/') == depth)
+    if len(choices) == 1 and choices[0].endswith('updater.exe'):
+        # It may be the product or only a part of it, so ask when there are other programs.
+        choices = sorted(apps)
     if main is not None:
         selected = _relative(main)
         if selected not in files or not selected.endswith('.exe'):
@@ -227,9 +264,35 @@ def inspect_package(target, main=None, expect='arm64', required=()):
     for key in filter(None, [selected, *sorted(required)]):
         if key in broken:
             raise ValueError(f'Cannot establish architecture of {files[key][0]!r}: {broken[key]}')
-    linked = _linked(selected, files, binaries, sorted(required)) if selected else set()
+    linked = _linked(files, binaries, LOADS[expect], selected, sorted(required))
+    # A separate program can load DLLs that the app itself cannot. An Intel PC only runs Intel programs.
+    helped = set()
+    for key in executables:
+        process = _process(binaries[key]) if key in binaries and key != selected and not is_installer(key) else None
+        if process in (('x64', 'x86') if expect in ('x64', 'x86') else LOADS):
+            folder = key.rpartition('/')[0]
+            # In a folder of its own, a helper also gets the DLLs that it loads by name. Addons belong to the app.
+            own = {name for name in files if name.rpartition('/')[0] == folder} if selected and folder != selected.rpartition('/')[0] else set()
+            helped |= {name for name in own | _linked(files, binaries, LOADS[process], key)
+                       if name.endswith('.dll') and name in binaries and binaries[name].arch in LOADS[process]}
+    patterns = [item.strip().replace('\\', '/').removeprefix('./').casefold() for item in allowed if item.strip()]
 
-    native_copies = {PureWindowsPath(key).name for key, item in binaries.items() if item.arch in LOADS[expect]}
+    def is_allowed(key):
+        return any(key == pattern or fnmatchcase(key, pattern) for pattern in patterns)
+
+    native = {}
+    for key, item in binaries.items():
+        if item.arch in LOADS[expect]:
+            native.setdefault(PureWindowsPath(key).name, set()).add(key.rpartition('/')[0])
+    twins = {_untagged(key) for key, item in binaries.items() if item.arch in LOADS[expect]}
+
+    def has_copy(key):
+        """Whether a copy that fits is in the matching folder for its processor, or in a folder above."""
+        folder, _, name = key.rpartition('/')
+        arch = binaries[key].arch
+        return _tagged_arch(key) == arch and _untagged(key) in twins or any(
+            (not above or f'{folder}/'.startswith(f'{above}/')) and _tagged_arch(key[len(above):]) == arch for above in native.get(name, ()))
+
     entries = []
     for key, (name, _) in files.items():
         suffix = PureWindowsPath(key).suffix
@@ -241,7 +304,7 @@ def inspect_package(target, main=None, expect='arm64', required=()):
             # A file the app needs at startup must not pass just because it could not be read.
             if role != 'linked' and broken[key] == 'unreadable file':
                 continue
-            code = 'required-mismatch' if role == 'linked' else 'invalid-pe'
+            code = 'required-mismatch' if role == 'linked' else 'allowed' if is_allowed(key) else 'invalid-pe'
         elif role == 'installer':
             code = 'not-assessed'
         elif role == 'main':
@@ -254,11 +317,22 @@ def inspect_package(target, main=None, expect='arm64', required=()):
             code = 'windows-copy'
         elif role in ('required', 'linked'):
             code = 'required-mismatch'
-        elif _folder_arch(key) == arch and PureWindowsPath(key).name in native_copies:
+        elif has_copy(key):
             code = 'other-architecture'
+        elif is_allowed(key):
+            code = 'allowed'
+        elif key in helped:
+            code = 'helper-module'
+        elif arch == 'arm64ec' and expect == 'arm64' and PureWindowsPath(key).name == EC_RUNTIME:
+            code = 'runtime'
         else:
             code = 'review-architecture'
         entries.append({'path': name, 'role': role, 'arch': arch, 'managed': bool(binary and binary.managed), 'code': code})
+    needed = {name for key in {selected, *required, *linked} if key in binaries for name in binaries[key].imports}
+    unread = [item['path'] for item in skipped if PureWindowsPath(item['path']).suffix.lower() in MODULES
+              and (not is_allowed(item['path'].casefold()) or PureWindowsPath(item['path']).name.casefold() in needed)]
+    unread += [item['path'] for item in entries if item['code'] == 'invalid-pe' and item['role'] == 'module'
+               and not _for_another_system(container, item['path'].casefold())]
     order = {'main': 0, 'required': 1, 'linked': 2}
     ranks = {'required-mismatch': 0, 'review-architecture': 1, 'invalid-pe': 2, 'not-assessed': 3}
     entries.sort(key=lambda item: (order.get(item['role'], 3), ranks.get(item['code'], 4), item['path'].casefold()))
@@ -266,6 +340,8 @@ def inspect_package(target, main=None, expect='arm64', required=()):
         'schema_version': 2, 'expected': expect, 'main': files[selected][0] if selected else None,
         'candidates': [] if selected else [files[key][0] for key in choices], 'files': entries,
         'required_mismatches': sum(item['code'] == 'required-mismatch' for item in entries),
+        'unexplained': sum(item['code'] == 'review-architecture' and item['role'] == 'module' for item in entries),
+        'unreadable': sorted(unread),
         'review': sum(item['code'] in ('review-architecture', 'invalid-pe') for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }
@@ -295,6 +371,9 @@ def _advice(report, main, entries):
                     f'Get or build a version that {expect} apps can load.')
         if all(item['code'] == 'match' for item in entries):
             return f'{expect} apps can load what was found', 'Inspect the complete app folder to check how the files fit together.'
+        if report['unexplained']:
+            return (f"No app was found, and {report['unexplained']} DLL(s) or addon(s) are not {expect}",
+                    'Pass the folder that contains the app and its DLLs.')
         return 'No app was found', 'Pass the folder that contains the app and its DLLs.'
     name = report['main']
     if entries[0]['code'] == 'required-mismatch':
@@ -319,9 +398,20 @@ def _advice(report, main, entries):
         return (f'{name} is {expect}, but it needs {len(blocked)} file(s) it cannot load',
                 f'Ship the {expect} Visual C++ runtime instead of the listed files.' if runtime else
                 f'Replace the listed files with {expect} builds. The app starts only if Windows finds a matching copy elsewhere.')
+    if report['unexplained']:
+        first = next(item['path'] for item in entries if item['role'] == 'module' and item['code'] == 'review-architecture')
+        return (f"{name} is {expect}, but {report['unexplained']} DLL(s) or addon(s) shipped with it are not",
+                f'Replace them with {expect} builds. If the app never loads one, list it with --allow "{first}".')
+    if report['unreadable']:
+        return (f"{name} is {expect}, but {len(report['unreadable'])} DLL(s) or addon(s) could not be read",
+                f'Check that they are complete. For a ZIP, unpack it and check the folder. If one is meant to be there, list it with --allow "{report["unreadable"][0]}".')
     if report['review']:
         return (f"{name} is {expect}; {report['review']} other file(s) need a look",
-                'Check whether the app loads the listed DLLs or addons itself. Separate helper programs can run emulated.')
+                'Check the listed files. ' + ('Windows on Arm can run separate helper programs emulated.' if expect.startswith('Arm') else 'An Intel PC cannot run Arm programs.'))
+    excused = sum(item['code'] in ('allowed', 'helper-module') for item in entries)
+    if excused:
+        return (f'{name} is {expect}; {excused} other file(s) were allowed',
+                'Launch it on a Windows on Arm device and try its main features.')
     return f'{name} and the files checked match {expect}', 'Launch it on a Windows on Arm device and try its main features.'
 
 
@@ -334,7 +424,8 @@ def _visible(value, markdown):
 
 WORDS = {
     'match': 'ok', 'required-mismatch': 'cannot load', 'review-architecture': 'review', 'invalid-pe': 'not readable',
-    'other-architecture': 'has another copy', 'windows-copy': 'uses Windows copy', 'not-assessed': 'installer',
+    'other-architecture': 'has another copy', 'windows-copy': 'uses Windows copy', 'allowed': 'allowed',
+    'helper-module': 'for a helper', 'runtime': 'runtime file', 'not-assessed': 'installer',
 }
 
 

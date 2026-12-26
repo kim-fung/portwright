@@ -32,7 +32,8 @@ def main(argv: list[str] | None = None) -> int:
     inspect.add_argument('--main', help='App EXE inside the target. Needed only when there are several.')
     inspect.add_argument('--expect', choices=ARCHES, default='arm64')
     inspect.add_argument('--require', action='append', default=[], metavar='MODULE', help='A DLL, .node or .pyd the app loads itself. Repeatable.')
-    inspect.add_argument('--strict', action='store_true', help='Exit 3 if the app or a file it needs has the wrong architecture.')
+    inspect.add_argument('--allow', action='append', default=[], metavar='PATTERN', help='A DLL or addon for another processor that you ship on purpose. Repeatable.')
+    inspect.add_argument('--strict', action='store_true', help='Exit 3 if the app, or a DLL or addon shipped with it, has the wrong architecture or cannot be read.')
     formats = inspect.add_mutually_exclusive_group()
     formats.add_argument('--json', action='store_true')
     formats.add_argument('--markdown', action='store_true')
@@ -68,9 +69,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         workspace = args.workspace.resolve(strict=True)
         if args.command == 'inspect':
-            report = inspect_package(args.target, args.main, args.expect, args.require)
+            report = inspect_package(args.target, args.main, args.expect, args.require, args.allow)
             print(json.dumps(report, indent=2) if args.json else render_inspection(report, args.markdown).rstrip())
-            if args.strict and report['required_mismatches']:
+            if args.strict and report['candidates']:
+                raise ValueError('Strict mode needs one app to check. ' + report['next'])
+            if args.strict and (report['required_mismatches'] or report['unexplained'] or report['unreadable']):
                 return 3
             if args.strict and not any(item['role'] in ('main', 'required') for item in report['files']):
                 raise ValueError('Strict mode needs one app to check. ' + report['next'])

@@ -29,11 +29,15 @@ Next: Set PreferNativeArm64 to true in the project and rebuild. ...
 | `emulated` | The app runs through emulation on an Arm PC. |
 | `mismatch` | The app's architecture isn't the one you passed to `--expect`. |
 | `cannot load` | The app needs this file, and this copy has the wrong architecture. |
-| `review` | The architecture differs, but Portwright can't tell whether the app loads it. A separate helper EXE can run emulated. |
-| `has another copy` | Another architecture's copy sits in its own folder, next to one that fits. Shown only in `--json`. |
+| `review` | The architecture differs. A separate helper EXE can run emulated, so it doesn't fail a strict check. A DLL or addon does, because the app may load it while it runs. |
+| `not readable` | This isn't a complete Windows file. A DLL like this fails a strict check. Addons for macOS or Linux don't. |
+| `for a helper` | A separate program links to this DLL, or has it in its own folder. The app itself can't load it. |
+| `allowed` | You listed this file with `--allow`. |
+| `runtime file` | `vcruntime140_1.dll`, which is Arm64EC even in Microsoft's Arm64 package. |
+| `has another copy` | Another architecture's copy is there too, for example `lib/x64` beside `lib/arm64`. Shown only in `--json`. |
 | `uses Windows copy` | Windows skips this copy and uses its own, for example `version.dll`. Shown only in `--json`. |
 
-Portwright follows the import tables from the app's EXE through the DLLs beside it. Windows skips a DLL built for another processor and keeps searching, so the app starts only if a matching copy is installed somewhere else. Don't rely on that: ship the right one. Anything the app loads by name while running, such as a Node addon or plug-in, needs `--require`:
+Portwright follows the import tables from the app's EXE through the DLLs beside it. Windows skips a DLL built for another processor and keeps searching, so the app starts only if a matching copy is installed somewhere else. Don't rely on that: ship the right one. To also check the DLLs that an addon or plug-in needs, list it with `--require`:
 
 ```powershell
 portwright inspect .\dist\win-arm64-unpacked --require 'resources\addon.node' --strict
@@ -60,10 +64,10 @@ We also compared the classifier with Microsoft's `dumpbin` on 366 files from Win
 
 ## Use it in GitHub Actions
 
-Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL that it can't load. The result also appears on the run's summary page.
+Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL or addon that it can't load or that can't be read. The result also appears on the run's summary page.
 
 ```yaml
-- uses: kim-fung/portwright@v0.5.0
+- uses: kim-fung/portwright@v0.5.1
   with:
     path: dist/*arm64*.zip
 ```
@@ -72,7 +76,8 @@ Add this step after your build. The job fails when the app has the wrong archite
 | --- | --- |
 | `path` | The app you built: a folder, a ZIP, or one EXE or DLL. Wildcards work, and every match is checked. |
 | `main` | The app's EXE. Needed only when a folder holds several. |
-| `require` | Files that the app loads while it runs, such as Node addons and plug-ins. One path per line. |
+| `require` | Addons and plug-ins that the app loads while it runs. The DLLs they need are checked too. One path per line. |
+| `allow` | DLLs and addons for another processor that you ship on purpose, such as a plug-in for an x64 program. One path per line. Wildcards work. |
 | `expect` | `arm64` (default), `arm64ec`, `x64` or `x86`. |
 | `fail` | Set it to `'false'` to only show a warning. |
 
@@ -80,14 +85,14 @@ The step needs Python 3.11 or newer, which GitHub's own machines have. It never 
 
 ## Use it in another build system
 
-Add `--strict` to stop a build when the app or a file it needs is wrong.
+Add `--strict` to stop a build when the app, or a DLL or addon shipped with it, is wrong. Use `--allow` for files that you ship on purpose. It never excuses a file that the app links to.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Report completed. Without `--strict`, this includes reports with problems. |
-| 1 | The input couldn't be checked, or `--strict` had no single app to check. |
+| 1 | The input couldn't be checked, or `--strict` found no app, or several and no `--main`. |
 | 2 | Invalid command options. |
-| 3 | `--strict` found the wrong architecture in the app or a file it needs. |
+| 3 | `--strict` found the wrong architecture in the app, or in a DLL or addon shipped with it, or couldn't read one of them. |
 
 - `--main 'My App.exe'` picks the app when a folder holds several.
 - `--expect` accepts `arm64` (default), `arm64ec`, `x64` or `x86`. The x64 and x86 rules describe Intel PCs.

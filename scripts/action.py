@@ -39,21 +39,21 @@ def main():
         targets = []
     for target in targets:
         try:
-            report = inspect_package(target, setting('MAIN') or None, setting('EXPECT'), setting('REQUIRE').splitlines())
+            report = inspect_package(target, setting('MAIN') or None, setting('EXPECT'), setting('REQUIRE').splitlines(), setting('ALLOW').splitlines())
         except (OSError, ValueError, LookupError) as error:
             problems.append(f'{target.name}: {error}')
             continue
         # GitHub also reads the old form of commands, such as ##[error], from file names.
         print(render_inspection(report).replace('##[', '## ['))
         append('GITHUB_STEP_SUMMARY', render_inspection(report, markdown=True) + '\n')
-        checked = any(item['role'] in ('main', 'required') for item in report['files'])
-        if report['required_mismatches'] or not checked:
+        checked = not report['candidates'] and any(item['role'] in ('main', 'required') for item in report['files'])
+        if report['required_mismatches'] or report['unexplained'] or report['unreadable'] or not checked:
             problems.append(f"{target.name}: {report['result']}. {report['next']}")
         elif report['review']:
             annotate('notice', f"{target.name}: {report['result']}. {report['next']}")
     for problem in problems:
         # The advice names command-line options. Here they are inputs.
-        annotate(level, re.sub(r'--(main|expect|require) ', r'\1: ', problem))
+        annotate(level, re.sub(r'--(main|expect|require|allow) ', r'\1: ', problem))
     append('GITHUB_OUTPUT', f"passed={'false' if problems else 'true'}\n")
     return 1 if problems and level == 'error' else 0
 

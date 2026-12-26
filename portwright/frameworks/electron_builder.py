@@ -325,13 +325,16 @@ def _effect(reason):
     return "This builds separate x64 and Arm64 installers."
 
 
-def _steps(updates, script):
+def _steps(updates, script, report):
     steps = ["Check the architecture of the packaged app with `portwright inspect`. Test separate helper processes too.",
              "Launch the Arm64 app on a Windows on Arm device and try its main task."]
     if updates:
         steps.append("Test an update on both x64 and Arm64, starting from an app version people already have installed.")
     if script:
         steps.insert(0, "Check the release command for flags that override this configuration.")
+    broken = next((item for item in report["findings"] if item["code"] == "installer-loses-files"), None)
+    if broken:
+        steps.insert(0, f"Before you build: {broken['title']}. {broken['fix']}")
     return steps
 
 
@@ -369,7 +372,7 @@ def suggest(source, files, report) -> dict:
         diff = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of file\n'
                        for line in difflib.unified_diff(before.splitlines(True), after.splitlines(True), f'a/{path}', f'b/{path}'))
         result = {"path": path, "diff": diff, "combined_reason": reason, "effect": _effect(reason),
-                  "steps": _steps(versions[1] is not None, bool(is_script))}
+                  "steps": _steps(versions[1] is not None, bool(is_script), report)}
     if len(candidates) > 1:
         raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(candidates))
     if result is not None:

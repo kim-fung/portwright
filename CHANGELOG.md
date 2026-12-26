@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `suggest` now also says when your electron-builder version can make an Arm64 installer that leaves out the app, and what to do before you build. `check` already did.
+
 ## 0.7.0
 
 - Portwright is now also one file, `portwright.pyz`. Python runs it without an installation.

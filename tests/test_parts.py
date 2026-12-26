@@ -449,6 +449,10 @@ class PartTests(Base):
             self.assertEqual(self.public(assets={'Sample-Setup-arm64.exe': make_pe('x86')})['route'], 'setting')
             self.assertEqual(self.public(assets={'Sample-arm64.zip': package(Sample=make_pe('arm64'))})['route'], 'already-shipping')
             (self.root / name).unlink()
+        self.write('package.json', json.dumps(json.loads((self.root / 'package.json').read_text().replace(', "arm64"', '')), indent=2) + '\n')
+        for version, expected in (('26.15.3', True), ('26.15.6', False)):
+            self.write('package-lock.json', locks['package-lock.json'].format(version))
+            self.assertEqual('ELECTRON_BUILDER_7Z_FILTER' in suggest(str(self.root))['steps'][0], expected, version)
         self.write('package-lock.json', locks['package-lock.json'].format('26.15.3'))
         self.write('.github/workflows/build.yml', 'env:\n  ELECTRON_BUILDER_7Z_FILTER: BCJ\n')
         self.assertNotIn('installer-loses-files', self.levels(self.public()))

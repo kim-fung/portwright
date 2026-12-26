@@ -195,11 +195,16 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(lines[place - 1].strip(), "if: github.ref == 'refs/heads/main'")
                 self.assertLess(place, next(number for number, line in enumerate(lines) if 'upload-artifact@' in line))
                 self.assertEqual(lines[place + 2].strip(), f"path: '{path.split()[-1].replace('x64', 'arm64')}'")
-        for path in ('dist/', 'out/*', 'app-setup.exe', 'app.msi', 'test-results', '${{ steps.exe.outputs.path }}', '|\n            a.zip\n            b.zip'):
+        for path in ('dist/', 'out/*', 'app-setup.exe', 'app.msi', 'test-results', 'app.7z', 'out/my\n            app', '${{ steps.exe.outputs.path }}', '|\n            a.zip\n            b.zip'):
             with self.subTest(path=path):
                 lines, steps = self.added(self.steps_job('run: cmake .', upload.format('', path)))
                 self.assertFalse(any('kim-fung/portwright@' in line for line in lines))
                 self.assertTrue(any('Add a step with `kim-fung/portwright`' in step for step in steps))
+        for condition, copied in (('"if": github.event_name', True), ("if: github.event_name &&\n          github.ref", False), ('if: always()', False)):
+            with self.subTest(condition=condition):
+                lines, _ = self.added(self.steps_job('run: cmake .', upload.format(condition + '\n        ', 'app.zip')))
+                self.assertEqual(any('kim-fung/portwright@' in line for line in lines), copied)
+                self.assertEqual(sum(condition.splitlines()[0] in line for line in lines), 2 if copied else 1)
 
     def test_publishing_steps_are_left_out(self):
         text = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          name: app', 'name: Push to NuGet\n        run: dotnet nuget push out/*.nupkg --api-key ${{ secrets.NUGET }}',

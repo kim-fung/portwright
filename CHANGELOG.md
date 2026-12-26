@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The Arm64 job that `suggest` writes also checks the app before it saves it, when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
+- The Arm64 job that `suggest` writes also checks the app before it saves it, and warns when it isn't Arm64. It does this when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
 
 ## 0.5.2
 

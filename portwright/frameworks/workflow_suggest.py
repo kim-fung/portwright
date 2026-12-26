@@ -292,6 +292,12 @@ def _named_apart(block):
     return block
 
 
+def _goes_on(step, number):
+    """Whether a value continues on the next line."""
+    after = next((line for line in step[number + 1:] if line.strip() and not _comment(line)), "")
+    return _indent(after) > _indent(step[number]) + (2 if step[number].lstrip().startswith("- ") else 0)
+
+
 def _app(step):
     """The one app that a step saves: a ZIP, an EXE or a folder. Empty when that isn't clear."""
     given = next((number for number, line in enumerate(step) if re.match(r"\s*with:\s*(#.*)?$", line)), len(step))
@@ -302,13 +308,15 @@ def _app(step):
     if re.fullmatch(r"[|>][+-]?", path):
         inside = [line.strip() for line in _code(step[place + 1:_end(step, place, len(step), _indent(step[place]))]) if line.strip()]
         path = inside[0] if len(inside) == 1 else ""
+    elif _goes_on(step, place):
+        return ""
     path = _plain(path)
     # The names of steps and variables can't say whether this is one app.
     if not re.fullmatch(r"(?:[\w./\\ +-]|\$\{\{\s*[\w.-]+\s*\}\})+", path):
         return ""
     name = re.split(r"[\\/]", re.sub(r"\$\{\{.*?\}\}", "*", path).rstrip("\\/"))[-1]
     kind = re.search(r"\.(\w+)$", name)
-    if SEVERAL.search(name) or not re.search(r"[a-z]", name, re.I) or kind and kind[1].lower() not in ("zip", "exe") and re.fullmatch(r"[a-z]\w{1,10}", kind[1], re.I):
+    if SEVERAL.search(name) or not re.search(r"[a-z]", name, re.I) or kind and kind[1].lower() not in ("zip", "exe") and re.search(r"[a-z]", kind[1], re.I):
         return ""
     return path
 
@@ -322,15 +330,17 @@ def _with_check(block):
     for first, last in reversed(saves):
         step = block[first:last]
         path = _app(step)
-        condition = next((line.strip().removeprefix("- ") for line in _code(step) if re.match(r"\s*(-\s+)?if:", line)), "")
-        if not path or re.search(r"^if:\s*[|>]|always\(|failure\(|cancelled\(", condition):
+        number = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?[\"']?if[\"']?:", line)), None)
+        condition = step[number].strip().removeprefix("- ").strip() if number is not None else ""
+        if not path or number is not None and _goes_on(step, number) or re.search(r":\s*[|>]|always\(|failure\(|cancelled\(", condition):
             continue
         depth = " " * _indent(step[0])
         block[first:first] = [f"{depth}- name: Check that {'this app' if len(saves) > 1 else 'the app'} is Arm64", *([f"{depth}  {condition}"] if condition else []),
-                              f"{depth}  uses: {CHECK}", f"{depth}  with:", f"{depth}    path: '{path}'"]
+                              f"{depth}  uses: {CHECK}", f"{depth}  with:", f"{depth}    path: '{path}'",
+                              f"{depth}    fail: false # Remove this line after one good run. Then the job stops when the app isn't Arm64."]
         added.insert(0, path)
     if added:
-        return block, f"The job checks {', '.join(f'`{path}`' for path in added)} with Portwright before it saves the app, and stops when the app isn't Arm64. If there are several EXE files, add `main` to that step."
+        return block, f"The job checks {', '.join(f'`{path}`' for path in added)} with Portwright before it saves the app. For now, that step only warns. Remove `fail: false` after one good run, and the job stops when the app isn't Arm64. If there are several EXE files, add `main` to the step."
     return block, "Add a step with `kim-fung/portwright` before the job saves the app, and give it the folder, ZIP or EXE as `path`. It stops the job when the app isn't Arm64."
 
 

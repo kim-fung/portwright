@@ -3,16 +3,16 @@
 import posixpath
 import re
 
-from .frameworks import cpp, dotnet, electron, go, python, rust
-from .frameworks.common import bundled_finding, count, download_findings, driver_findings, finding, installer_findings, source_files
+from .frameworks import cpp, dotnet, electron, flutter, go, python, rust
+from .frameworks.common import bundled_finding, count, download_findings, driver_findings, driver_library_findings, finding, installer_findings, source_files, updates
 from .frameworks.vcpkg import vcpkg_findings
 from .inspection import label
 from .sources import open_source, release_state, store_listing
 
-FRAMEWORKS = (electron.assess, dotnet.assess, cpp.assess_msbuild, cpp.assess_cmake, rust.assess, python.assess, go.assess, cpp.assess_other)
+FRAMEWORKS = (electron.assess, flutter.assess, dotnet.assess, cpp.assess_msbuild, cpp.assess_cmake, rust.assess, python.assess, go.assess, cpp.assess_other)
 LANGUAGES = {
     "electron": r"\.([cm]?[jt]sx?|vue|svelte)$", "dotnet": r"\.(cs|vb|fs|xaml)$", "msbuild": r"\.(c|cc|cpp|cxx|h|hpp|rc)$",
-    "cmake": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "cpp": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "rust": r"\.rs$", "python": r"\.pyw?$", "go": r"\.go$",
+    "cmake": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "cpp": r"\.(c|cc|cpp|cxx|h|hpp|qml|ui)$", "rust": r"\.rs$", "python": r"\.pyw?$", "go": r"\.go$", "flutter": r"\.dart$",
 }
 # Ordered from the least work to the most.
 ROUTES = {
@@ -23,7 +23,7 @@ ROUTES = {
     "runtime": ("Move to a newer .NET version first", "Retarget the project, test it on x64, then check again."),
     "dependency": ("Get Arm64 versions of the dependencies below first", "Sort out the blockers before changing the build."),
     "code": ("Write an Arm64 path for processor-specific code", "Start with the listed files. The rest of the app may only need a rebuild."),
-    "unknown": ("Not assessed", "Portwright recognizes C++, .NET, Electron, Rust, Go and packaged Python apps. For other projects, inspect a built app folder."),
+    "unknown": ("Not assessed", "Portwright recognizes C++, .NET, Electron, Flutter, Rust, Go and Python apps. For other projects, inspect a built app folder."),
 }
 
 
@@ -56,6 +56,8 @@ def _primary(technologies, files):
                 - 0.05 * item["app"].count("/"))
 
     apps = [item for item in technologies if item["app"]]
+    # A project that only runs from source is the answer when nothing here builds a program.
+    apps = [item for item in apps if not item.get("fallback")] or apps
     return max(apps, key=weight) if apps else None
 
 
@@ -69,10 +71,15 @@ def _ships(release):
 
 def _route(primary, shared, release):
     if _ships(release):
-        return "already-shipping"
+        # The Arm64 files are there, but the installer may not install them.
+        broken = any(name.lower().endswith(".exe") and "portable" not in name.lower() for name in release["arm64"]) and primary and any(item["code"] == "installer-loses-files" for item in primary["findings"])
+        return "setting" if broken else "already-shipping"
     if primary is None:
         return "unknown"
-    if primary["targets"]:
+    if release["preview"]:
+        return "publish"
+    # A Go build cannot link a C library for another processor, whatever its list of targets says.
+    if primary["targets"] and not any(item["code"] == "module-without-arm64" for item in primary["findings"]):
         return "publish"
     blockers = {item["needs"] for item in primary["findings"] + shared if item["level"] == "blocker"}
     for route in ("runtime", "code", "dependency"):
@@ -87,7 +94,7 @@ def _route(primary, shared, release):
 def check_source(source) -> dict:
     files = source_files(source)
     name = source.label.rstrip("/").replace("\\", "/").rsplit("/", 1)[-1]
-    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "store": None}
+    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "store": None, "preview": getattr(source, "preview", None)}
     if source.remote and not _ships(release):
         release["store"] = store_listing(source)
     ships = _ships(release)
@@ -103,18 +110,24 @@ def check_source(source) -> dict:
         raise ValueError(f"{chosen} is not an app that Portwright recognizes. Use a project path from the report.")
     shared = []
     if primary:
-        shared = installer_findings(source, files) + driver_findings(source, files) + bundled_finding(source, files)
+        # An app that already ships Arm64 has solved its installer somehow.
+        shared = [item for item in installer_findings(source, files) if not (ships and item["code"] == "installer-x64-rules")]
+        shared += driver_findings(source, files) + driver_library_findings(source, files) + bundled_finding(source, files)
         if primary["id"] in ("msbuild", "cmake", "cpp"):
             shared += vcpkg_findings(source, files)
         if not ships and not primary["targets"]:
-            shared += download_findings(source, files, name, primary["id"] == "electron")
+            shared += download_findings(source, files, name, primary["id"])
     if release["state"] == "labelled" and not ships:
         shared.append(finding("wrong-label", "action", f"The download labelled Arm64 contains an x64 app: {release['inside']['file']}",
                               "Find out which build the release uses, and rename or replace this file. People with an Arm64 PC get an emulated app.", needs="delivery"))
     route = _route(primary, shared, release)
-    if route == "already-shipping" and primary:
+    if (ships or release["preview"]) and primary:
         # The release answers the question of whether a build exists, even if its target is set somewhere else.
         primary["findings"] = [item for item in primary["findings"] if not (item["level"] == "action" and item["needs"] in ("target", "setting"))]
+        for item in [*primary["findings"], *shared]:
+            if item["needs"] == "dependency" and item["level"] != "review":
+                # The build found a way around this, or a feature fails without anyone noticing.
+                item.update(level="review", fix=f"The {'release' if ships else 'pre-release'} has an Arm64 app, so this may be solved already. Test the feature that uses it. {item['fix']}")
     limits = ["Static check. Nothing was installed, built or run."]
     limits += getattr(source, "notes", [])
     if source.truncated:
@@ -146,6 +159,16 @@ def check_source(source) -> dict:
     if route == "publish" and any(item["level"] != "review" for item in primary["findings"] + shared):
         title = "Finish the Arm64 build that the source already defines"
         step = "Fix the items above, build that target, inspect the result, then add it to the release."
+    if route == "publish" and release["preview"]:
+        title = f"Publish the Arm64 build. Pre-release {release['preview']['tag']} already has one"
+        step = "Run `portwright inspect` on that download, try the app on a Windows on Arm PC, then include the same build in the next full release."
+    if route == "setting" and any(item["code"] == "run-on-arm" for item in primary["findings"]):
+        title, step = "Run it with Arm64 Python", "Install Arm64 Python on a Windows on Arm PC, install the packages in a new virtual environment, and start the app."
+    if route == "setting" and ships:
+        title, step = "Fix the Arm64 installer. It can leave out the app itself", "Make the change above, build the installer again, and check that the installed app starts."
+    changes = updates((primary["findings"] if primary else []) + shared)
+    if route in ("add-target", "setting") and changes:
+        title += f", and change {count(len(changes), 'package')}"
     review = sum(item["level"] == "review" for item in (primary["findings"] if primary else []) + shared)
     if route in ("add-target", "setting") and review:
         step = "Look through the items to review, then: " + step[0].lower() + step[1:]
@@ -194,6 +217,8 @@ def render_check(report: dict) -> str:
         program = inside["program"].rsplit("/", 1)[-1]
         lines.append(f"Contains  {label(inside['arch'])} app{f' {program}' if program and program != inside['file'] else ''} in {inside['file']}")
 
+    if release["preview"]:
+        lines.append(f"Preview   {release['preview']['tag']}: {', '.join(release['preview']['arm64'][:3])}")
     if release["store"]:
         lines.append(f"Store     {release['store']['title']}: {'has an' if release['store']['arm64'] else 'no'} Arm64 package")
 

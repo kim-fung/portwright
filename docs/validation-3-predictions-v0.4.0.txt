@@ -1,0 +1,1235 @@
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/audacity/audacity
+
+Smallest likely change: Probably none. The latest release has a download labelled Arm64
+
+App       C++ (CMake) (preview support): au3/au3defs.cmake
+Other     au3/crashreporter/CMakeLists.txt, au3/src/CMakeLists.txt, src/app/CMakeLists.txt and 1 more (choose with --app)
+Also uses Python
+Source    f29cf3d9220d
+Release   Audacity-4.0.2: audacity-win-4.0.2-arm64.7z, audacity-win-4.0.2-arm64.msi
+
+Arm64 targets in the source
+- .github/workflows/au4_build_windows.yml:76  - { runner: windows-11-arm, arch: aarch64, qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64 }
+- .github/workflows/au4_build_windows.yml:323  - { runner: windows-11-arm, arch: aarch64, qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64 }
+- .github/workflows/au4_deps_matrix.yml:38  - { os: windows, mode: prebuilt, arch: aarch64, runner: windows-11-arm,   qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64 }
+- .github/workflows/au4_deps_matrix.yml:39  - { os: windows, mode: source,   arch: aarch64, runner: windows-11-arm,   qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64 }
+- and 1 more
+
+Review
+- 2 bundled library files use x86 instructions (au3/libraries/au3-time-and-pitch/StaffPad/SimdComplexConversions_sse2.h:8 and 1 more)
+  Check whether the library already supports Arm64 through a build option or a newer version.
+- 1 file has x86 code behind a build condition (au3/src/SseMathFuncs.h:91)
+  Confirm that Arm64 has a working path. An x64-only branch can leave a function missing.
+
+Next: Run `portwright inspect` on what it contains. A label can be wrong. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 2 Git submodules were not checked: muse, muse_deps.
+- 4 of 3322 C/C++ files were read, chosen by name. Check a local copy to scan them all. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/vnotex/vnote
+
+Smallest likely change: Probably none. The latest release contains an Arm64 app
+
+App       C++ (CMake) (preview support): src/CMakeLists.txt
+Other     src/cli/CMakeLists.txt (choose with --app)
+Also uses Python
+Source    6682f8efb6fa
+Release   v4.21.0: VNote-4.21.0-win64-arm64.zip
+Contains  Arm64 app vnote.exe in VNote-4.21.0-win64-arm64.zip
+
+Arm64 targets in the source
+- .github/workflows/ci-win.yml:59  vs_cmd: "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Auxiliary\\Build\\vcvarsarm64.bat"
+
+Next: Run `portwright inspect` on the unpacked download to check its other files. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 5 Git submodules were not checked: libs/QHotkey, libs/m3, libs/qwindowkit and more.
+- 936 of 936 C/C++ files were read. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/sakura-editor/sakura
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (Visual Studio): sakura_core/sakura.vcxproj
+Other     sakura_core/tests1.vcxproj, sakura_lang/sakura_lang_en_US.vcxproj, sakura_lang/sakura_lang_zh_CN.vcxproj (choose with --app)
+Also uses .NET Framework (v4.8), C++ (CMake), Python
+Source    92c4375d3458
+Release   v2.4.3: 2 Windows downloads, none labelled Arm64
+Contains  x86 app sakura.exe in sakura-tag-v2.4.3-build2916-fe1a4a281-Win32-Release-Exe.zip
+
+Change
+- sakura.vcxproj has no ARM64 configuration (sakura_core/sakura.vcxproj:8)
+  In Visual Studio, open Configuration Manager, add the ARM64 platform and copy settings from x64.
+
+Review
+- 3 other C++ projects have x64 but not ARM64 (sakura_core/tests1.vcxproj and 2 more)
+  Add ARM64 to each one the app needs, including static libraries.
+- 2 files have x86 code behind a build condition (sakura_core/view/CEditView_Paint.cpp:490 and 1 more)
+  Confirm that Arm64 has a working path. An x64-only branch can leave a function missing.
+- The build downloads 6 files for x64 or x86 PCs (.github/workflows/build-on-msys2.yml:141 and 5 more)
+  If the app ships or links one, it needs the Arm64 version. A separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 7 Git submodules were not checked: externals/Onigmo, externals/bregonig, externals/cmigemo and more.
+- 736 of 736 C/C++ files were read. MSBuild was not evaluated, so imported settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/winsiderss/systeminformer
+
+Smallest likely change: Probably none. The latest release contains an Arm64 app
+
+App       C++ (Visual Studio): SystemInformer/SystemInformer.vcxproj
+Other     KSystemInformer/ksidll.vcxproj, plugins/AgentTools/AgentTools.vcxproj, plugins/DotNetTools/DotNetTools.vcxproj and 16 more (choose with --app)
+Also uses .NET (net10.0-windows) that targets Arm64, C++ (CMake) that targets Arm64
+Source    1283ddc8b298
+Release   v4.0.26241.138: 2 Windows downloads, none labelled Arm64
+Contains  Arm64 app SystemInformer.exe in systeminformer-4.0.26241.138-bin.zip
+
+Arm64 targets in the source
+- SystemInformer/SystemInformer.vcxproj:24  <ProjectConfiguration Include="Release|ARM64">
+
+Review
+- 4 other C++ projects have x64 but not ARM64 (tools/CustomCmdTool/CustomCmdTool.vcxproj and 3 more)
+  Add ARM64 to each one the app needs, including static libraries.
+- 5 Windows binaries in the repository are not Arm64 (KSystemInformer/bin-signed/amd64/ksi.dll and 4 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Run `portwright inspect` on the unpacked download to check its other files. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 1 of 1623 C/C++ files were read, chosen by name. Check a local copy to scan them all. MSBuild was not evaluated, so imported settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/juzzlin/Heimer
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): src/CMakeLists.txt
+Source    c7ade8d71a8f
+Release   4.5.0: 2 Windows downloads, none labelled Arm64
+Contains  x86 app heimer.exe in heimer-4.5.0-win32.zip
+
+Change
+- No Windows Arm64 build was found (src/CMakeLists.txt:244)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 233 of 233 C/C++ files were read. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/vaibhavpandeyvpz/apkstudio
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): CMakeLists.txt
+Source    e0223707f454
+Release   v7.0.1: 1 Windows download, none labelled Arm64
+Contains  x64 app ApkStudio.exe in ApkStudio-Windows-x64.zip
+
+Change
+- No Windows Arm64 build was found (CMakeLists.txt:199)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 1 Git submodule was not checked: QHexView.
+- 124 of 124 C/C++ files were read. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/clangen/musikcube
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (Visual Studio): src/musikcube/musikcube.vcxproj
+Other     src/musikwin/musikwin.vcxproj, src/plugins/cddadecoder/cddadecoder.vcxproj, src/plugins/directsoundout/directsoundout.vcxproj and 13 more (choose with --app)
+Also uses C++ (CMake)
+Source    8b4fe72c5737
+Release   3.0.5: 2 Windows downloads, none labelled Arm64
+Contains  x64 app musikcube.exe in musikcube_3.0.5_win64.zip
+
+Change
+- musikcube.vcxproj has no ARM64 configuration (src/musikcube/musikcube.vcxproj:8)
+  In Visual Studio, open Configuration Manager, add the ARM64 platform and copy settings from x64.
+
+Review
+- 2 library settings name an x64 folder or file (src/musikcube/musikcube.vcxproj:170 and 1 more)
+  Build or download the Arm64 version of each library and point the ARM64 configuration at it.
+- 18 other C++ projects have x64 but not ARM64 (src/3rdparty/3rdparty.vcxproj and 17 more)
+  Add ARM64 to each one the app needs, including static libraries.
+- 3 files have x86 code behind a build condition (src/3rdparty/include/_kiss_fft_guts.h:132 and 2 more)
+  Confirm that Arm64 has a working path. An x64-only branch can leave a function missing.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 2 Git submodules were not checked: src/3rdparty/asio, src/3rdparty/bin.
+- 1194 of 1194 C/C++ files were read. MSBuild was not evaluated, so imported settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/Icetist/Astraeus
+
+Smallest likely change: Not assessed
+
+Source    8c7e6aa2ffa5
+Release   v2.10.0: 1 Windows download, none labelled Arm64
+Contains  x64 app in Astraeus.exe
+
+Next: Portwright recognizes C++, .NET, Electron, Rust, Go and packaged Python apps. For other projects, inspect a built app folder.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/MisterTea/EternalTerminal
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): CMakeLists.txt
+Also uses Python
+Source    1475ffa0a8e2
+Release   et-v7.1.1: 1 Windows download, none labelled Arm64
+Contains  x64 app et.exe in EternalTerminal-7.1.1-windows-x64.zip
+
+Change
+- No Windows Arm64 build was found (CMakeLists.txt:707)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 16 Git submodules were not checked: external/Catch2, external/PlatformFolders, external/ThreadPool and more.
+- 209 of 209 C/C++ files were read. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/katahiromz/RisohEditor
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): src/CMakeLists.txt
+Other     MyWndCtrl/CMakeLists.txt, mcdx/CMakeLists.txt (choose with --app)
+Source    714f643f7550
+Release   6.2.4: 3 Windows downloads, none labelled Arm64
+Contains  x86 app RisohEditorPortable.exe in RisohEditor-6.2.4-portable.zip
+
+Change
+- No Windows Arm64 build was found (src/CMakeLists.txt:43)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Review
+- 10 Windows binaries in the repository are not Arm64, and 1 more was not read (data/bin/dfmsc.exe and 9 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 4 Git submodules were not checked: EGA, LineNumEdit, WonRes and more.
+- 170 of 170 C/C++ files were read. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/wanghcongcong-lulu/MacDock
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): CMakeLists.txt
+Also uses Python
+Source    7d2a16a6104d
+Release   v4.3.1: 2 Windows downloads, none labelled Arm64
+Contains  x64 app MacDock.exe in MacDock-4.3.1-Windows-x64.zip
+
+Change
+- No Windows Arm64 build was found (build.ps1:27 and 1 more)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Review
+- 7 Windows binaries in the repository are not Arm64, and 4 more were not read (res/tools/AndroidMirror/AdbWinApi.dll and 6 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 252 of 252 C/C++ files were read. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/zrythm/zrythm
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): src/frontends/gui/CMakeLists.txt
+Other     src/engine-process/CMakeLists.txt, src/frontends/headless/CMakeLists.txt, src/plugins/lv2apply/CMakeLists.txt and 3 more (choose with --app)
+Also uses .NET, C++ (Visual Studio), Python
+Source    3363cb7a0fb7
+Release   v1.0.0: 1 Windows download, none labelled Arm64
+
+Change
+- No Windows Arm64 build was found (src/frontends/gui/CMakeLists.txt:8)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Review
+- 2 files have x86 code behind a build condition (ext/rubberband/src/ext/pommier/sse_mathfun.h:36 and 1 more)
+  Confirm that Arm64 has a working path. An x64-only branch can leave a function missing.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 2 Git submodules were not checked: doc/dev/doxygen-awesome-css, ext/conan-center-index.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- 3 of 1291 C/C++ files were read, chosen by name. Check a local copy to scan them all. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/ColorCop/ColorCop
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (Visual Studio): ColorCop/ColorCop.vcxproj
+Also uses C++ (CMake)
+Source    c8c0ac5f7a35
+Release   v5.5.26: 2 Windows downloads, none labelled Arm64
+Contains  x86 app ColorCop.exe in colorcop.zip
+
+Change
+- ColorCop.vcxproj has no ARM64 configuration (ColorCop/ColorCop.vcxproj:4)
+  Add ARM64 in Configuration Manager. The project is 32-bit only, so check pointer-size assumptions too.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 25 of 25 C/C++ files were read. MSBuild was not evaluated, so imported settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/ProjectPhysX/hw-smi
+
+Smallest likely change: Get Arm64 versions of the dependencies below first
+
+App       C++ (Visual Studio): hw-smi.vcxproj
+Source    c21b9e937232
+Release   v1.7: 2 Windows downloads, none labelled Arm64
+Contains  x64 app in hw-smi-hud.exe
+
+Fix first
+- 2 libraries that the build links are x64 only (src/NVML/lib/nvml.lib and 1 more)
+  Build or download the Arm64 version of each one. The Arm64 linker rejects the others.
+
+Change
+- hw-smi.vcxproj has no ARM64 configuration (hw-smi.vcxproj:4)
+  In Visual Studio, open Configuration Manager, add the ARM64 platform and copy settings from x64.
+
+Review
+- 1 file has x86 code behind a build condition (src/main.cpp:116)
+  Confirm that Arm64 has a working path. An x64-only branch can leave a function missing.
+
+Next: Sort out the blockers before changing the build.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 18 of 18 C/C++ files were read. MSBuild was not evaluated, so imported settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/leafOfTree/WindowTabs
+
+Smallest likely change: Turn on one project setting
+
+App       .NET Framework (net48): WtProgram/WtProgram.fsproj
+Also uses Python
+Source    cafdd3588cf7
+Release   v2026.11.20: 1 Windows download, none labelled Arm64
+
+Change
+- Windows on Arm runs this .NET Framework app through emulation by default (WtProgram/WtProgram.fsproj:5)
+  Add supportedArchitectures to the app's manifest. `portwright suggest` can write this. It takes effect on Windows 11 24H2 or later. x64 PCs run the app as before. https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/
+
+Review
+- A NuGet package with native DLLs can turn this app into an x86 build (WtProgram/WtProgram.fsproj:224)
+  The .NET SDK can do that when PlatformTarget is not set. Run `portwright inspect` on the built app. If it says x86, set PlatformTarget to AnyCPU and ship the DLLs the app needs.
+
+Next: Look through the items to review, then: change the setting, rebuild, and check that Task Manager shows the app as Arm64.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/srwi/EverythingToolbar
+
+Smallest likely change: Probably none. The latest release contains an Arm64 app
+
+App       .NET (WPF, net8.0-windows10.0.17763.0): EverythingToolbar.Launcher/EverythingToolbar.Launcher.csproj
+Also uses C++ (Visual Studio) that targets Arm64
+Source    d9995e8d5e66
+Release   3.6.0: EverythingToolbar-3.6.0-arm64.exe
+Contains  Arm64 app in EverythingToolbar-3.6.0-arm64.exe
+
+Arm64 targets in the source
+- Directory.Build.props:15  <Platforms>x64;ARM64</Platforms>
+
+Review
+- The installer lists x64 files by name (Installer/DotNetInstaller.iss:10 and 29 more)
+  An Arm64 installer needs the Arm64 version of each one.
+
+Next: Run `portwright inspect` on the unpacked download to check its other files. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/TASEmulators/BizHawk
+
+Smallest likely change: Add an Arm64 build target
+
+App       C++ (CMake) (preview support): ExternalProjects/librcheevos/CMakeLists.txt
+Also uses .NET Framework (Windows Forms, net48), C++ (Visual Studio), Rust, Python
+Source    b477505714cb
+Release   2.11.1: 1 Windows download, none labelled Arm64
+Contains  AnyCPU app EmuHawk.exe in BizHawk-2.11.1-win-x64.zip
+
+Change
+- No Windows Arm64 build was found (ExternalProjects/librcheevos/CMakeLists.txt:54)
+  Configure with -A ARM64 (Visual Studio generator) or an Arm64 developer prompt (Ninja), and build dependencies for arm64-windows.
+
+Review
+- 1 library in the repository is x64 only (ExternalCoreProjects/ppsspp/msvc/SDL2/SDL2.lib)
+  Find out which ones the app links, and build or download their Arm64 versions.
+- 12 Windows binaries in the repository are not Arm64, and 52 more were not read (Assets/Lua/mime/core.dll and 11 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 32 Git submodules were not checked: ExternalCoreProjects/ppsspp/jaffarCommon, ExternalCoreProjects/ppsspp/ppsspp, ExternalProjects/FlooohChips/chips and more.
+- 25 of 2654 C/C++ files were read, chosen by name. Check a local copy to scan them all. CMake was not run, so generated settings can be missed.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/roslynpad/roslynpad
+
+Smallest likely change: Probably none. The latest release contains an Arm64 app
+
+App       .NET (net11.0, net10.0, $(DefaultTargetFramework)-macos): src/RoslynPad/RoslynPad.csproj
+Also uses Python
+Source    846b789a9b87
+Release   22.1: RoslynPad-windows-arm64.zip
+Contains  Arm64 app RoslynPad.exe in RoslynPad-windows-arm64.zip
+
+Arm64 targets in the source
+- deploy/CreatePackages.ps1:195  Build-Package -PackageName 'windows-arm64' -RuntimeIdentifier 'win-arm64'
+
+Next: Run `portwright inspect` on the unpacked download to check its other files. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 1 Git submodule was not checked: vendor/roslyn.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/SteveTheKiller/KillerPDF
+
+Smallest likely change: Get Arm64 versions of the dependencies below first
+
+App       .NET (WPF, net10.0-windows): KillerPDF.csproj
+Other     Linux/KillerPDF.Linux.csproj, Packaging/KillerLauncher/KillerLauncher.csproj, engine/KillerPdf.Engine.Corpus/KillerPdf.Engine.Corpus.csproj and 5 more (choose with --app)
+Also uses Python
+Source    02b5011f8d9f
+Release   v2.0.1: 3 Windows downloads, none labelled Arm64
+Contains  x64 app in KillerPDF-Portable.exe
+
+Fix first
+- Tesseract has no Windows Arm64 files (KillerPDF.csproj:125)
+  The newest version had none when checked on 25 December 2026. Find a replacement, build it yourself, or ask its maintainers.
+- The app loads 1 DLL that has no Arm64 version in the repository: openjp2.dll (third_party/OpenJPEG/win-x64/openjp2.dll)
+  An Arm64 app cannot load an x64 or x86 DLL. Get or build an Arm64 version, or leave out the feature that uses it.
+
+Change
+- No win-arm64 build was found (Properties/PublishProfiles/FolderProfile.pubxml:11 and 3 more)
+  Remove the PlatformTarget pin, or add ARM64 to the platforms. Publish the app for win-arm64 as well, for example: dotnet publish -r win-arm64.
+
+Review
+- KillerLauncher.csproj is built only for x64 (Packaging/KillerLauncher/KillerLauncher.csproj:5)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+- KillerPDF.PreviewHandler.csproj is built only for x64 (PreviewHandler/KillerPDF.PreviewHandler.csproj:10)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+- EngineCorpusComparison.csproj is built only for x64 (tools/EngineCorpusComparison/EngineCorpusComparison.csproj:6)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+- RenderRegionCorpus.csproj is built only for x64 (tools/RenderRegionCorpus/RenderRegionCorpus.csproj:6)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+- ViewerArchitectureSmoke.csproj is built only for x64 (tools/ViewerArchitectureSmoke/ViewerArchitectureSmoke.csproj:6)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+- 1 Windows binary in the repository is not Arm64 (third_party/OpenJPEG/win-x64/openjp2.dll)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+- russellbanks/komac also publishes an Arm64 version of a file that the build downloads (.github/workflows/winget-release.yml:45)
+  Use komac-2.17.2-aarch64-pc-windows-msvc.exe for the Arm64 build.
+
+Next: Sort out the blockers before changing the build.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/FN-FAL113/cs2-server-picker
+
+Smallest likely change: Turn on one project setting
+
+App       .NET Framework (v4.7.2): CS2ServerPicker/CS2ServerPicker.vbproj
+Source    2482cc3278d9
+Release   v2.5.1: 1 Windows download, none labelled Arm64
+Contains  x86 app CS2ServerPicker.exe in CS2ServerPicker.zip
+
+Change
+- Windows on Arm runs this .NET Framework app through emulation by default (CS2ServerPicker/CS2ServerPicker.vbproj:39)
+  Set Prefer32Bit to false, then add supportedArchitectures to the app's manifest. `portwright suggest` can write this. It takes effect on Windows 11 24H2 or later. The app also becomes 64-bit on x64 PCs, so test it there too. https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/
+
+Next: Change the setting, rebuild, and check that Task Manager shows the app as Arm64.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/af-desktop/AF-Media-Bar
+
+Smallest likely change: Add an Arm64 build target
+
+App       .NET (WPF, net10.0-windows10.0.19041.0): src/AFMediaBar/AFMediaBar.csproj
+Other     src/AFMediaBar.MemoryHelper/AFMediaBar.MemoryHelper.csproj (choose with --app)
+Source    f7b76af70c5f
+Release   v1.8.1: 2 Windows downloads, none labelled Arm64
+Contains  x64 app AFMediaBar.exe in AFMediaBar-v1.8.1-win-x64.zip
+
+Change
+- No win-arm64 build was found (.github/workflows/build.yml:16 and 3 more)
+  Publish the app for win-arm64 as well, for example: dotnet publish -r win-arm64.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/eibols/ffmpeg_batch
+
+Smallest likely change: Get Arm64 versions of the dependencies below first
+
+App       .NET Framework (v4.8): FFBatch/FFBatch_Converter.csproj
+Other     FFBatch/FFBatch_Converter_OK.csproj (choose with --app)
+Source    d490ff20fbf6
+Release   3.4.0: 3 Windows downloads, none labelled Arm64
+Contains  x64 app mediainfo.exe in FFmpeg_Batch_AV_Converter_Portable_3.4.0_x64.zip
+
+Fix first
+- The app loads 1 DLL that has no Arm64 version in the repository: PortableSettingsProvider.dll (packages/PortableSettingsProvider.0.2.5/lib/net45/PortableSettingsProvider.dll)
+  An Arm64 app cannot load an x64 or x86 DLL. Get or build an Arm64 version, or leave out the feature that uses it.
+
+Change
+- Windows on Arm runs this .NET Framework app through emulation by default (FFBatch/FFBatch_Converter.csproj:36 and 1 more)
+  Set PlatformTarget from x64 to AnyCPU, PreferNativeArm64 to true. It takes effect on Windows 11 24H2 or later. x64 PCs run the app as before. https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/
+
+Review
+- 30 Windows binaries in the repository could not be read (FFBatch/bin/Debug/ffmpeg.exe and 29 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Sort out the blockers before changing the build.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/UnderminersTeam/UndertaleModTool
+
+Smallest likely change: Add an Arm64 build target
+
+App       .NET (WPF, net10.0-windows): UndertaleModTool/UndertaleModTool.csproj
+Other     UndertaleModCli/UndertaleModCli.csproj, UndertaleModToolUpdater/UndertaleModToolUpdater.csproj (choose with --app)
+Source    d73b2cbe8967
+Release   0.9.2.0: 3 Windows downloads, none labelled Arm64
+Contains  x64 app UndertaleModTool.exe in UndertaleModTool_v0.9.2.0-Windows-SingleFile.zip
+
+Change
+- No win-arm64 build was found (UndertaleModTool/UndertaleModTool.csproj:11 and 3 more)
+  Publish the app for win-arm64 as well, for example: dotnet publish -r win-arm64.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 1 Git submodule was not checked: Underanalyzer.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/STranslate/STranslate
+
+Smallest likely change: Add an Arm64 build target
+
+App       .NET (WPF, net10.0-windows10.0.19041.0): src/STranslate/STranslate.csproj
+Also uses Rust
+Source    22eb74a685b7
+Release   v2.0.12: 2 Windows downloads, none labelled Arm64
+Contains  x64 app STranslate.exe in STranslate-win-Portable.zip
+
+Change
+- No win-arm64 build was found (src/STranslate/STranslate.csproj:11)
+  Publish the app for win-arm64 as well, for example: dotnet publish -r win-arm64.
+
+Review
+- 1 Windows binary in the repository could not be read (src/STranslate/Resources/z_stranslate_host.exe)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/dulaiduwang003/Pavise-Game
+
+Smallest likely change: Not assessed
+
+Found     Python, but no Windows app project
+Source    9900ac644fdd
+Release   v3.4.0.1: 2 Windows downloads, none labelled Arm64
+Contains  x64 app Pavise.exe in Pavise-3.4.0.1.zip
+
+Next: Portwright recognizes C++, .NET, Electron, Rust, Go and packaged Python apps. For other projects, inspect a built app folder.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/neelabo/NeeView
+
+Smallest likely change: Get Arm64 versions of the dependencies below first
+
+App       .NET (WPF, net10.0-windows): NeeView/NeeView.csproj
+Other     NeeView.Susie.Server/NeeView.Susie.Server.csproj (choose with --app)
+Also uses C++ (Visual Studio)
+Source    686a43362dc4
+Release   46.3: 3 Windows downloads, none labelled Arm64
+Contains  x64 app NeeView.exe in NeeView46.3-fd.zip
+Store     NeeView: no Arm64 package
+
+Fix first
+- System.Data.SQLite.Core has no Windows Arm64 files (NeeView/NeeView.csproj:54)
+  The newest version had none when checked on 25 December 2026. Find a replacement, build it yourself, or ask its maintainers. System.Data.SQLite 2 with SourceGear.sqlite3 has them.
+- The app loads 4 DLLs that have no Arm64 version in the repository: MediaInfo.dll, NeeView.Interop.dll, libwebp.dll and 1 more (NeeView/Libraries/x64/MediaInfo.dll and 3 more)
+  An Arm64 app cannot load an x64 or x86 DLL. Get or build an Arm64 version, or leave out the feature that uses it.
+
+Change
+- No win-arm64 build was found (NeeView/NeeView.csproj:16 and 3 more)
+  Remove the PlatformTarget pin, or add ARM64 to the platforms. Publish the app for win-arm64 as well, for example: dotnet publish -p:Platform=AnyCPU -r win-arm64.
+
+Review
+- NeeView.Susie.Server.csproj is built only for x86 (NeeView.Susie.Server/NeeView.Susie.Server.csproj:10)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+- 5 Windows binaries in the repository are not Arm64, and 1 more was not read (NeeView/Libraries/x64/NeeView.Interop.dll and 4 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Sort out the blockers before changing the build.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 4 Git submodules were not checked: AnimatedImage, NeeLaboratory.IO.Search, SevenZipSharp and more.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/the-database/mpv-AnimeJaNai
+
+Smallest likely change: Add an Arm64 build target
+
+App       .NET (net10.0): addons/src/AnimeJaNai.Addons.Launcher/AnimeJaNai.Addons.Launcher.csproj
+Other     AnimeJaNaiBenchmark/AnimeJaNaiBenchmark.csproj, AnimeJaNaiUpdater/AnimeJaNaiUpdater.csproj, BuildMpvUpscale2xAnimeJaNai/BuildMpvUpscale2xAnimeJaNai.csproj and 1 more (choose with --app)
+Also uses Python
+Source    e76723d5a3ee
+Release   3.13.0: 1 Windows download, none labelled Arm64
+
+Change
+- No win-arm64 build was found (.github/workflows/deploy.yml:58 and 3 more)
+  Publish the app for win-arm64 as well, for example: dotnet publish -r win-arm64.
+
+Review
+- bytecodealliance/wasmtime also publishes an Arm64 version of a file that the build downloads (addons/tools/bootstrap.ps1:24)
+  Use wasmtime-v52.0.1-aarch64-windows.zip for the Arm64 build.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/KirillOsenkov/MSBuildStructuredLog
+
+Smallest likely change: Add an Arm64 build target
+
+App       .NET (net10.0): src/StructuredLogViewer.Avalonia/StructuredLogViewer.Avalonia.csproj
+Other     src/BinlogMcp/BinlogMcp.csproj, src/BinlogTool/BinlogTool.csproj, src/BinlogToolExe/BinlogToolExe.csproj and 3 more (choose with --app)
+Source    5f9a5dcd8570
+Release   v2.3.285: 1 Windows download, none labelled Arm64
+
+Change
+- No win-arm64 build was found (PublishNativeAOT.cmd:1 and 1 more)
+  Publish the app for win-arm64 as well, for example: dotnet publish -r win-arm64.
+
+Review
+- ResourcesGenerator.csproj is built only for x64 (src/ResourcesGenerator/ResourcesGenerator.csproj:6)
+  An Arm64 .NET app cannot load it if it is a library. Build it as AnyCPU unless it needs one processor.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/streetwriters/notesnook
+
+Smallest likely change: Probably none. The latest release has a download labelled Arm64
+
+App       Electron (electron-builder): apps/desktop/package.json
+Source    193d9549f2df
+Release   v3.4.15: notesnook_win_arm64.exe, notesnook_win_arm64_portable.exe
+
+Arm64 targets in the source
+- apps/desktop/electron-builder.config.js:149  arch: ["x64", "arm64"]
+- apps/desktop/electron-builder.config.js:153  arch: ["x64", "arm64"]
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+- 1 package includes native code or an install script (apps/desktop/package-lock.json:2243)
+  Rebuild for Arm64 and test the features that use better-sqlite3-multiple-ciphers 12.11.1.
+- The build adds extra files (apps/desktop/electron-builder.config.js:233)
+  Check for bundled backends and helper binaries.
+
+Next: Run `portwright inspect` on what it contains. A label can be wrong. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/staniel359/muffon
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): package.json
+Source    03595b39be5e
+Release   v2.5.0: 2 Windows downloads, none labelled Arm64
+
+Change
+- No Windows Arm64 target was found (electron-builder.yml:44)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+- Partial dependency coverage. Check installed modules: build scripts and runtime scope may be missing.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/hackjutsu/Lepton
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): package.json
+Also uses Tauri (Rust)
+Source    d1e6738e0568
+Release   v2.0.0: 5 Windows downloads, none labelled Arm64
+
+Change
+- No Windows Arm64 target was found (electron-builder.js:188)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/mediago-dev/mediago
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): apps/electron/package.json
+Other     packages/electron-preload/package.json, packages/tooling/package.json, apps/electron/app/package.json (choose with --app)
+Also uses Go
+Source    d92bbc59e0a8
+Release   v3.6.0: 2 Windows downloads, none labelled Arm64
+
+Change
+- No Windows Arm64 target was found (apps/electron/package.json)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+- 1 package includes native code or an install script (pnpm-lock.yaml:8353)
+  Rebuild for Arm64 and test the features that use sharp 0.35.5.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+- Partial dependency coverage. Check installed modules: build scripts and runtime scope may be missing.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/sindresorhus/caprine
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): package.json
+Source    c3cbcf94e0c2
+Release   v2.61.0: 1 Windows download, none labelled Arm64
+
+Change
+- No Windows Arm64 target was found (package.json:179)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/eneskirca/nodeterm
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): package.json
+Source    4ca3fa566a1f
+Release   v0.5.3: 2 Windows downloads, none labelled Arm64
+Contains  x64 app nodeterm.exe in nodeterm-0.5.3-win.zip
+
+Change
+- No Windows Arm64 target was found (package.json:139)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+- 5 packages include native code or an install script (package-lock.json:6137 and 4 more)
+  Rebuild for Arm64 and test the features that use cpu-features 0.0.10, node-pty 1.1.0, sharp 0.35.5, smart-whisper 0.8.1 and 1 more.
+- The build adds extra files (package.json:64)
+  Check for bundled backends and helper binaries.
+- A release command pins --x64 (package.json:34)
+  This flag overrides the targets in the configuration file.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/Boof2015/astra
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): package.json
+Source    947ec5b019da
+Release   v0.8.0-beta: 1 Windows download, none labelled Arm64
+
+Change
+- No Windows Arm64 target was found (package.json:156)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- 3 packages include native code or an install script (package-lock.json:2540 and 2 more)
+  Rebuild for Arm64 and test the features that use better-sqlite3 12.10.0, ffmpeg-static 5.3.0, ffprobe-static 3.1.0.
+- The build adds extra files (package.json:129)
+  Check for bundled backends and helper binaries.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 5 Git submodules were not checked: third_party/flac, third_party/libiamf, third_party/libmysofa and more.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/robclouth/noise-canvas
+
+Smallest likely change: Add an Arm64 build target
+
+App       Electron (electron-builder): package.json
+Source    5d41ec4667d0
+Release   v1.0.3: 1 Windows download, none labelled Arm64
+
+Change
+- No Windows Arm64 target was found (electron-builder.yml:54)
+  Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.
+
+Review
+- The app uses electron-updater
+  Test that each installed version gets the right architecture.
+- 1 package includes native code or an install script (package-lock.json:9600)
+  Rebuild for Arm64 and test the features that use ffmpeg-static 5.2.0.
+- The build adds extra files (electron-builder.yml:34)
+  Check for bundled backends and helper binaries.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Programs that the build downloads, such as ffmpeg or Pandoc, are not detected.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/tonquer/picacg-qt
+
+Smallest likely change: Add an Arm64 build target
+
+App       Python (pyinstaller) (preview support): .github/workflows/CI.yml
+Source    97c4128d03e9
+Release   v1.5.8.1: 2 Windows downloads, none labelled Arm64
+
+Change
+- No Windows Arm64 build was found (.github/workflows/CI.yml:55 and 2 more)
+  Run the same build with Arm64 Python on a Windows on Arm PC or a windows-11-arm GitHub runner. pyinstaller packages the Python it runs on.
+
+Review
+- 2 packages have no Windows Arm64 wheel, but can be built from source (src/requirements.txt:6 and 1 more)
+  Installing pillow-avif-plugin, sr-vulkan with Arm64 Python needs the Visual Studio C++ tools.
+- 2 Windows binaries in the repository could not be read (lib/qavif6.dll and 1 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/dmMaze/BallonsTranslator
+
+Smallest likely change: Not assessed
+
+Found     Python, but no Windows app project
+Source    116e188f8bf2
+Release   v1.5.28: 1 Windows download, none labelled Arm64
+Contains  Arm64 app t64-arm.exe in Ballonstranslator_win_minium.zip
+
+Next: Portwright recognizes C++, .NET, Electron, Rust, Go and packaged Python apps. For other projects, inspect a built app folder.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/blackboxo/CleanMyWechat
+
+Smallest likely change: Get Arm64 versions of the dependencies below first
+
+App       Python (PyInstaller) (preview support): Clean My WeChat.spec
+Other     requirements.txt (choose with --app)
+Source    de53f7cf96be
+Release   v3.0: 1 Windows download, none labelled Arm64
+Contains  x64 app main.exe in CleanMyWechat.zip
+
+Fix first
+- PyQt5 has no Windows Arm64 wheel on PyPI (requirements.txt:3)
+  PyPI was checked just now. Build it from source, or move to a replacement that has one.
+
+Change
+- No Windows Arm64 build was found (Clean My WeChat.spec:4 and 1 more)
+  Run the same build with Arm64 Python on a Windows on Arm PC or a windows-11-arm GitHub runner. PyInstaller packages the Python it runs on.
+
+Next: Sort out the blockers before changing the build.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/tonquer/JMComic-qt
+
+Smallest likely change: Add an Arm64 build target
+
+App       Python (pyinstaller) (preview support): .github/workflows/CI.yml
+Source    cddebc33cc7e
+Release   v1.3.8: 2 Windows downloads, none labelled Arm64
+
+Change
+- No Windows Arm64 build was found (.github/workflows/CI.yml:26 and 2 more)
+  Run the same build with Arm64 Python on a Windows on Arm PC or a windows-11-arm GitHub runner. pyinstaller packages the Python it runs on.
+- cryptography 3.4.8 has no Windows Arm64 wheel, but a newer version does (src/requirements_win7.txt:13)
+  Version 51.0.1 has one.
+
+Review
+- 2 packages have no Windows Arm64 wheel, but can be built from source (src/requirements.txt:8 and 1 more)
+  Installing pillow-avif-plugin, sr-vulkan with Arm64 Python needs the Visual Studio C++ tools.
+- 2 Windows binaries in the repository could not be read (lib/qavif6.dll and 1 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/smacke/ffsubsync
+
+Smallest likely change: Add an Arm64 build target
+
+App       Python (PyInstaller) (preview support): .github/workflows/build.yml
+Source    de310ac6944b
+Release   0.5.1: 1 Windows download, none labelled Arm64
+Contains  x64 app ffsubsync.exe in windows-x86_64.zip
+
+Change
+- No Windows Arm64 build was found (.github/workflows/build.yml:1 and 2 more)
+  Run the same build with Arm64 Python on a Windows on Arm PC or a windows-11-arm GitHub runner. PyInstaller packages the Python it runs on.
+
+Review
+- 2 packages have no Windows Arm64 wheel, but can be built from source (requirements.txt:4 and 1 more)
+  Installing faust-cchardet, webrtcvad-wheels with Arm64 Python needs the Visual Studio C++ tools.
+- torch has no Windows Arm64 wheel on PyPI (setup.py:38)
+  Check the project's own download index for Arm64 builds.
+- 1 Windows binary in the repository is not Arm64 (resources/lib/win64/VCRUNTIME140_1.dll)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 1 Git submodule was not checked: test-data.
+- Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/sunnypatell/sunnify-spotify-downloader
+
+Smallest likely change: Add an Arm64 build target
+
+App       Python (PyInstaller) (preview support): .github/workflows/release-build.yml
+Other     Sunnify.spec (choose with --app)
+Source    44b985a5145f
+Release   v2.11.1: 2 Windows downloads, none labelled Arm64
+Contains  x64 app in Sunnify-Windows-CLI.exe
+
+Change
+- No Windows Arm64 build was found (.github/workflows/release-build.yml:252 and 2 more)
+  Run the same build with Arm64 Python on a Windows on Arm PC or a windows-11-arm GitHub runner. PyInstaller packages the Python it runs on.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Only packages named in requirement or lock files were compared. Install them with Arm64 Python to be sure.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/nukeop/nuclear
+
+Smallest likely change: Add an Arm64 build target
+
+App       Tauri (Rust) (preview support): packages/player/src-tauri/Cargo.toml
+Source    bbb8e529b18f
+Release   player@1.59.0: 2 Windows downloads, none labelled Arm64
+
+Change
+- No aarch64-pc-windows-msvc build was found (packages/player/src-tauri/Cargo.toml:1)
+  Add the aarch64-pc-windows-msvc target to the release build. GitHub's x64 Windows runners can cross-compile it.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- A download without Arm64 in its name can still contain Arm64 files; installers were not opened.
+- Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/eythaann/Seelen-UI
+
+Smallest likely change: Probably none. The latest release contains an Arm64 app
+
+App       Tauri (Rust) (preview support): src/Cargo.toml
+Source    63c14f899658
+Release   v2.9.0: Seelen.UI_2.9.0.0_arm64.Msix, Seelen.UI_2.9.0_arm64-setup-fixed.exe, Seelen.UI_2.9.0_arm64-setup.exe
+Contains  Arm64 app seelen-ui.exe in Seelen.UI_2.9.0.0_arm64.Msix
+
+Arm64 targets in the source
+- .github/workflows/nightly.yml:64  target: aarch64-pc-windows-msvc
+- .github/workflows/nightly.yml:114  target: aarch64-pc-windows-msvc
+- .github/workflows/release.yml:73  target: aarch64-pc-windows-msvc
+- .github/workflows/release.yml:145  name: signed-binaries-aarch64-pc-windows-msvc
+- and 2 more
+
+Next: Run `portwright inspect` on the unpacked download to check its other files. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/louis-e/arnis
+
+Smallest likely change: Add an Arm64 build target
+
+App       Tauri (Rust) (preview support): Cargo.toml
+Also uses Python
+Source    90be654b7cc4
+Release   v3.6.0: 1 Windows download, none labelled Arm64
+Contains  x64 app in arnis-windows.exe
+
+Change
+- No aarch64-pc-windows-msvc build was found (.github/workflows/release.yml:15 and 1 more)
+  Add the aarch64-pc-windows-msvc target to the release build. GitHub's x64 Windows runners can cross-compile it.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/denisidoro/navi
+
+Smallest likely change: Add an Arm64 build target
+
+App       Rust (preview support): Cargo.toml
+Source    7cc5d42b22f2
+Release   v2.24.0: 1 Windows download, none labelled Arm64
+Contains  x64 app navi.exe in navi-v2.24.0-x86_64-pc-windows-gnu.zip
+
+Change
+- No aarch64-pc-windows-msvc build was found (.github/workflows/cd.yml:22)
+  Add the aarch64-pc-windows-msvc target to the release build. GitHub's x64 Windows runners can cross-compile it.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/ntsc-rs/ntsc-rs
+
+Smallest likely change: Add an Arm64 build target
+
+App       Rust (preview support): xtask/Cargo.toml
+Other     crates/gui/Cargo.toml (choose with --app)
+Source    f36905496f70
+Release   v0.9.7: 3 Windows downloads, none labelled Arm64
+Contains  x64 app ntsc-rs-standalone.exe in ntsc-rs-windows-standalone.zip
+
+Change
+- No aarch64-pc-windows-msvc build was found (xtask/Cargo.toml:1)
+  Add the aarch64-pc-windows-msvc target to the release build. GitHub's x64 Windows runners can cross-compile it.
+
+Review
+- openssl-sys may need an Arm64 OpenSSL (Cargo.lock:3585)
+  Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.
+- The build downloads 2 files for x64 or x86 PCs (.github/workflows/build-workspace.yml:95 and 1 more)
+  If the app ships or links one, it needs the Arm64 version. A separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+- 1 Git submodule was not checked: crates/openfx-plugin/vendor/openfx.
+- Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/ayangweb/EcoPaste
+
+Smallest likely change: Probably none. The latest release has a download labelled Arm64
+
+App       Go (preview support): cmd/ecopaste/catalogs.go
+Other     scripts/changelog/main.go, scripts/pkglist/main.go (choose with --app)
+Also uses Python
+Source    3b783d9acd7f
+Release   v2.3.0: ecopaste-2.3.0-windows-arm64-setup.exe
+
+Arm64 targets in the source
+- .github/workflows/release.yml:133  nsgo build -jobs 1 -target windows_x64,windows_arm64 -release-notes build/appcast-notes.md cmd/ecopaste
+- .github/workflows/release.yml:153  nsgo publish preflight updates -target windows_x64,windows_arm64 cmd/ecopaste
+- .github/workflows/release.yml:311  "ecopaste-${version}-windows-arm64-setup.exe" \
+- .github/workflows/release.yml:312  "ecopaste-${version}-windows-arm64-setup.exe.sha256" \
+- and 3 more
+
+Next: Run `portwright inspect` on what it contains. A label can be wrong. Then try the app on a Windows on Arm PC.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/Downvid/downvid
+
+Smallest likely change: Add an Arm64 build target
+
+App       Go (Wails) (preview support): app/main.go
+Other     app/cmd/downvid/main.go, app/cmd/downvid-server/main.go, backend/cmd/downvid-deps/main.go (choose with --app)
+Also uses Tauri (Rust)
+Source    318503dcc8b7
+Release   v1.15.0: 2 Windows downloads, none labelled Arm64
+Contains  x64 app downvid.exe in DownVid-Wails-windows-x64-1.15.0.zip
+
+Change
+- No Windows Arm64 build was found (app/main.go:1)
+  Go can build it on any PC, for example: wails build -platform windows/arm64.
+
+Next: Add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.
+
+====================================================================================================
+PORTWRIGHT CHECK https://github.com/josStorer/RWKV-Runner
+
+Smallest likely change: Add an Arm64 build target
+
+App       Go (Wails) (preview support): main.go
+Also uses Python
+Source    09192321a7f2
+Release   v1.9.12: 2 Windows downloads, none labelled Arm64
+Contains  x64 app in RWKV-Runner_windows_x64.exe
+
+Change
+- No Windows Arm64 build was found (main.go:1)
+  Go can build it on any PC, for example: wails build -platform windows/arm64.
+
+Review
+- 12 Windows binaries in the repository are not Arm64, and 5 more were not read (backend-python/albatross/kernels/torch-2.7.1+cu128/win_amd64/cp310/sm80_compute80/rwkv7_state_fwd_fp16.pyd and 11 more)
+  Find out which ones ship with the app. An Arm64 app cannot load an x64 or x86 DLL; a separate EXE can run emulated.
+- The build downloads 4 files for x64 or x86 PCs (.github/workflows/pre-release.yml:30 and 3 more)
+  If the app ships or links one, it needs the Arm64 version. A separate EXE can run emulated.
+
+Next: Look through the items to review, then: add the target, build it, then run `portwright inspect` on the result.
+
+Limits:
+- Static check. Nothing was installed, built or run.

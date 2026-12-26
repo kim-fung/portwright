@@ -14,7 +14,7 @@ There are several good ways to bring a Windows app to Arm64. This page should he
 | | Portwright | WoS Porter | Copilot upgrade agent |
 | --- | --- | --- | --- |
 | Main job | Find the smallest change, write small patches, check the build | Port, build, test and optimize a whole project | Assess and upgrade a .NET solution |
-| Works on | C++, .NET, Electron. Rust, Go, CMake and Python in preview | Many build systems, including MSBuild, CMake and .NET | .NET |
+| Works on | C++, .NET, Electron. Flutter, Rust, Go, CMake and Python in preview | Many build systems, including MSBuild, CMake and .NET | .NET |
 | Needs | A browser, or Python 3.11 | A Copilot, Claude Code or Codex account and a build environment | A GitHub Copilot plan |
 | Changes your code | No. It prints a patch | Yes | Yes |
 | Same answer every time | Yes, for the same source and release | Not guaranteed, it uses an AI model | Not guaranteed, it uses an AI model |

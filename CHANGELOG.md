@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0
+
+- New GitHub Action: `uses: kim-fung/portwright@v0.5.0` runs `inspect` after your build, and stops the job when the app isn't Arm64 or comes with DLLs that it can't load.
+- `suggest` can write the GitHub Actions job that builds your app for Arm64. It copies your Windows job, or its entry in a build matrix, for CMake, Rust, Go, Python and other apps. `--ci` does the same for .NET and Visual Studio projects.
+- `check` recognizes Flutter apps, in preview. It says when the Flutter version can only build x64 apps, and reads each Windows plugin on pub.dev to see if it has Arm64 files.
+- `check` also covers Python apps that run from source. It compares exact versions with PyPI, and points out packages that a project leaves out on Arm64 although they work there now.
+- An old package no longer counts as a blocker when a newer version has Arm64 files. `check` lists it as a change to make.
+- `check` finds more parts that exist only for x64: Go modules and Rust crates with ready-made libraries, WinDivert's driver, and lists of downloads that leave out Windows on Arm.
+- `check` warns about electron-builder 26.15.0 to 26.15.5, which can make installers that leave out the app itself.
+- `check` follows workflows that call other workflows, no longer mistakes `cargo check` for a build, and understands download names such as `win64-arm` and `arm-64`.
+- `check` tells you when a newer pre-release already has an Arm64 download.
+- `check` leaves out Python packages that a project only needs for versions older than 3.11, and says that webrtcvad doesn't compile for Arm64 yet.
+- In a [new test](docs/validation.md), `check` was right for 38 of 50 apps that we hadn't used before. Version 0.4.0 was right for 38 too, and a simple rule of thumb for 35.
+- `suggest` adds ARM64 to `.slnx` solutions, and follows folder names such as `Release64`.
+- `check` tells apart a project that has no release from one whose release has no Windows files.
+- `check` warns when an installer has rules only for x64.
+- `check` skips the build files of bundled libraries and CMake build folders, reads local projects several times faster, and tries again when GitHub's file server is busy.
+
 ## 0.4.0
 
 - `check` opens the latest release of a public repository and says if the app inside is Arm64, x64 or x86. It notices downloads with a wrong Arm64 label, and Arm64 apps that no file name mentions.

@@ -29,6 +29,9 @@ KNOWN_PROBLEMS = {
 }
 # Packages whose newest version only loads x64 or x86 files on Windows. Read from the packages themselves on 25 December 2026.
 KNOWN_X64 = {"steamworks.js", "greenworks", "ibm_db", "gl", "headless-gl", "naudiodon", "beamcoder", "@tensorflow/tfjs-node", "@nut-tree-fork/nut-js", "@nut-tree-fork/libnut-win32"}
+# Fixed in 26.15.6: https://github.com/electron-userland/electron-builder/pull/9988
+LOSES_FILES = re.compile(r"""(?:^[ \t]*["']?/?electron-builder@|\["electron-builder@|node_modules/electron-builder"\s*:\s*\{\s*"version"\s*:\s*")(26\.15\.[0-5])(?!\d)"""
+                         r"""|^["']?electron-builder@[^\n]*:\r?\n\s+version:?\s+["']?(26\.15\.[0-5])(?!\d)""", re.M)
 UPDATER_FILE = re.compile(r"(^|/)[^/]*(updat|upgrad)[^/]*\.([cm]?js|[cm]?ts)$", re.I)
 # A versioned name or a filter by extension. Fixed names are usually helpers such as powershell.exe.
 INSTALLER_NAME = re.compile(
@@ -274,6 +277,14 @@ def assess(source, files, repository_name=""):
             findings.append(finding("x64-only-package", "blocker", f"{package} has no Windows Arm64 version",
                                     "Its newest version was checked on 25 December 2026. Replace it, or leave out the feature that uses it.",
                                     [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
+    settings = "\n".join(source.read(path) for path in [*configs, *packages, *actions])
+    if "ELECTRON_BUILDER_7Z_FILTER" not in settings and ("nsis" in settings.lower() or not any("target" in line for path in configs + packages for _, line in windows_block(path, source.read(path)))):
+        broken = next(((path, match) for path in lockfiles if (match := LOSES_FILES.search(source.read(path)))), None)
+        if broken:
+            path, match = broken
+            findings.append(finding("installer-loses-files", "action", f"electron-builder {match[1] or match[2]} can make an installer that leaves out the app's EXE and DLL files",
+                                    "Update it to 26.15.6 or later, or set ELECTRON_BUILDER_7Z_FILTER=BCJ. The installer reports no error, so check what it installs. https://github.com/electron-userland/electron-builder/issues/9983",
+                                    [_evidence(path, _line_of(source.read(path), match[0].strip()), match[0].strip().splitlines()[0])], "delivery"))
     if "electron-updater" in updates:
         findings.append(finding("updater", "review", "The app uses electron-updater", "Test that each installed version gets the right architecture.", (), "delivery"))
     if "update-electron-app" in updates:

@@ -2,6 +2,7 @@
 
 import base64
 import concurrent.futures
+import http.client
 import io
 import json
 import math
@@ -16,7 +17,9 @@ import zipfile
 from pathlib import Path
 
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__"}
-ARM64 = re.compile(r"(?<![a-z0-9])(?:win(?:dows)?)?(arm64|aarch64)(?![0-9])", re.I)
+ARM64 = re.compile(r"(?<![a-z0-9])(?:win(?:dows)?)?(arm[-_]?64|aarch64)(?![0-9])", re.I)
+# In the name of a download, "win64-arm" and "windows-arm" mean the same. In a build file, win-arm is the 32-bit one.
+ARM64_ASSET = re.compile(ARM64.pattern + r"|(?<![a-z0-9])win(64|dows)[-_]arm(?![a-z0-9]|[-_.]?(v?[5-7]|32)(?![.\d]*\d))", re.I)
 WINDOWS_ASSET = re.compile(r"\.(exe|msi|msix|msixbundle|appx|appxbundle)$", re.I)
 ARCHIVE_ASSET = re.compile(r"\.(zip|7z|tar\.gz|tgz|nupkg)$", re.I)
 WINDOWS_WORD = re.compile(r"(?<![a-z])(windows|win32|win64|win|msvc)(?![a-z])", re.I)
@@ -26,6 +29,7 @@ STORE_LINK = re.compile(r"(?:(?:www|apps|get)\.microsoft\.com/|ms-windows-store:
 SHARED_SETTINGS = ("Directory.Build.props", "Directory.Build.targets", "Directory.Build.rsp")
 MAX_FILE = 30_000_000
 MAX_REPOSITORY = 150_000_000
+MAX_SECONDS = 120
 
 
 def decode(data: bytes) -> str:
@@ -48,6 +52,17 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(_SameHost)
 
 
+def receive(response, size) -> bytes:
+    """Up to this many bytes. The timeout of a connection starts again with every piece, so a slow server needs a limit for the whole."""
+    pieces, end = [], time.monotonic() + MAX_SECONDS
+    while size > 0 and (piece := response.read1(size)):
+        pieces.append(piece)
+        size -= len(piece)
+        if time.monotonic() > end:
+            raise ValueError("The download took too long.")
+    return b"".join(pieces)
+
+
 class LocalSource:
     remote = False
     truncated = False
@@ -60,10 +75,14 @@ class LocalSource:
             raise ValueError("The target must be a directory.")
         self.label = str(self.root)
         self.release = None
-        self.files, self.sizes, self.skipped = [], {}, 0
+        self.files, self.sizes, self.skipped, self.cache = [], {}, 0, {}
         # MSBuild also uses these when they are in a parent folder.
         self.outside = {path.name.lower() for parent in self.root.parents for path in (parent / name for name in SHARED_SETTINGS) if path.is_file()}
         for directory, dirs, files in os.walk(self.root, followlinks=False):
+            if "CMakeCache.txt" in files and "CMakeLists.txt" not in files and Path(directory) != self.root:
+                # A build folder. CMake writes Visual Studio projects there that are not part of the source.
+                dirs[:] = []
+                continue
             dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS
                              and not (Path(directory) / name).is_symlink())
             for name in sorted(files):
@@ -81,25 +100,37 @@ class LocalSource:
                 self.sizes[relative] = size
 
     def prefetch(self, names):
-        pass
+        """Read many files at once. Windows scans each one when it is opened, which is slow one at a time."""
+        missing = [name for name in names if name not in self.cache and self.sizes.get(name, MAX_FILE) < MAX_FILE]
+        if len(missing) < 50 or sum(self.sizes[name] for name in (*self.cache, *missing)) > MAX_REPOSITORY:
+            return
+        with concurrent.futures.ThreadPoolExecutor(16) as pool:
+            for name, data in zip(missing, pool.map(self._try, missing)):
+                if data is not None:
+                    self.cache[name] = data
+
+    def _try(self, name):
+        try:
+            return (self.root / name).read_bytes()
+        except OSError:
+            return None
 
     def load_all(self) -> bool:
         return True
 
-    def look_up(self, urls) -> dict:
+    def look_up(self, urls, raw=False) -> dict:
         """Nothing: the names of a local project's packages stay on this PC."""
         return {}
 
     def read_bytes(self, name: str) -> bytes:
+        if name in self.cache:
+            return self.cache[name]
         if self.sizes.get(name, 0) > MAX_FILE:
             raise ValueError(f"File is too large to inspect: {name}")
         return (self.root / name).read_bytes()
 
     def read(self, name: str) -> str:
         return decode(self.read_bytes(name))
-
-
-ARCHIVE = threading.Lock()
 
 
 class RateLimited(ValueError):
@@ -173,17 +204,23 @@ class GitHubSource:
         if not self.release or release_state(self.release)["state"] == "no-windows-download":
             # Some projects only publish previews, or release other parts on their own.
             try:
-                recent = [item for item in self._api(f"repos/{repository}/releases?per_page=15") if release_state(item)["windows"]]
+                every = self._api(f"repos/{repository}/releases?per_page=15")
             except LookupError:
-                recent = []
-            self.release = next((item for item in recent if not item.get("prerelease")), recent[0] if recent else self.release)
+                every = []
+            recent = [item for item in every if release_state(item)["windows"]]
+            self.release = next((item for item in recent if not item.get("prerelease")), recent[0] if recent else self.release or (every[0] if every else {}))
+        elif release_state(self.release)["state"] == "not-labelled":
+            # A newer preview can have the Arm64 download that the latest release lacks. The check can do without this answer.
+            every = next(iter(self.look_up([f"https://api.github.com/repos/{repository}/releases?per_page=15"]).values()), [])
+            newer = (item for item in every if isinstance(item, dict) and item.get("prerelease") and (item.get("published_at") or "") > (self.release.get("published_at") or ""))
+            self.preview = next((state for state in map(release_state, newer) if state["arm64"]), None)
 
     @staticmethod
     def _open(url: str, headers: dict, limit: int = MAX_FILE) -> bytes:
         request = urllib.request.Request(url, headers={"User-Agent": "portwright", **headers})
         try:
             with OPENER.open(request, timeout=30) as response:
-                data = response.read(limit + 1)
+                data = receive(response, limit + 1)
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 raise LookupError(f"Not found: {url}") from error
@@ -194,8 +231,8 @@ class GitHubSource:
                 more = "" if "Authorization" in headers else ", or set GITHUB_TOKEN for a higher limit"
                 raise RateLimited(f"GitHub's rate limit was reached. {wait}{more}.") from error
             raise ValueError(f"GitHub request failed with HTTP {error.code}: {url}") from error
-        except urllib.error.URLError as error:
-            raise ValueError(f"GitHub could not be reached: {error.reason}") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise ValueError(f"GitHub could not be reached: {getattr(error, 'reason', error)}") from error
         if len(data) > limit:
             raise ValueError(f"Response is too large to inspect: {url}")
         return data
@@ -219,10 +256,12 @@ class GitHubSource:
         except RuntimeError:
             pass
 
-    def look_up(self, urls) -> dict:
-        """Public package information as {url: data}. An address that does not answer is left out."""
+    def look_up(self, urls, raw=False) -> dict:
+        """Public package information as {url: data}, or whole files when `raw` is set. An address that does not answer is left out."""
         def fetch(url):
             try:
+                if raw:
+                    return url, self._open(url, {})
                 api = "https://api.github.com/"
                 return url, self._api(url[len(api):]) if url.startswith(api) else json.loads(self._open(url, {}))
             except (ValueError, LookupError, OSError):
@@ -255,12 +294,13 @@ class GitHubSource:
 
     def _open_again(self, url: str) -> bytes:
         """GitHub's file server sometimes fails for a moment."""
-        try:
-            return self._open(url, {})
-        except ValueError as error:
-            if not _busy(error):
-                raise
-        time.sleep(0.5)
+        for wait in (0.5, 1, 2):
+            try:
+                return self._open(url, {})
+            except ValueError as error:
+                if not _busy(error):
+                    raise
+            time.sleep(wait)
         return self._open(url, {})
 
     def read_bytes(self, name: str) -> bytes:
@@ -273,7 +313,7 @@ class GitHubSource:
             if not _busy(error):
                 raise
             # One download for everything uses less of the hourly limit than one request for each file.
-            with ARCHIVE:
+            with self.__dict__.setdefault("lock", threading.Lock()):
                 if name not in self.cache:
                     self.load_all()
             if name in self.cache:
@@ -330,6 +370,6 @@ def release_state(release: dict | None) -> dict:
     only_windows = not any(OTHER_SYSTEM.search(name) for name in names)
     windows = [name for name in names if not NOT_DOWNLOADS.search(name) and (
         WINDOWS_ASSET.search(name) or ARCHIVE_ASSET.search(name) and (WINDOWS_WORD.search(name) or only_windows and name.lower().endswith((".zip", ".7z"))))]
-    arm = [name for name in windows if ARM64.search(name)]
+    arm = [name for name in windows if ARM64_ASSET.search(name)]
     state = "labelled" if arm else "not-labelled" if windows else "no-windows-download"
     return {"state": state, "tag": release.get("tag_name"), "arm64": arm, "windows": windows}

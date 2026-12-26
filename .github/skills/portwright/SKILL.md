@@ -9,7 +9,7 @@ metadata:
 
 Start with the unmet application task. Do not start by replacing architecture names. Existing native support, a missing dependency, a release-only gap, and a missing Windows implementation require different routes.
 
-Run `portwright check <path or owner/repository>` first. It covers C++, .NET, Electron, Rust, CMake and packaged Python apps, is read-only and needs no run record. Its `route` names the smallest likely change; its findings give the file and line. `portwright suggest <path>` prints a patch for C++, .NET or Electron without applying it. After a build, `portwright inspect <folder> --strict` reports files that an Arm64 app cannot load. None of them replaces a launch on a Windows on Arm device.
+Run `portwright check <path or owner/repository>` first. It covers C++, .NET, Electron, Flutter, Rust, Go and Python apps, is read-only and needs no run record. Its `route` names the smallest likely change; its findings give the file and line. `portwright suggest <path>` prints a patch for C++, .NET or Electron without applying it. After a build, `portwright inspect <folder> --strict` reports files that an Arm64 app cannot load. None of them replaces a launch on a Windows on Arm device.
 
 For the experimental workflow, use a Portwright checkout or prepare a new workspace with `portwright init <directory>`. The seven run commands are `analyze`, `plan`, `approve`, `migrate`, `stage`, `verify`, and `status`. Source inventory, state, approvals, task packets, artifact checks, and status rendering are deterministic. Specialist execution is agent-guided; the CLI does not automatically invoke a model. Runtime results are attestations from the reviewer.
 

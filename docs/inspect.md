@@ -58,9 +58,29 @@ Check the result even after you turn the setting on. Some Visual Studio versions
 
 We also compared the classifier with Microsoft's `dumpbin` on 366 files from Windows, .NET, PowerShell, Git and 7-Zip. All 366 agreed. [Run the comparison](../scripts/compare_dumpbin.py) on your own PC.
 
-## Use it in a build
+## Use it in GitHub Actions
 
-Add `--strict` to fail a job when the app or a file it needs is wrong. [Copy the GitHub Actions step](../examples/inspect-step.yml).
+Add this step after your build. The job fails when the app has the wrong architecture, or comes with a DLL that it can't load. The result also appears on the run's summary page.
+
+```yaml
+- uses: kim-fung/portwright@v0.5.0
+  with:
+    path: dist/*arm64*.zip
+```
+
+| Setting | What it does |
+| --- | --- |
+| `path` | The app you built: a folder, a ZIP, or one EXE or DLL. Wildcards work, and every match is checked. |
+| `main` | The app's EXE. Needed only when a folder holds several. |
+| `require` | Files that the app loads while it runs, such as Node addons and plug-ins. One path per line. |
+| `expect` | `arm64` (default), `arm64ec`, `x64` or `x86`. |
+| `fail` | Set it to `'false'` to only show a warning. |
+
+The step needs Python 3.11 or newer, which GitHub's own machines have. It never runs your app and sends nothing anywhere. Its `passed` output is `true` or `false`. [Copy a complete example](../examples/inspect-step.yml).
+
+## Use it in another build system
+
+Add `--strict` to stop a build when the app or a file it needs is wrong.
 
 | Exit code | Meaning |
 | --- | --- |

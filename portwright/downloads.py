@@ -10,7 +10,7 @@ import zlib
 
 from .frameworks.common import HELPER, INSTALLER, likeness, simple
 from .pe import MACHINES, read_binary
-from .sources import ARM64, OPENER
+from .sources import ARM64, OPENER, receive
 
 BLOCK = 1 << 16
 MAX_DOWNLOAD = 40 << 20
@@ -74,7 +74,7 @@ class RangeFile(io.RawIOBase):
             # A server that ignores the range would send the whole file.
             if response.status != 206:
                 raise ValueError("The server cannot send a part of this file.")
-            data = response.read(end - start)
+            data = receive(response, end - start)
         if len(data) != end - start:
             raise ValueError("The download was cut short.")
         for index in range(first, last + 1):

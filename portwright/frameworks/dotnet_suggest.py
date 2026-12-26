@@ -5,7 +5,7 @@ import re
 
 from ..pe import manifest_opts_in, read_binary
 from ..sources import ARM64
-from .common import plain_name
+from .common import first_steps, plain_name, updates
 from .dotnet import Project, _solution_builds, applies_to_anycpu, framework_state, manifest_path, pinned, publish_command, shared_settings
 
 ANY_CPU = re.compile(r"any ?cpu", re.I)
@@ -108,7 +108,7 @@ def _verify(source, files, project, texts):
 
 def _needs(source, files, project, report):
     """Refuse a change that would leave the app without something it loads today. Returns the references to check by hand."""
-    blocker = next((item for item in report["findings"] if item["level"] == "blocker"), None)
+    blocker = next((item for item in report["findings"] if item["level"] == "blocker"), None) or next(iter(updates(report["findings"])), None)
     if blocker:
         raise ValueError(f"{blocker['title']}. The app works today because it runs emulated. Sort this out first: {blocker['fix']}")
     solutions = {where["path"]: platforms for where, platforms in _solution_builds(source, files, project)}
@@ -263,7 +263,6 @@ def suggest(source, files, report):
         return framework_change(source, set(files), project, report)
     if project.family == "modern" or project.family == "outdated" and report["findings"] and report["route"] != "runtime":
         result = _modern(source, project)
-        if any(item["level"] == "blocker" for item in report["findings"]):
-            result["steps"].insert(0, "Sort out the blockers listed above. The Arm64 app would start, but fail when it needs them.")
+        result["steps"][:0] = first_steps(report["findings"], "Otherwise the Arm64 app starts, but fails when it needs them.")
         return result
     raise ValueError(f"{project.path}: no automatic change for this kind of app. `portwright check` lists the steps.")

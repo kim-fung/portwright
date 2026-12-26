@@ -11,7 +11,7 @@
 
 **Portwright finds the smallest change your Windows app needs to run natively on Windows on Arm, and shows you where to make it.**
 
-Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Rust, Go or Python.
+Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively. Portwright tells you which change yours needs, whether it's written in C++, .NET, Electron, Flutter, Rust, Go or Python.
 
 ## See it work
 
@@ -46,7 +46,7 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 
 ```powershell
 py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.4.0/portwright-0.4.0-py3-none-any.whl'
+$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.5.0/portwright-0.5.0-py3-none-any.whl'
 .\.pw\Scripts\python -m pip install --no-deps $wheel
 $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
 & $pw check C:\src\my-app
@@ -64,6 +64,18 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 
 `check` and `suggest` never run your code or change your files. For a public repository, `check` also looks inside the latest release and the app's Microsoft Store page, because some apps already have an Arm64 version that few people know about.
 
+## Check every build
+
+A build can finish without an error and still give you an x64 app. Add this step after your Windows build in GitHub Actions, and the job stops when the app isn't Arm64 or comes with DLLs that it can't load:
+
+```yaml
+- uses: kim-fung/portwright@v0.5.0
+  with:
+    path: dist/win-arm64
+```
+
+The result also appears on the run's summary page. Nothing leaves the machine that builds your app. [See all settings](docs/inspect.md#use-it-in-github-actions).
+
 ## What it supports
 
 | Your app | `check` | `suggest` |
@@ -71,13 +83,13 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 | C++ with Visual Studio | Yes | Adds ARM64 to projects and solutions |
 | .NET and .NET Framework | Yes | Adds the native setting or `win-arm64` |
 | Electron | Yes | Adds Arm64 to electron-builder |
-| Rust, Tauri, Go, packaged Python, C++ with CMake, Meson or qmake | Preview | Not yet |
+| Flutter, Rust, Tauri, Go, Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
 
 `inspect` works on any Windows app, whatever it's written in. [See what each check covers](docs/quickstart.md#coverage).
 
 ## Does it get it right?
 
-We tested `check` on 26 apps that we hadn't used before, and saved its answers before we looked at the right ones. **It was right for 22 of 26.** A simple rule of thumb gets 18, because many apps only need a build target. Three of the four misses made the job look easier than it is. [See every app and every miss](docs/validation.md).
+We tested `check` on 50 apps that we hadn't used before, and published its answers before we looked at the right ones. **It was right for 38 of 50**, the same as version 0.4.0. A simple rule of thumb gets 35, because many apps only need a build target. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every app and every miss](docs/validation.md).
 
 `suggest` is stricter. If your project files don't show that a change will work, it warns you or stops, and says why. In our last test with real builds, no patch failed without a warning.
 

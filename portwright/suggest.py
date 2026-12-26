@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .check import check_source, choice, render_check, visible
-from .frameworks import cpp_suggest, dotnet_suggest, electron_builder
+from .frameworks import cpp_suggest, dotnet_suggest, electron_builder, workflow_suggest
 from .sources import LocalSource
 
 MAKERS = {"electron": electron_builder.suggest, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
@@ -17,7 +17,15 @@ def _diff(path, before, after):
     return "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
 
 
-def suggest(target: str, app: str | None = None) -> dict:
+def _needs_change(maker, source, report) -> bool:
+    try:
+        maker(source, source.checked, report)
+    except ValueError as error:
+        return "already" not in str(error)
+    return True
+
+
+def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     if not Path(target).is_dir():
         raise ValueError("`suggest` needs a folder on this computer. Clone the repository first.")
     source = LocalSource(Path(target))
@@ -25,10 +33,15 @@ def suggest(target: str, app: str | None = None) -> dict:
     report = check_source(source)
     if not report["app"]:
         raise ValueError("No supported app was found. Run `portwright check` for details.")
+    if ci and report["app"]["id"] == "electron":
+        raise ValueError("Electron apps can build x64 and Arm64 in the same job. Use `suggest` without --ci.")
     maker = MAKERS.get(report["app"]["id"])
-    if maker is None:
-        raise ValueError(f"No automatic change for {report['app']['name']} yet. `portwright check` lists the steps.")
-    result = {"combined_reason": None, "steps": [], **maker(source, source.checked, report)}
+    if ci or not maker:
+        # Other apps set the processor in the build command, so their build job is what has to change.
+        change = workflow_suggest.suggest(source, source.checked, report, unchanged=bool(maker) and _needs_change(maker, source, report))
+    else:
+        change = maker(source, source.checked, report)
+    result = {"combined_reason": None, "steps": [], **change}
     for path, before, after in result.get("edits", ()):
         if path.lower().endswith(("proj", ".manifest", ".slnx")):
             try:

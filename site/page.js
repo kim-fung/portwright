@@ -60,9 +60,13 @@ function choices(result) {
   node.append(place(result, { path: result.app.app }));
   if (!result.other_apps.length) return [node];
   node.append('. Not the right one? Check ');
-  for (const [index, path] of result.other_apps.slice(0, 4).entries()) {
+  const name = (path, parts) => path.split('/').slice(-parts).join('/');
+  const shown = result.other_apps.slice(0, 4);
+  // Many CMake projects have only files called CMakeLists.txt, so add the folder.
+  const parts = new Set(shown.map((path) => name(path, 1))).size < shown.length ? 2 : 1;
+  for (const [index, path] of shown.entries()) {
     if (index) node.append(', ');
-    const button = element('button', path.split('/').pop(), { type: 'button', className: 'plain', title: path });
+    const button = element('button', name(path, parts), { type: 'button', className: 'plain', title: path });
     button.addEventListener('click', () => run({ repository: result.target, app: path }, path));
     node.append(button);
   }

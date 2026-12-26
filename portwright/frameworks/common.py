@@ -1,12 +1,13 @@
 """Rules and helpers shared by every framework."""
 
 import io
+import json
 import posixpath
 import re
 from xml.parsers import expat
 
 from ..pe import read_binary
-from ..sources import ARM64, OTHER_SYSTEM, WINDOWS_WORD
+from ..sources import ARM64, ARM64_ASSET, OTHER_SYSTEM, WINDOWS_WORD
 
 IGNORED = re.compile(r"(^|/)(tests?|__tests__|unittests?|fixtures?|testdata|examples?|samples?|demos?|docs?|benchmarks?)/|\.(test|spec)\.", re.I)
 THIRD_PARTY = re.compile(r"(^|/)(third[_-]?party|3rd[_-]?party|externals?|extern|ext|vendor(ed)?|bundled[_-]\w+|deps|dependencies|submodules|contrib|libs?|libraries)/|(^|/)packages/[^/]+\.\d+\.\d+[^/]*/", re.I)
@@ -19,11 +20,13 @@ X86_CODE = re.compile(r"#\s*include\s*[<\"](imm|emm|xmm|pmm|tmm|smm|nmm|wmm|amm|
 X86_WORDS = ("intrin.h", "_mm", "__asm", "__readgsqword", "__readfsdword", "__cpuid", "_xgetbv", "Rip", "Rsp", "Rax", "Eip", "Esp", "Eax")
 OTHER_SYSTEM_SCRIPT = re.compile(r"linux|macos|darwin|osx|android|freebsd|flatpak|snap|debian|ubuntu", re.I)
 # A processor test in the preprocessor. An include guard such as FAST_SSE_H is not one.
-GUARDED = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b(?![ \t]*\w+_H(PP|XX)?_*[ \t]*$)[^\n]*(?<![a-z])(x86|x64|amd64|m_ix86|ix86|i386|arm|aarch64|neon|s?sse|avx|simd|intel)"
+GUARDED = re.compile(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|elif)\b(?![ \t]*\w+_H(PP|XX)?_*[ \t]*$)[^\n]*(?<![a-z])(x86|x64|amd64|m_ix86|ix86|i386|arm|aarch64|neon|s?sse|avx|simd|intel(?!_?gpu))"
                      r"|sse2neon|simde", re.I | re.M)
 NOT_CODE = re.compile(r"(^[ \t]*#[ \t]*include[^\n]*)|//[^\n]*|/\*.*?(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S | re.M)
 CPU_FILE = re.compile(r"(^|[/_.-])(sse\w*|avx\w*|simd|x64|amd64|x86_64|intrin\w*)([/_.-]|$)", re.I)
 BUILD_OUTPUT = re.compile(r"(^|/)(obj|target|bin/((x64|x86|arm64|any ?cpu)/)?(debug|release)|((x64|x86|win32|arm64)/)?(debug|release))/", re.I)
+CPU_FOLDER = re.compile(r"(^|.*/)(sse\w*|avx\w*|x86(_64)?|x64|amd64|intel)/", re.I)
+ARM_FOLDER = re.compile(r"(neon|arm\w*|aarch64)/", re.I)
 MAX_NATIVE_READ = 8_000_000
 MAX_XML = 1_000_000
 # Stands for the top folder of the repository in a value that was worked out from $(MSBuildThisFileDirectory).
@@ -148,6 +151,17 @@ def finding(code: str, level: str, title: str, fix: str = "", where=(), needs: s
     return {"code": code, "level": level, "title": title, "fix": fix, "needs": needs, "evidence": list(where)}
 
 
+def updates(findings) -> list[dict]:
+    """Packages that have to change for an Arm64 build. Unlike a blocker, each one has a version or a replacement that works."""
+    return [item for item in findings if item["level"] == "action" and item["needs"] == "dependency"]
+
+
+def first_steps(findings, effect) -> list[str]:
+    """What to do before the change that `suggest` writes. `effect` says what happens otherwise."""
+    waiting = [f"Sort out the blockers listed above. {effect}"] if any(item["level"] == "blocker" for item in findings) else []
+    return waiting + ([f"Make the package changes listed above. {effect}"] if updates(findings) else [])
+
+
 def technology(identifier, name, support, projects=(), targets=(), findings=(), **extra) -> dict:
     return {"id": identifier, "name": name, "support": support, "projects": list(projects), "targets": list(targets),
             "findings": list(findings), "limits": [], **extra}
@@ -243,6 +257,20 @@ CONDITION = re.compile(r"\s*(-\s*)?(els)?if\b", re.I)
 BUILDS = re.compile(r"\b(dotnet|msbuild|cargo|cmake|pyinstaller|nuitka|cx_freeze|electron-builder|electron-forge|tauri|devenv|ninja|nmake|vcvars\w*|DotNet(Core)?(Publish|Build)|ISCC|vswhere)\b", re.I)
 
 
+CALLED = re.compile(r"\s*uses:\s*[\"']?\./(\.github/workflows/[\w.-]+\.ya?ml)")
+
+
+def _called(source, files, lines) -> list[str]:
+    """The lines of the workflows that these lines call, and of the ones that those call."""
+    found, seen = list(lines), set()
+    for line in found:
+        match = CALLED.match(line)
+        if match and match[1] in files and match[1] not in seen and len(seen) < 20:
+            seen.add(match[1])
+            found += source.read(match[1]).splitlines()
+    return found[len(lines):]
+
+
 def arm_runner_jobs(source, files, build) -> list[dict]:
     """Workflow jobs that run on a Windows Arm64 machine and have a line that matches `build`."""
     found = []
@@ -257,8 +285,10 @@ def arm_runner_jobs(source, files, build) -> list[dict]:
         for number, line in [*enumerate(lines[start:], start + 1), (0, "  end:")]:
             if re.match(r" {1,4}[\w-]+:\s*(#.*)?$", line) and len(line) - len(line.lstrip()) <= (job[0][2] if job else 4):
                 runner = next((item for item in job if ARM_RUNNER.search(item[1]) and item[0] not in excluded and not is_comment(item[1])), None)
-                steps = [item[1] for item in job if build.search(item[1]) and not is_comment(item[1]) and not re.match(r"\s*(-\s*)?name:", item[1])]
-                if runner and steps and (not any(re.search(X64_WORD, step, re.I) for step in steps) or any(ARM64.search(step) for step in steps)):
+                called = _called(source, files, [item[1] for item in job]) if runner else []
+                steps = [line for line in [*(item[1] for item in job), *called] if build.search(line) and not is_comment(line) and not re.match(r"\s*(-\s*)?name:", line)]
+                named = any(ARM64.search(line) or ARM_RUNNER.search(line) for line in called if not is_comment(line))
+                if runner and steps and (named or not any(re.search(X64_WORD, step, re.I) for step in steps) or any(ARM64.search(step) for step in steps)):
                     found.append(evidence(path, *runner[:2]))
                 job = []
             job.append((number, line, len(line) - len(line.lstrip())))
@@ -268,7 +298,8 @@ def arm_runner_jobs(source, files, build) -> list[dict]:
 def build_lines(source, files, pattern) -> list[dict]:
     """Script lines that really build something the pattern names, or list it for a build. Naming it is not enough."""
     found, scripts = [], {}
-    for item in script_lines(source, files, pattern):
+    # A bundled library's own build files say nothing about the app.
+    for item in script_lines(source, [path for path in files if not THIRD_PARTY.search(path)], pattern):
         path = item["path"]
         if path not in scripts:
             text = source.read(path)
@@ -392,7 +423,10 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
         if match:
             number = code.count("\n", 0, match.start()) + 1
             entry = evidence(path, number, text.split("\n")[number - 1])
-            (guarded if GUARDED.search(code) else open_code).append(entry)
+            folder = CPU_FOLDER.match(path)
+            # A library that keeps each processor in a folder of its own picks the right one when it is built.
+            beside = folder and any(item.startswith(folder[1]) and ARM_FOLDER.match(item, len(folder[1])) for item in names)
+            (guarded if beside or GUARDED.search(code) else open_code).append(entry)
     result = []
     own = [item for item in open_code if not THIRD_PARTY.search(item["path"])]
     other = [item for item in open_code if THIRD_PARTY.search(item["path"])]
@@ -422,7 +456,15 @@ DOWNLOAD_SCRIPT = re.compile(r"^(scripts?|build|tools?|ci|packaging|installer|di
 RELEASES = re.compile(r"github\.com/([\w.-]+/[\w.-]+?)/releases|(?:--repo|-R)[ =][\"']?([\w.-]+/[\w.-]+)|repos/([\w.-]+/[\w.-]+)/releases|^\s*repo(?:sitory)?:\s*[\"']?([\w.-]+/[\w.-]+)", re.I)
 # Names of files that an app is built with or loads. Other downloads are often separate programs, which can run emulated.
 LINKED = re.compile(r"(?<![a-z])(deps|dependencies|runtimes?|libs?|libraries|gtk\d?|qt\d?|bundle|prebuil[td]s?|dlls?|devel?|shared|third[-_]?party)(?![a-z])", re.I)
+PYTHON_LIBRARY = re.compile(r"/(lib(?!re)|py)\w|[-_.]py$", re.I)
 MAX_RELEASES = 5
+# A list of files for each system, with one for Windows x64.
+PLATFORM_LIST = re.compile(r"(^|/)[\w.-]*(lock|binar(y|ies)|manifest|checksums?|sources?|platforms?|artifacts?|prebuil[td]s?|downloads?|deps|dependencies|tools)[\w.-]*\.json$", re.I)
+X64_KEY = re.compile(r"[\"'](win(dows|32)?[-_]?(x64|x86_64|amd64))[\"']\s*:", re.I)
+ARM64_KEY = re.compile(r"[\"']win(dows|32)?[-_]?(arm64|aarch64)[\"']\s*:", re.I)
+OTHER_ARM64_KEY = re.compile(r"[\"'](darwin|mac(os)?|osx|linux)[-_]?(arm64|aarch64)[\"']\s*:", re.I)
+# An address that ends in the middle of a string and goes on in the next line.
+UNFINISHED = re.compile(r"/[\"'][ \t]*[+\\]?[ \t]*$")
 
 
 def _family(name):
@@ -437,27 +479,69 @@ def _arm64_files(source, repositories) -> dict:
     for url, releases in source.look_up(list(urls)).items():
         names = [asset.get("name", "") for item in releases if isinstance(item, dict) for asset in item.get("assets") or []] if isinstance(releases, list) else []
         if names:
-            found[urls[url]] = [name for name in names if ARM64.search(name) and (WINDOWS_WORD.search(name) or not OTHER_SYSTEM.search(name))]
+            found[urls[url]] = [name for name in names if ARM64_ASSET.search(name) and (WINDOWS_WORD.search(name) or not OTHER_SYSTEM.search(name))]
     return found
 
 
-def download_findings(source, files, name="", electron=False) -> list[dict]:
+def _platform_lists(source, files, own) -> tuple[list[dict], list[dict]]:
+    """JSON files that say where to get a part for each system, and have Arm64 for other systems only. The second list holds parts that may well have an Arm64 version."""
+    missing, maybe = [], []
+
+    def walk(value, around):
+        if not isinstance(value, dict):
+            return
+        keys = [f'"{key}":' for key in value]
+        around = [*around[-3:], " ".join(item for item in value.values() if isinstance(item, str))]
+        near = " ".join(around)
+        if any(map(X64_KEY.match, keys)) and any(map(OTHER_ARM64_KEY.match, keys)) and not any(map(ARM64_KEY.match, keys)):
+            entry = json.dumps(next(item for key, item in value.items() if X64_KEY.match(f'"{key}":')))
+            address = re.search(r"github\.com/([\w.-]+/[\w.-]+)", f"{entry} {near}")
+            # A program of its own can run emulated. The app loads everything else.
+            separate = re.search(r"\.exe\b", entry, re.I) or BUILD_TOOL.search(entry) or "registry.npmjs.org" in f"{entry} {near}"
+            parts.append((address[1].lower().removesuffix(".git") if address else None, "://" in f"{entry} {near}" and not separate))
+        for item in value.values():
+            walk(item, around)
+    for path in [path for path in files if PLATFORM_LIST.search(path) and not THIRD_PARTY.search(path) and source.sizes.get(path, 0) < 200_000 and not path.endswith("package-lock.json")][:20]:
+        text = source.read(path)
+        match = X64_KEY.search(text)
+        # A list of the project's own downloads says nothing about a part.
+        mine = own and f"github.com/{own}/" in text.lower() or re.search(r"[\"']signature[\"']\s*:", text)
+        if not match or "://" not in text or mine:
+            continue
+        parts = []
+        try:
+            walk(json.loads(text), [])
+        except (ValueError, RecursionError):
+            continue
+        ready = _arm64_files(source, {project for project, _ in parts if project})
+        # Its own releases show whether a project has one. For another website, the list is all there is to go by.
+        gone = any(loaded and (not project or ready.get(project) == []) for project, loaded in parts)
+        if parts:
+            (missing if gone else maybe).append(at(path, text, match[0]))
+    return missing, maybe
+
+
+def download_findings(source, files, name="", kind="") -> list[dict]:
     """Files for x64 or x86 PCs that a build script downloads. An app that ships or links one needs the Arm64 version."""
-    found, tables = [], []
+    found, electron = [], kind == "electron"
     own = getattr(source, "repository", "").lower()
+    tables, listed = _platform_lists(source, files, own)
     paths = [path for path in files if SCRIPTS.search(path) and not OTHER_SYSTEM_SCRIPT.search(path.rsplit("/", 1)[-1])]
     paths += [path for path in files if DOWNLOAD_SCRIPT.search(path) and path not in paths and source.sizes.get(path, 0) < 200_000
               and not OTHER_SYSTEM_SCRIPT.search(path.rsplit("/", 1)[-1])][:25]
+    if kind == "python":
+        # An app that runs from source often gets its libraries when it starts.
+        paths += sorted((path for path in files if path.endswith(".py") and path.count("/") <= 1 and path not in paths and source.sizes.get(path, 0) < 200_000), key=lambda path: (path.count("/"), path))[:40]
     paths += [path for path in files if re.search(r"(^|/)CMakeLists\.txt$|\.cmake$", path) and not THIRD_PARTY.search(path) and source.sizes.get(path, 0) < 200_000][:80]
     source.prefetch(paths)
     for path in paths:
         text = source.read(path)
-        if not DOWNLOADS.search(text):
+        if not DOWNLOADS.search(text) and not (kind == "python" and "/releases/download/" in text):
             continue
         lines, project = text.splitlines(), None
         # Other npm packages often download the project's own program this way. Nobody installs an Electron app from npm.
         if electron and re.search(r"[\"']win32-x64[\"']\s*:", text) and not re.search(r"[\"']win32-arm64[\"']\s*:", text) and re.search(r"[\"'](darwin|linux)-arm64[\"']\s*:", text):
-            tables.append(at(path, text, re.search(r"[\"']win32-x64[\"']\s*:", text)[0]))
+            (listed if re.search(r"\.exe\b", text, re.I) else tables).append(at(path, text, re.search(r"[\"']win32-x64[\"']\s*:", text)[0]))
         for number, line in enumerate(lines, 1):
             address = RELEASES.search(line)
             project = next(filter(None, address.groups())).lower().removesuffix(".git") if address else None if "://" in line else project
@@ -466,7 +550,8 @@ def download_findings(source, files, name="", electron=False) -> list[dict]:
                 continue
             named = re.split(r"[/=]", match[0])[-1]
             # An address, the target of a download command, or a variable that holds nothing but the file name.
-            if not ("://" in match[0] or DOWNLOADS.search(line) or re.fullmatch(rf"\s*(\$|set |const |let )?[\w:]+\s*[=:]\s*[\"']?{re.escape(named)}[\"']?;?\s*", line, re.I)):
+            goes_on = number > 1 and "://" in lines[number - 2] and UNFINISHED.search(lines[number - 2].rstrip())
+            if not (goes_on or "://" in match[0] or DOWNLOADS.search(line) or re.fullmatch(rf"\s*(\$|set |const |let )?[\w:]+\s*[=:]\s*[\"']?{re.escape(named)}[\"']?;?\s*", line, re.I)):
                 continue
             # Skip the app's own downloads, and files that the script also gets for Arm64.
             if BUILD_TOOL.search(named) or OTHER_SYSTEM.search(named) and not WINDOWS_WORD.search(named) or re.sub(X64_WORD, "arm64", named, flags=re.I).lower() in text.lower():
@@ -479,27 +564,98 @@ def download_findings(source, files, name="", electron=False) -> list[dict]:
     for project, named, where in found:
         ready = published.get(project)
         same = [item for item in ready or [] if _family(item) == _family(named)]
-        if same or ready and "$" in named:
+        if same or ready and re.search(r"[${]", named):
             result.append(finding("arm64-download", "review", f"{project} also publishes an Arm64 version of a file that the build downloads",
                                   f"Use {(same or ready)[0]} for the Arm64 build.", [where], "dependency"))
-        elif ready == [] and LINKED.search(f"{where['excerpt']} {project}"):
+        elif ready == [] and (LINKED.search(f"{where['excerpt']} {project}") or kind == "python" and PYTHON_LIBRARY.search(project)):
             result.append(finding("download-without-arm64", "blocker", f"{project} publishes no Windows Arm64 version of a file that the build needs",
                                   f"The build downloads {named}. Ask its maintainers for an Arm64 version, build one yourself, or get the same libraries from another source.", [where], "dependency"))
         else:
             unknown.append(where)
     if tables:
-        result.append(finding("download-without-arm64", "blocker", "The install script has no Windows Arm64 version of a file that it downloads",
+        result.append(finding("download-without-arm64", "blocker", "A list of downloads has no Windows Arm64 version of a file",
                               "Its list names Arm64 for other systems only. Build and publish the Windows Arm64 version first.", tables, "dependency"))
+    if listed:
+        result.append(finding("listed-downloads", "review", "A list of downloads has Arm64 files for other systems, but not for Windows",
+                              "Look for a Windows Arm64 version of each one, and add it to the list.", listed, "dependency"))
     if unknown:
         result.append(finding("x64-download", "review", f"The build downloads {count(len(unknown), 'file', 'files')} for x64 or x86 PCs",
                               "If the app ships or links one, it needs the Arm64 version. A separate EXE can run emulated.", unknown, "dependency"))
     return list({item["title"]: item for item in result}.values())
 
 
+# Libraries that only work with their own kernel driver, where they come from, a word that every use of them has, and how a project uses them.
+DRIVER_LIBRARIES = {"WinDivert": ("basil00/windivert", "divert", re.compile(r"#\s*include\s*[<\"][^>\"\n]*windivert\.h|-lWinDivert\b|\bWinDivert\.lib\b|^[ \t]*[\"']?pydivert\b|\bname = \"windivert(-sys)?\"|/(divert-go|windivert-go|godivert)\b(?![^\n]*// indirect)", re.I | re.M))}
+CRATE = r"^{0}(-sys)?(\.\w+)*[ \t]*=|^\[[^\]\n]*dependencies\.{0}(-sys)?\]"
+
+
+def _own_crate(source, files, name, lock) -> bool:
+    """Whether a Cargo.toml next to this lock file asks for the crate itself, also on Arm64."""
+    manifests = [path for path in files if path.startswith(lock[:-len("Cargo.lock")]) and path.rsplit("/", 1)[-1] == "Cargo.toml" and not THIRD_PARTY.search(path)][:80]
+    source.prefetch(manifests)
+    for path in manifests:
+        text = source.read(path)
+        for match in re.finditer(CRATE.format(name.lower()), text, re.M):
+            section = text[text.rfind("\n[", 0, match.end()) + 1:].split("\n")[0]
+            if "target_arch" not in section or "aarch64" in section:
+                return True
+    return False
+
+
+def _for_another(lines, number) -> bool:
+    """Whether another package asks for the one in this line, by the comments that pip-compile and uv write."""
+    said = lines[number - 1].partition("#")[2]
+    for line in lines[number:number + 20]:
+        if not line.lstrip().startswith("#"):
+            break
+        said += line
+    return bool(re.search(r"\bvia\b", said)) and not re.search(r"-r |pyproject\.toml|setup\.(py|cfg)", said)
+
+
+def driver_library_findings(source, files) -> list[dict]:
+    """Libraries that need a driver which nobody has published for Arm64. Emulation does not help, because Windows cannot emulate drivers."""
+    paths = [path for path in files if not THIRD_PARTY.search(path) and (
+        re.search(r"(^|/)(Makefile[^/]*|CMakeLists\.txt|Cargo\.lock|go\.mod|requirements[^/]*\.txt|pyproject\.toml|[^/]+\.(vcxproj|cmake|mk))$", path, re.I)
+        or CPP.search(path) and (not source.remote or path in getattr(source, "cache", ()))) and source.sizes.get(path, 0) < 1_000_000]
+    source.prefetch(paths)
+    found = []
+    for name, (project, word, pattern) in DRIVER_LIBRARIES.items():
+        where, sure = [], []
+        for path in paths:
+            text = source.read(path)
+            lines = text.splitlines() if word in text.lower() else []
+            comment = ("//", "/*", "*") if CPP.search(path) else ("#",)
+            number = next((number for number, line in enumerate(lines, 1) if word in line.lower() and pattern.search(line) and not line.lstrip().startswith(comment)), None)
+            if number:
+                where.append(evidence(path, number, lines[number - 1]))
+                # These files also list what other packages use, sometimes on other systems and processors only.
+                if _own_crate(source, files, name, path) if path.endswith("Cargo.lock") else not (path.endswith(".txt") and _for_another(lines, number)):
+                    sure.append(where[-1])
+        if not where or _arm64_files(source, {project}).get(project):
+            continue
+        if sure:
+            found.append(finding("driver-without-arm64", "blocker", f"{name} has no Arm64 driver",
+                                 "Windows on Arm cannot emulate drivers, so this part does not work in the x64 app either. Ask its maintainers for a signed Arm64 driver, or offer the app without the features that use it.", sure, "dependency"))
+        else:
+            found.append(finding("driver-without-arm64", "review", f"A package that the app uses can bring {name}, which has no Arm64 driver",
+                                 "Windows on Arm cannot emulate drivers. Find out if that package uses it on Arm64 too, and what stops working without it.", where, "dependency"))
+    return found
+
+
+PACKAGE_RULES = re.compile(r"\.(wxs|wxi)$|appx_?manifest[^/]*(\.xml(\.in)?)?$", re.I)
+X64_RULE = re.compile(r"<\?\s*(else)?if\b[^?]*=\s*\"?(x64|amd64)\b|\bProcessorArchitecture\s*=\s*\"x64\"", re.I)
+
+
 def installer_findings(source, files) -> list[dict]:
-    """Installers that refuse Windows on Arm, or that list x64 files by name."""
-    found, named = [], []
+    """Installers that refuse Windows on Arm, list x64 files by name, or have rules only for x64."""
+    found, named, ruled = [], [], []
+    # One installer can be split over several files, so a rule for Arm64 in any file of a folder counts for all of them.
+    packages = [path for path in files if PACKAGE_RULES.search(path) and source.sizes.get(path, 0) < 1_000_000 and not THIRD_PARTY.search(path)]
+    ready = {posixpath.dirname(path) for path in packages if "arm64" in source.read(path).lower()}
     for path in files:
+        if path in packages and posixpath.dirname(path) not in ready:
+            ruled += [evidence(path, number, line) for number, line in enumerate(source.read(path).splitlines(), 1)
+                      if X64_RULE.search(line) and not is_comment(line)][:1]
         if path.lower().endswith((".wxs", ".iss", ".nsi")) and source.sizes.get(path, 0) < 1_000_000:
             for number, line in enumerate(source.read(path).splitlines(), 1):
                 if re.search(r"(?<![a-z0-9])(x64|amd64|win64)(?![a-z0-9])[\w.-]*\.(dll|exe|sys)\b", line, re.I) and not is_comment(line):
@@ -514,6 +670,9 @@ def installer_findings(source, files) -> list[dict]:
     if named:
         result.append(finding("installer-x64-files", "review", "The installer lists x64 files by name",
                               "An Arm64 installer needs the Arm64 version of each one.", named, "delivery"))
+    if ruled:
+        result.append(finding("installer-x64-rules", "review", "The installer knows x64 but not Arm64",
+                              "Add the same rules for arm64. Without them, an Arm64 installer can use the x86 settings or be marked as x64.", ruled, "delivery"))
     if not found:
         return result
     return [*result, finding("installer-refuses-arm", "action", "The installer refuses to run on Windows on Arm",

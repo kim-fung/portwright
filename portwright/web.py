@@ -12,7 +12,7 @@ from .inspection import describe, inspect_package, label
 from .sources import MAX_FILE, GitHubSource
 
 # Files that most checks read. Asking for them together keeps the number of steps low.
-LIKELY = re.compile(r"(^|/)(package\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.(toml|lock)|go\.mod|\.?goreleaser[^/]*|meson\.build|CMakeLists\.txt|CMakePresets\.json|"
+LIKELY = re.compile(r"(^|/)(pubspec\.(yaml|lock)|generated_plugins\.cmake|package\.json|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.(toml|lock)|go\.mod|\.?goreleaser[^/]*|meson\.build|CMakeLists\.txt|CMakePresets\.json|"
                     r"packages\.config|Directory\.(Build|Packages)\.(props|targets)|pyproject\.toml|requirements[^/]*\.txt|setup\.py|"
                     r"electron-builder[^/]*|forge\.config\.\w+|\.github/workflows/[^/]+|[^/]+\.(vcxproj|csproj|vbproj|fsproj|sln|slnx|iss|cmd|bat|ps1|pubxml|spec))$", re.I)
 MAX_LIKELY, MAX_CODE = 300, 400
@@ -51,11 +51,11 @@ class WebSource(GitHubSource):
         if missing:
             raise Needed(missing)
 
-    def look_up(self, urls):
+    def look_up(self, urls, raw=False):
         missing = [url for url in urls if url not in self.responses]
         if missing:
             raise Needed(missing, optional=True)
-        return super().look_up(urls)
+        return super().look_up(urls, raw)
 
     def load_all(self):
         code = [path for path in source_files(self) if CPP.search(path)]

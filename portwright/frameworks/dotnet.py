@@ -285,7 +285,7 @@ def _package_findings(packages, used):
                                       f"The newest version had none when checked on {CHECKED}. Find a replacement, build it yourself, or ask its maintainers.{NOTES.get(key, '')}{note}",
                                       [where], "dependency"))
             elif current and current < _version(first):
-                result.append(finding("package-too-old", level, f"{package} {version} has no Windows Arm64 files",
+                result.append(finding("package-too-old", "action" if level == "blocker" else level, f"{package} {version} has no Windows Arm64 files",
                                       f"Update it to {first} or later.{NOTES.get(key, '')}{note}", [where], "dependency"))
         elif named and not re.search(r"arm64|linux|osx|macos", key) and re.sub(r"x64|x86_64|x86|win64", "arm64", key) not in packages:
             result.append(finding("x64-only-package", "review" if condition else level, f"{package} is named for {named[1]} only",

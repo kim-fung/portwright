@@ -32,7 +32,7 @@ class PublicSource(LocalSource):
                                                      for name, data in (assets or {}).items()]} if assets is not None else None
         self.files_by_name = assets or {}
 
-    def look_up(self, urls):
+    def look_up(self, urls, raw=False):
         self.asked += urls
         return {url: self.answers[url] for url in urls if url in self.answers}
 
@@ -304,8 +304,8 @@ class LookupTests(unittest.TestCase):
 
         with patch.object(source, '_open', side_effect=answer), patch.object(source, '_api', return_value={'content': 'e30='}), patch.object(sources.time, 'sleep'):
             self.assertEqual((source.read('a'), source.read('b')), ('{}', '{}'))
-        # Two tries for each file, and one download of everything.
-        self.assertEqual((len(asked), sum('codeload' in url for url in asked)), (5, 1))
+        # Four tries for each file, and one download of everything.
+        self.assertEqual((len(asked), sum('codeload' in url for url in asked)), (9, 1))
 
     def test_release_with_windows_files_is_found(self):
         def release(tag, name, preview=False):

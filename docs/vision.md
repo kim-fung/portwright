@@ -20,7 +20,7 @@ Windows on Arm PCs can run most x64 apps through emulation. A native app skips t
 
 ## What it covers
 
-C++ with Visual Studio, .NET and Electron have checks and patches. Rust, Go, packaged Python and C++ apps with CMake or other build systems have checks in preview. Portwright is only for Windows on Arm. It does not port apps to macOS or Linux.
+C++ with Visual Studio, .NET and Electron have checks and patches. Flutter, Rust, Go, Python and C++ apps with CMake or other build systems have checks in preview. Portwright is only for Windows on Arm. It does not port apps to macOS or Linux.
 
 ## Where it's going
 

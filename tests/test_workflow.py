@@ -290,6 +290,16 @@ class WorkflowTests(unittest.TestCase):
                 lines, _ = self.added(self.steps_job('run: cmake .', *(upload.format(f'app{number}', path) for number, path in enumerate(paths))))
                 self.assertEqual(sum('kim-fung/portwright@' in line for line in lines), wanted)
 
+    def test_installation_in_windows_powershell(self):
+        lines, _ = self.added(self.steps_job('run: |\n          pip install x\n          pytest\n        shell: powershell', 'run: cmake .'))
+        self.assertIn('          if ($LASTEXITCODE) { exit $LASTEXITCODE }', lines)
+
+    def test_actions_that_github_switched_off(self):
+        for version, warned in (('v2', True), ('v3.1.0', True), ('v4', False), ('v7', False)):
+            with self.subTest(version=version):
+                _, steps = self.added(self.steps_job('run: cmake .', f'uses: actions/upload-artifact@{version}\n        with:\n          name: app\n          path: app'))
+                self.assertEqual(any('switched off' in step for step in steps), warned)
+
     def test_signing_is_pointed_out(self):
         self.assertTrue(any('also signs' in step for step in self.added(self.steps_job('run: cmake .', 'run: signtool sign /a app.exe'))[1]))
 

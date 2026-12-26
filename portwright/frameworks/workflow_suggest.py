@@ -63,6 +63,8 @@ FLUTTER = (3, 44)
 PYTHON = 11
 # A command that installs something and reports a failure with its exit code. Chocolatey also uses other codes when it succeeds.
 INSTALLS = re.compile(r"(?!.*\bnuget add\b)\s*(?:&\s*)?(?:(?:python[\d.]*|py)(?:\.exe)?(?: -[\d.]+)? -m )?(?:pip3?|uv|npm|pnpm|yarn|vcpkg|conan|gem|dotnet|cargo)(?:\.exe|\.cmd)?\s(?:[^|;&]*\s)?(?:install|ci|sync|restore|add)\b[^|;&]*$", re.I)
+# GitHub stops a job that uses these before its first step.
+OFF = re.compile(r"\buses:\s*[\"']?(actions/(?:upload|download)-artifact@v[1-3])(?![\w-])")
 SIGNS = re.compile(r"\bsigntool\b.*\bsign\b|trusted-signing|submit-signing-request|azuresigntool|code-?sign", re.I)
 # What makes an app, and not only a library or its tests.
 APP = re.compile(r"dotnet publish|msbuild|iscc|makensis|vpk pack|\bwix\b|candle|compress-archive|\b7z\b|createdump|build[\w-]*\.(ps1|bat|cmd|py|sh)", re.I)
@@ -269,7 +271,7 @@ def _stopping(block, lines):
         step = block[first:last]
         run = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?run:\s*\|[+-]?\s*$", line)), None)
         shell = _value(step, "shell") or (shells[-1] if shells else "pwsh")
-        if run is None or shell.strip("\"'") != "pwsh":
+        if run is None or shell.strip("\"'") not in ("pwsh", "powershell"):
             continue
         end = _end(step, run, len(step), _indent(step[run]) + (2 if step[run].lstrip().startswith("- ") else 0))
         commands = [line for line in step[run + 1:end] if line.strip() and not _comment(line)]
@@ -782,6 +784,9 @@ def _copy_job(source, files, lines, name, first, last):
     if re.search(r"^\s*[\w-]+:\s*write\b|secrets\.(?!GITHUB_TOKEN)", "\n".join(_code(copy)), re.M):
         steps.append(f"The copy has the same permissions and secrets as {name}. Remove the ones that it doesn't need.")
     signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
+    off = next((match[1] for line in _code(copy) if (match := OFF.search(line))), None)
+    if off:
+        steps.append(f"The job uses {off}, which GitHub has switched off, so neither the original nor the copy can run. Update it to v4 or later first. Its artifacts need different names, so read the notes of that version.")
     if signing:
         steps.append(f"The copy also signs, in {', '.join(f'`{title}`' for title in signing[:3])}. Leave that out while you only try the build.")
     if borrowed:

@@ -145,6 +145,7 @@ class CodeTests(Base):
             # A test in two lines.
             ('#if defined(_WIN32) && \\\n    (defined(_M_X64) || defined(_M_IX86))\n' + use + '#endif\n', 'add-target'),
             ('#if defined(_WIN32) && \\\r\n    defined(_M_X64)\r\n' + use + '#endif\r\n', 'add-target'),
+            ('#if defined(_WIN32) && \\\n    defined(_M_X64)\n#define FAST\n#endif\n#ifdef FAST\n' + use + '#endif\n', 'add-target'),
             # This name stands for Windows, not for a processor.
             ('#ifdef _WIN32\n#define WINDOWS_CLOCK\n#endif\n#ifdef WINDOWS_CLOCK\n' + use + '#endif\n', 'code'),
             # A macro counts where it is used.
@@ -238,6 +239,18 @@ class SubmoduleTests(Base):
         source.truncated, source.blobs, source.cache = False, {'main.c': '1', 'left-out.c': '2'}, {}
         source._open = lambda *_: data.getvalue()
         self.assertEqual((source.load_all(), source.load_all(), list(source.cache)), (True, True, ['main.c']))
+
+    def test_code_file_that_cannot_be_downloaded(self):
+        self.write('CMakeLists.txt', CMAKE.format('app'))
+        self.write('main.cpp', 'int main() { return (int)__rdtsc(); }')
+        self.write('gone.cpp', 'int x;')
+        source = PublicSource(self.root)
+        source.read_bytes = lambda name, read=source.read_bytes: (_ for _ in ()).throw(ValueError(name)) if name == 'gone.cpp' else read(name)
+        source.prefetch = lambda names: [source.read_bytes(name) for name in names]
+        with patch('portwright.check.open_source', return_value=source):
+            report = check('owner/sample')
+        self.assertEqual(report['route'], 'code')
+        self.assertIn('1 of 2 C/C++ files were read', ' '.join(report['limits']))
 
     def test_unreadable_submodules(self):
         for modules in ('', '[submodule "bin"]\n\tpath = deps/bin\n', '[submodule "bin"]\n\tpath = deps/bin\n\turl = https://example.com/other/bin\n'):

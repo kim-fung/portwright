@@ -437,11 +437,11 @@ def _open_code(code):
     """The first x86 code that Windows compiles without any processor check around it. A check somewhere else in the file does not help it."""
     if re.search(r"sse2neon|simde", code, re.I):
         return None
+    # A test can go on in the next line. Keep the length, so that positions stay the same.
+    code = re.sub(r"^[ \t]*#[ \t]*(?:el)?if(?:[^\n]*\\\r?\n)+", lambda match: re.sub(r"\\\r?\n", lambda end: " " * len(end[0]), match[0]), code, flags=re.M)
     # A name that the file defines without testing for a processor anywhere is not a processor check either.
     plain = set() if GUARDED.search(code) else set(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", code, re.M))
     branches, offset, macro = [], 0, False
-    # A test can go on in the next line. Keep the length, so that positions stay the same.
-    code = re.sub(r"^[ \t]*#[ \t]*(?:el)?if(?:[^\n]*\\\r?\n)+", lambda match: re.sub(r"\\\r?\n", lambda end: " " * len(end[0]), match[0]), code, flags=re.M)
     for line in code.split("\n"):
         match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif|define)\b(.*)", line)
         word = match[1] if match else ""
@@ -468,8 +468,19 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
         return source.x86_code
     names = [path for path in files if CPP.search(path)]
     chosen = names[:6000] if not names or source.load_all() else [path for path in names if CPU_FILE.search(path)][:25]
-    source.prefetch(chosen)
-    source.code_files = chosen
+    readable = []
+    try:
+        source.prefetch(chosen)
+        readable = chosen
+    except (ValueError, LookupError, OSError):
+        # One file that cannot be downloaded is no reason to stop.
+        for path in chosen:
+            try:
+                source.read_bytes(path)
+                readable.append(path)
+            except (ValueError, LookupError, OSError):
+                continue
+    source.code_files = chosen = readable
     open_code, guarded = [], []
     for path in chosen:
         if source.sizes.get(path, 0) > 2_000_000:
@@ -507,7 +518,7 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
                               "Confirm that Arm64 has a working path. An x64-only branch can leave a function missing.", guarded))
     coverage = f"{len(chosen)} of {len(names)} C/C++ files were read"
     if len(chosen) < min(len(names), 6000):
-        coverage += ", chosen by name. Check a local copy to scan them all"
+        coverage += ". Check a local copy to scan them all"
     source.x86_code = result, coverage
     return source.x86_code
 

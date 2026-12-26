@@ -212,6 +212,10 @@ class WorkflowTests(unittest.TestCase):
                 _, steps = self.added(self.steps_job(f'run: {command}', 'run: cmake .'))
                 self.assertEqual(any('MSB8020' in step for step in steps), warned)
 
+    def test_visual_studio_component(self):
+        lines, _ = self.added(self.steps_job('run: cmake .', 'run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64'))
+        self.assertEqual(lines[-1].strip(), '- run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64')
+
     def test_recipe_for_both(self):
         self.write('app.x64.spec', '')
         lines, _ = self.added(self.steps_job('run: pyinstaller app.x64.spec', 'run: 7z a app-x64.zip dist'))

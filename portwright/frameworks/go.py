@@ -2,7 +2,7 @@
 
 import re
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, evidence, finding, is_comment, likeness, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, evidence, finding, is_comment, likeness, shipped, simple, technology
 
 ARM = re.compile(r"GOOS=[\"']?windows\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
 IGNORED_PAIR = re.compile(r"-\s*goos:\s*[\"']?windows[\"']?\s+goarch:\s*[\"']?arm64|-\s*goarch:\s*[\"']?arm64[\"']?\s+goos:\s*[\"']?windows", re.I)
@@ -74,9 +74,12 @@ def assess(source, files, repository_name=""):
         return technology("go", "Go", "preview", modules, app=None)
     shells = {path.rpartition("/")[0] for path in files if path.rsplit("/", 1)[-1] == "wails.json"}
 
+    name = re.search(r"^module\s+(\S+)", source.read("go.mod"), re.M) if "go.mod" in modules else None
+    module = simple(re.sub(r"/v\d+$", "", name[1]).rpartition("/")[2]) if name else ""
+
     def score(path):
         folder = path.rpartition("/")[0]
-        return folder in shells, likeness(wanted, {simple(folder.rpartition("/")[2])}) == 1 or not folder, not HELPER.search(folder), -path.count("/")
+        return shipped(source, {simple(folder.rpartition("/")[2]) or module}), folder in shells, likeness(wanted, {simple(folder.rpartition("/")[2])}) == 1 or not folder, not HELPER.search(folder), -path.count("/")
 
     main = choose(source, programs, lambda path: path, score)
     wails = main.rpartition("/")[0] in shells
@@ -111,4 +114,4 @@ def assess(source, files, repository_name=""):
         findings.append(finding("cgo", "review", f"{count(len(c_files), 'place uses', 'places use')} C code from Go",
                                 "Building it for Arm64 needs a C compiler for Windows Arm64, such as llvm-mingw, and Arm64 versions of the C libraries.", c_files, "dependency"))
     return technology("go", "Go (Wails)" if wails else "Go", "preview", [main, *(path for path in programs if path != main)], targets, findings,
-                      app=main, desktop=wails, program=True, shell=wails)
+                      app=main, desktop=wails, program=True, shell=wails, shipped=score(main)[0])

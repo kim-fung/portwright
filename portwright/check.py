@@ -45,14 +45,20 @@ def choice(source, app):
     return next((name for name in source.files if name.casefold() == path.casefold()), path)
 
 
-def _primary(technologies, files):
-    """Choose the technology that builds the app, judged by how much of the code it owns."""
+def _primary(technologies, files, inside=None):
+    """Choose the technology that builds the app: what the release contains, or else how much of the code it owns."""
+    made_with = (inside or {}).get("made_with")
+
     def weight(item):
         share = sum(bool(re.search(LANGUAGES[item["id"]], path, re.I)) for path in files) / max(len(files), 1)
         # A desktop shell is the app even when most of the code is its backend or engine.
         shell = 1.2 * (item["id"] == "electron" or item.get("shell", False))
         # Visual Studio and CMake files often describe the same C++ code. Prefer the one with detailed rules.
-        return (share + shell + 0.2 * item["program"] + 0.1 * item["desktop"] + {"msbuild": 0.05, "cpp": -0.3}.get(item["id"], 0)
+        # The download shows what people get. That counts for more than any guess from the source.
+        released = 4 * (item["id"] == made_with) + 2 * item.get("shipped", False)
+        # Of two descriptions of the same C++ code, the one that already targets Arm64 is in use.
+        released += 0.1 * (item["id"] == "cmake" and bool(item["targets"]))
+        return (released + share + shell + 0.2 * item["program"] + 0.1 * item["desktop"] + {"msbuild": 0.05, "cpp": -0.3}.get(item["id"], 0)
                 - 0.05 * item["app"].count("/"))
 
     apps = [item for item in technologies if item["app"]]
@@ -105,7 +111,12 @@ def check_source(source) -> dict:
         files = source.files
         technologies = [item for item in (assess(source, files, name) for assess in FRAMEWORKS) if item]
     source.checked = files
-    primary = next((item for item in technologies if item["app"] == chosen), None) if chosen else _primary(technologies, files)
+    primary = next((item for item in technologies if item["app"] == chosen), None) if chosen else _primary(technologies, files, release["inside"])
+    inside = release["inside"]
+    if inside and not inside["certain"] and primary and primary.get("shipped"):
+        # The main program in the download is the one that this project builds.
+        release["inside"] = {**inside, "certain": True}
+        ships = _ships(release)
     if chosen and not primary:
         raise ValueError(f"{chosen} is not an app that Portwright recognizes. Use a project path from the report.")
     shared = []

@@ -1,0 +1,120 @@
+tstack/lnav                                dependency        v0.5.1=code new=add-target rule=already-shipping
+setvisible/ArrowDL                         add-target        v0.5.1=ok new=ok rule=ok
+wynter-yaxley/atrium-desktop               add-target        v0.5.1=ok new=ok rule=ok
+LewisOrton/tailremote                      add-target        v0.5.1=ok new=ok rule=ok
+oipoistar/tinta                            add-target        v0.5.1=ok new=ok rule=ok
+onitama/OpenHSP                            add-target        v0.5.1=dependency new=ok rule=ok
+xemu-project/xemu                          already-shipping  v0.5.1=ok new=ok rule=ok
+previouslevelgames/recharged               add-target        v0.5.1=code new=code rule=ok
+IENT/YUView                                already-shipping  v0.5.1=ok new=ok rule=add-target
+snapcast/snapcast                          add-target        v0.5.1=ok new=ok rule=ok
+DM74164/TaskbarPopup                       already-shipping  v0.5.1=ok new=ok rule=ok
+directvt/vtm                               already-shipping  v0.5.1=ok new=ok rule=ok
+LIJI32/SameBoy                             add-target        v0.5.1=ok new=ok rule=ok
+pbek/QOwnNotes                             add-target        v0.5.1=ok new=ok rule=ok
+Eglantine-Community/Eglantine              add-target        v0.5.1=code new=code rule=ok
+pixop/video-compare                        add-target        v0.5.1=CRASH new=ok rule=ok
+supercollider/supercollider                add-target        v0.5.1=code new=ok rule=ok
+randrew/uxn32                              add-target        v0.5.1=ok new=ok rule=ok
+contour-terminal/contour                   add-target        v0.5.1=ok new=ok rule=ok
+xland/ScreenCapture                        add-target        v0.5.1=ok new=ok rule=ok
+0ldsk00l/nestopia                          add-target        v0.5.1=ok new=ok rule=ok
+ALTaleX531/OpenGlass                       code              v0.5.1=ok new=ok rule=add-target
+henrypp/chrlauncher                        already-shipping  v0.5.1=publish new=publish rule=add-target
+undecided pgkt04/defender-control
+bradharding/doomretro                      add-target        v0.5.1=ok new=ok rule=ok
+a1ive/nwinfo                               publish           v0.5.1=ok new=ok rule=add-target
+RetroAchievements/RALibretro               add-target        v0.5.1=ok new=ok rule=ok
+ION28/BLUESPAWN                            code              v0.5.1=ok new=ok rule=add-target
+hellzerg/optimizer                         setting           v0.5.1=ok new=ok rule=add-target
+PixiEditor/PixiEditor                      publish           v0.5.1=ok new=ok rule=add-target
+IridiumIO/CompactGUI                       already-shipping  v0.5.1=ok new=ok rule=ok
+Ruben2776/PicView                          add-target        v0.5.1=already-shipping new=already-shipping rule=already-shipping
+nexonic-technologies/nexonic-download-mana already-shipping  v0.5.1=ok new=ok rule=ok
+Fleex255/PolicyPlus                        setting           v0.5.1=ok new=ok rule=add-target
+builtbybel/FluentCleaner                   already-shipping  v0.5.1=ok new=ok rule=add-target
+Pixeval/Pixeval                            already-shipping  v0.5.1=ok new=ok rule=ok
+Sylinko/Everywhere                         add-target        v0.5.1=ok new=ok rule=ok
+CodingWonders/DISMTools                    setting           v0.5.1=ok new=ok rule=add-target
+mukunku/ParquetViewer                      add-target        v0.5.1=ok new=ok rule=ok
+OpenRakis/Spice86                          publish           v0.5.1=already-shipping new=already-shipping rule=add-target
+Jagailo/YetAnotherKeyDisplayer             add-target        v0.5.1=setting new=setting rule=ok
+OpenLiveWriter/OpenLiveWriter              add-target        v0.5.1=ok new=ok rule=ok
+jayfunc/BetterLyrics                       already-shipping  v0.5.1=ok new=ok rule=add-target
+heartached/Noctis                          add-target        v0.5.1=ok new=ok rule=ok
+ProwlEngine/Prowl                          add-target        v0.5.1=ok new=ok rule=ok
+StreamWhatYouHear/SWYH                     add-target        v0.5.1=dependency new=dependency rule=ok
+Mzying2001/CefFlashBrowser                 dependency        v0.5.1=ok new=ok rule=add-target
+LogExperts/LogExpert                       add-target        v0.5.1=ok new=publish rule=ok
+okieselbach/SyncMLViewer                   setting           v0.5.1=ok new=ok rule=add-target
+abbaye/WpfHexEditorIDE                     add-target        v0.5.1=ok new=ok rule=ok
+IgorMundstein/WinMemoryCleaner             setting           v0.5.1=ok new=ok rule=add-target
+ptr727/PlexCleaner                         add-target        v0.5.1=ok new=ok rule=ok
+indiff/qttabbar                            add-target        v0.5.1=ok new=ok rule=ok
+BlueHeisenberg/SCSKiller                   add-target        v0.5.1=ok new=ok rule=ok
+SuRGeoNix/Flyleaf                          add-target        v0.5.1=dependency new=dependency rule=ok
+Yoooi0/MultiFunPlayer                      add-target        v0.5.1=ok new=ok rule=ok
+purocean/yn                                add-target        v0.5.1=ok new=ok rule=ok
+colanode/colanode                          add-target        v0.5.1=ok new=ok rule=ok
+mdiri-ai/SoduWork                          add-target        v0.5.1=ok new=ok rule=ok
+vastsa/PI-Desktop                          add-target        v0.5.1=ok new=ok rule=ok
+4gray/iptvnator                            add-target        v0.5.1=ok new=ok rule=ok
+evolus/pencil                              add-target        v0.5.1=ok new=ok rule=ok
+OpenCoworkAI/open-codesign                 already-shipping  v0.5.1=setting new=setting rule=ok
+szTheory/exifcleaner                       add-target        v0.5.1=ok new=ok rule=ok
+bfritscher/typesense-dashboard             add-target        v0.5.1=ok new=ok rule=ok
+LaoFeng-mouse/flyingmouse-format           add-target        v0.5.1=ok new=ok rule=ok
+Geoxor/Amethyst                            add-target        v0.5.1=ok new=ok rule=ok
+greenfield-inc/Pane                        already-shipping  v0.5.1=ok new=ok rule=ok
+saadkamal/opensky                          publish           v0.5.1=ok new=ok rule=add-target
+AerialWindows/Aerial                       already-shipping  v0.5.1=publish new=publish rule=add-target
+xiaoshengxianjun/51mazi                    add-target        v0.5.1=ok new=ok rule=ok
+WeftCut/WeftCut                            add-target        v0.5.1=ok new=ok rule=ok
+AmberSahdev/Open-Interface                 add-target        v0.5.1=dependency new=dependency rule=ok
+badabing2005/PixelFlasher                  already-shipping  v0.5.1=ok new=ok rule=ok
+ilius/pyglossary                           add-target        v0.5.1=ok new=ok rule=ok
+JoeanAmier/KS-Downloader                   already-shipping  v0.5.1=ok new=ok rule=ok
+pyinstxtractor/pyinstxtractor-ng           add-target        v0.5.1=ok new=ok rule=ok
+Breakthrough/PySceneDetect                 add-target        v0.5.1=ok new=ok rule=ok
+Kiln-AI/Kiln                               dependency        v0.5.1=ok new=ok rule=add-target
+jark006/FtpServer                          add-target        v0.5.1=dependency new=dependency rule=ok
+chroming/pdfdir                            add-target        v0.5.1=ok new=ok rule=ok
+rtr46/meikipop                             add-target        v0.5.1=ok new=ok rule=ok
+bamboostrip/Handwriting-simulator          add-target        v0.5.1=ok new=ok rule=ok
+mason369/music-to-midi                     dependency        v0.5.1=ok new=ok rule=add-target
+mountain-loop/yaak                         already-shipping  v0.5.1=ok new=ok rule=ok
+libnyanpasu/clash-nyanpasu                 already-shipping  v0.5.1=ok new=ok rule=ok
+tonhowtf/omniget                           add-target        v0.5.1=ok new=ok rule=ok
+Minireel/HGhub                             add-target        v0.5.1=ok new=ok rule=ok
+rust-av/Av1an                              add-target        v0.5.1=ok new=ok rule=ok
+TabularisDB/tabularis                      add-target        v0.5.1=ok new=ok rule=ok
+FortoGraphy/prism-download-manager         add-target        v0.5.1=ok new=ok rule=ok
+xingkongliang/skills-manager               add-target        v0.5.1=ok new=ok rule=ok
+graphif/project-graph                      add-target        v0.5.1=ok new=ok rule=ok
+HEnquist/camilladsp                        add-target        v0.5.1=ok new=ok rule=ok
+muesli/duf                                 already-shipping  v0.5.1=ok new=ok rule=ok
+SurgeDM/Surge                              already-shipping  v0.5.1=ok new=ok rule=ok
+Ciao1019/ArcMD                             add-target        v0.5.1=ok new=ok rule=ok
+net-merge/net-merge                        add-target        v0.5.1=ok new=ok rule=ok
+achannarasappa/ticker                      add-target        v0.5.1=ok new=ok rule=ok
+margbug01/OpenBar                          add-target        v0.5.1=ok new=ok rule=ok
+
+SCORE of 99 {'v0.5.1': 83, 'new': 85, 'rule': 78}
+without an arm64 file 83 {'v0.5.1': 70, 'new': 72, 'rule': 64}
+defendable answers count {'v0.5.1': 89, 'new': 91, 'rule': 80}
+new against v0.5.1 (more, less, p) (3, 1, 0.3125)
+new against rule (more, less, p) (16, 9, 0.11476147174835205)
+v0.5.1 against rule (more, less, p) (16, 11, 0.22103416919708252)
+class add-target 65 {'v0.5.1': 54, 'new': 56, 'rule': 64}
+class already-shipping 19 {'v0.5.1': 16, 'new': 16, 'rule': 14}
+class code 2 {'v0.5.1': 2, 'new': 2, 'rule': 0}
+class dependency 4 {'v0.5.1': 3, 'new': 3, 'rule': 0}
+class publish 4 {'v0.5.1': 3, 'new': 3, 'rule': 0}
+class setting 5 {'v0.5.1': 5, 'new': 5, 'rule': 0}
+group .NET 28 {'v0.5.1': 23, 'new': 22, 'rule': 17}
+group C/C++ 27 {'v0.5.1': 20, 'new': 23, 'rule': 21}
+group Electron 16 {'v0.5.1': 14, 'new': 14, 'rule': 14}
+group Go 6 {'v0.5.1': 6, 'new': 6, 'rule': 6}
+group Python 12 {'v0.5.1': 10, 'new': 10, 'rule': 10}
+group Rust/Tauri 10 {'v0.5.1': 10, 'new': 10, 'rule': 10}
+right app of 97 {'new': 83, 'v0.5.1': 85}

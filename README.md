@@ -46,7 +46,7 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 
 ```powershell
 py -m venv .pw
-$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.5.1/portwright-0.5.1-py3-none-any.whl'
+$wheel = 'https://github.com/kim-fung/portwright/releases/download/v0.5.2/portwright-0.5.2-py3-none-any.whl'
 .\.pw\Scripts\python -m pip install --no-deps $wheel
 $pw = (Resolve-Path .\.pw\Scripts\portwright.exe).Path
 & $pw check C:\src\my-app
@@ -69,7 +69,7 @@ It has no other dependencies and doesn't need an account or an AI model. The pac
 A build can finish without an error and still give you an x64 app. Add this step after your Windows build in GitHub Actions, and the job stops when the app isn't Arm64 or comes with DLLs that it can't load:
 
 ```yaml
-- uses: kim-fung/portwright@v0.5.1
+- uses: kim-fung/portwright@v0.5.2
   with:
     path: dist/win-arm64
 ```
@@ -89,7 +89,7 @@ The result also appears on the run's summary page. Nothing leaves the machine th
 
 ## Does it get it right?
 
-We tested `check` on 50 apps that we hadn't used before, and published its answers before we looked at the right ones. **It was right for 38 of 50**, the same as version 0.4.0. A simple rule of thumb gets 35, because many apps only need a build target. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every app and every miss](docs/validation.md).
+We tested `check` on 99 apps that we hadn't used before, with the right answers locked before it ran. **It was right for 85 of 99** (84 after later fixes). A simple rule of thumb gets 78, because many apps only need a build target, and that gap is small enough to be luck. An earlier test with other apps gave 38 of 50, against 35. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every miss](docs/validation-4.md), and [the earlier tests](docs/validation.md).
 
 `suggest` is stricter. If your project files don't show that a change will work, it warns you or stops, and says why. In our last test with real builds, no patch failed without a warning.
 

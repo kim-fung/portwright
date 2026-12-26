@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.2
+
+- `check` starts from the program in the latest release, and looks for the project that builds it. Before, it could look at a bundled library or tool.
+- It recognizes Electron and Flutter apps by the files in their release, and apps that a script compiles without a project file.
+- It finds x64 libraries in Git submodules on GitHub.
+- It judges a processor check by the code around it. A check somewhere else in the file no longer hides Intel-only code.
+- It reads long build commands to the end.
+- It names NuGet packages that it doesn't know.
+- After a server error at GitHub, it could skip most C and C++ files. It now reads them.
+- A very large source file no longer stops `check` with an error.
+- When `inspect` can't read a DLL that the app needs, it no longer suggests listing it under `allow`.
+- In a [new test](docs/validation-4.md) with 99 apps that we hadn't used before, `check` was right for 85. Version 0.5.1 was right for 83, and a simple rule of thumb for 78. These gaps are small enough to be luck. Version 0.5.2 also has fixes made after the test. On the same apps it gets 84.
+
 ## 0.5.1
 
 - The GitHub Action and `inspect --strict` could pass an Arm64 app that comes with x64 DLLs or addons which it loads while it runs. They now fail, unless a separate helper program uses the DLL or you list the file under `allow`. The report shows every file it let through.

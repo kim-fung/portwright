@@ -3,7 +3,7 @@
 import re
 import tomllib
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, finding, script_lines, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, finding, script_lines, shipped, simple, technology
 
 ARM = re.compile(r"aarch64-pc-windows-(msvc|gnullvm)", re.I)
 INTEL = re.compile(r"x86_64-pc-windows-(msvc|gnu)", re.I)
@@ -72,7 +72,7 @@ def assess(source, files, repository_name=""):
     def score(path):
         folder, name = path.rpartition("/")[0], str(_table(parsed[path], "package", "name") or "")
         binaries = {simple(str(item.get("name", ""))) for item in _list(parsed[path], "bin") if isinstance(item, dict)}
-        return (folder in windows, path in defaults, bool(wanted) and wanted in {simple(name), simple(folder.rpartition("/")[2]), *binaries},
+        return (shipped(source, {simple(name), *binaries}), folder in windows, path in defaults, bool(wanted) and wanted in {simple(name), simple(folder.rpartition("/")[2]), *binaries},
                 not HELPER.search(name), -path.count("/"))
 
     main = choose(source, programs, lambda path: path, score)
@@ -108,6 +108,6 @@ def assess(source, files, repository_name=""):
             elif match[1] == "openssl-sys":
                 findings.append(finding("native-crate", "review", "openssl-sys may need an Arm64 OpenSSL", "Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.", where, "dependency"))
     result = technology("rust", "Tauri (Rust)" if tauri else "Rust", "preview", [main, *(path for path in programs if path != main)],
-                        targets, findings, app=main, desktop=tauri, program=True, shell=tauri and not part)
+                        targets, findings, app=main, desktop=tauri, program=True, shell=tauri and not part, shipped=score(main)[0])
     result["limits"].append("Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.")
     return result

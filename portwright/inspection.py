@@ -341,7 +341,8 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         'candidates': [] if selected else [files[key][0] for key in choices], 'files': entries,
         'required_mismatches': sum(item['code'] == 'required-mismatch' for item in entries),
         'unexplained': sum(item['code'] == 'review-architecture' and item['role'] == 'module' for item in entries),
-        'unreadable': sorted(unread),
+        'unreadable': sorted(unread, key=lambda path: (PureWindowsPath(path).name.casefold() not in needed, path)),
+        'unreadable_needed': any(PureWindowsPath(path).name.casefold() in needed for path in unread),
         'review': sum(item['code'] in ('review-architecture', 'invalid-pe') for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }
@@ -404,7 +405,8 @@ def _advice(report, main, entries):
                 f'Replace them with {expect} builds. If the app never loads one, list it with --allow "{first}".')
     if report['unreadable']:
         return (f"{name} is {expect}, but {len(report['unreadable'])} DLL(s) or addon(s) could not be read",
-                f'Check that they are complete. For a ZIP, unpack it and check the folder. If one is meant to be there, list it with --allow "{report["unreadable"][0]}".')
+                f'Check that they are complete. For a ZIP, unpack it and check the folder.' +
+                (f' The app needs "{report["unreadable"][0]}".' if report['unreadable_needed'] else f' If one is meant to be there, list it with --allow "{report["unreadable"][0]}".'))
     if report['review']:
         return (f"{name} is {expect}; {report['review']} other file(s) need a look",
                 'Check the listed files. ' + ('Windows on Arm can run separate helper programs emulated.' if expect.startswith('Arm') else 'An Intel PC cannot run Arm programs.'))

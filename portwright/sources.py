@@ -30,6 +30,7 @@ SHARED_SETTINGS = ("Directory.Build.props", "Directory.Build.targets", "Director
 MAX_FILE = 30_000_000
 MAX_REPOSITORY = 150_000_000
 MAX_SECONDS = 120
+MAX_SUBMODULES = 6
 
 
 def decode(data: bytes) -> str:
@@ -118,6 +119,10 @@ class LocalSource:
     def load_all(self) -> bool:
         return True
 
+    def linked_libraries(self) -> list[str]:
+        """Nothing: a local copy already holds the files of its submodules."""
+        return []
+
     def look_up(self, urls, raw=False) -> dict:
         """Nothing: the names of a local project's packages stay on this PC."""
         return {}
@@ -146,11 +151,13 @@ class GitHubSource:
     outside = ()
     # A web page cannot download these.
     archives = True
+    # Files of submodules, as {path: address}.
+    elsewhere = {}
 
     def __init__(self, repository: str):
         self.label = f"https://github.com/{repository}"
         self.repository = repository
-        self.cache, self.release, self.notes = {}, None, []
+        self.cache, self.release, self.notes, self.commits, self.elsewhere = {}, None, [], {}, {}
         try:
             self._list()
         except RateLimited as error:
@@ -192,8 +199,34 @@ class GitHubSource:
             item["path"]: item['sha'] for item in tree["tree"]
             if item["type"] == "blob" and not SKIP_DIRS.intersection(item["path"].split("/")[:-1])
         }
-        self.submodules = [item["path"] for item in tree["tree"] if item["type"] == "commit"]
+        self.commits = {item["path"]: item["sha"] for item in tree["tree"] if item["type"] == "commit"}
+        self.submodules = list(self.commits)
         self.sizes = {item["path"]: item.get("size", 0) for item in tree["tree"] if item["path"] in self.blobs}
+
+    def linked_libraries(self) -> list[str]:
+        """Libraries in the submodules, at the commits that this repository uses."""
+        if "libraries" not in self.__dict__:
+            libraries = []
+            text = self.read(".gitmodules") if self.submodules and ".gitmodules" in self.blobs else ""
+            places = {}
+            for section in re.split(r"^\s*\[", text, flags=re.M):
+                path, url = (re.search(rf"^\s*{key}\s*=\s*(\S+)", section, re.M) for key in ("path", "url"))
+                match = url and re.search(r"(?:github\.com[/:]|^(?:\.\./)+)([\w-][\w.-]*?(?:/[\w.-]+?)?)(?:\.git)?/?$", url[1])
+                if path and match and path[1] in self.commits:
+                    name = match[1] if "/" in match[1] else f"{self.repository.split('/')[0]}/{match[1]}"
+                    places[f"https://api.github.com/repos/{name}/git/trees/{self.commits[path[1]]}?recursive=1"] = name, path[1]
+            # Each one is a request, and there are few of those without a token.
+            likely = sorted(places, key=lambda url: not re.search(r"(?<![a-z])(bin|libs?|binaries|prebuil[td]s?|deps|dependencies|redist)(?![a-z])", " ".join(places[url]), re.I))
+            for url, tree in self.look_up(likely[:MAX_SUBMODULES if os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") else 2]).items():
+                name, folder = places[url]
+                for item in tree.get("tree", []):
+                    if item["type"] == "blob" and item["path"].lower().endswith(".lib"):
+                        path = f"{folder}/{item['path']}"
+                        self.elsewhere[path] = f"https://raw.githubusercontent.com/{name}/{self.commits[folder]}/{urllib.parse.quote(item['path'])}"
+                        self.sizes[path] = item.get("size", 0)
+                        libraries.append(path)
+            self.libraries = libraries
+        return self.libraries
 
     def _find_release(self):
         repository = self.repository
@@ -245,7 +278,7 @@ class GitHubSource:
         return json.loads(self._open(f"https://api.github.com/{path}", headers))
 
     def _raw(self, name: str) -> str:
-        return f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
+        return self.elsewhere.get(name) or f"https://raw.githubusercontent.com/{self.repository}/{self.revision}/{urllib.parse.quote(name)}"
 
     def prefetch(self, names):
         """Fetch several files at once. Reads still work one at a time where threads are unavailable."""
@@ -278,9 +311,12 @@ class GitHubSource:
         """Download the whole repository in one request when it is small enough. False means only named files can be read."""
         if all(name in self.cache for name in self.blobs):
             return True
-        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY or self.__dict__.get("downloaded"):
+        if "downloaded" in self.__dict__:
+            # The ZIP file can lack a few files that the list names. It is not a reason to skip the others.
+            return self.downloaded
+        self.downloaded = False
+        if self.truncated or sum(self.sizes.values()) > MAX_REPOSITORY:
             return False
-        self.downloaded = True
         try:
             data = self._open(f"https://codeload.github.com/{self.repository}/zip/{self.revision}", {}, MAX_REPOSITORY)
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -290,6 +326,7 @@ class GitHubSource:
                         self.cache[name] = archive.read(item)
         except (ValueError, LookupError, zipfile.BadZipFile):
             return False
+        self.downloaded = True
         return True
 
     def _open_again(self, url: str) -> bytes:
@@ -310,7 +347,7 @@ class GitHubSource:
         try:
             data = self._open_again(url)
         except ValueError as error:
-            if not _busy(error):
+            if not _busy(error) or name in self.elsewhere:
                 raise
             # One download for everything uses less of the hourly limit than one request for each file.
             with self.__dict__.setdefault("lock", threading.Lock()):
@@ -368,7 +405,8 @@ def release_state(release: dict | None) -> dict:
     names = [asset["name"] for asset in release.get("assets", [])]
     # A plain app-arm64.zip is a Windows download only when the release has nothing for other systems.
     only_windows = not any(OTHER_SYSTEM.search(name) for name in names)
-    windows = [name for name in names if not NOT_DOWNLOADS.search(name) and (
+    # Squirrel, an installer for Windows, names its packages App-1.0.0-full.nupkg.
+    windows = [name for name in names if name.lower().endswith("-full.nupkg") and not OTHER_SYSTEM.search(name) or not NOT_DOWNLOADS.search(name) and (
         WINDOWS_ASSET.search(name) or ARCHIVE_ASSET.search(name) and (WINDOWS_WORD.search(name) or only_windows and name.lower().endswith((".zip", ".7z"))))]
     arm = [name for name in windows if ARM64_ASSET.search(name)]
     state = "labelled" if arm else "not-labelled" if windows else "no-windows-download"

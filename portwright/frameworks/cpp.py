@@ -9,7 +9,7 @@ from ..discovery import _project
 from ..pe import library_arch
 from ..sources import ARM64
 from .common import (BUILD_OUTPUT, CPP, HELPER, MAX_NATIVE_READ, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, cpu_specific_code, evidence, finding, imported, likeness,
-                     node_at, plain_name, read_xml, script_lines, simple, technology)
+                     node_at, plain_name, read_xml, script_lines, shipped, simple, technology)
 from .msbuild import Build
 
 ARM_PLATFORMS = {"arm64", "arm64ec"}
@@ -99,14 +99,21 @@ def _links(source, files, path):
 
 def _libraries(source, files, main=None):
     """Libraries kept in the repository. The Arm64 linker rejects an x64 one."""
-    names = [path for path in files if path.lower().endswith(".lib") and not BUILD_OUTPUT.search(path)]
+    names = [path for path in [*files, *source.linked_libraries()] if path.lower().endswith(".lib") and not BUILD_OUTPUT.search(path)]
     arm = {plain_name(path): path for path in names if ARM64.search(path)}
     # An Arm64 copy settles it, unless the build only names the x64 file.
     names = [path for path in names if plain_name(path) not in arm or main and not ARM64.search(path)
              and _links(source, files, path) and _links(source, files, arm[plain_name(path)]) is False]
-    readable = [path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)][:12 if source.remote else 200]
-    source.prefetch(readable)
-    wanted, found, unread = "x64" if not main or "x64" in main.platforms else "x86", [], len(names) - len(readable)
+    wanted = "x64" if not main or "x64" in main.platforms else "x86"
+    # Only a few are downloaded, so start with the ones whose folder or name fits.
+    readable = sorted((path for path in names if source.sizes.get(path, 0) <= (2_000_000 if source.remote else MAX_NATIVE_READ)),
+                      key=lambda path: bool(X64_NAME.search(path)) != (wanted == "x64"))[:12 if source.remote else 200]
+    try:
+        source.prefetch(readable)
+    except (ValueError, LookupError, OSError):
+        # The ones that failed count as unread below.
+        pass
+    found, unread = [], len(names) - len(readable)
     for path in readable:
         try:
             arch = library_arch(source.read_bytes(path))
@@ -144,7 +151,7 @@ def assess_msbuild(source, files, repository_name=""):
 
     def score(item):
         like = likeness(wanted, item.names)
-        return (like == 1, "Application" in item.kinds, not HELPER.search(PurePosixPath(item.path).stem), like, "x64" in item.platforms,
+        return (shipped(source, item.names), like == 1, "Application" in item.kinds, not HELPER.search(PurePosixPath(item.path).stem), like, "x64" in item.platforms,
                 -item.path.count("/"), sum(1 for _ in item.root.iter()))
 
     main = choose(source, apps, lambda item: item.path, score)
@@ -194,7 +201,7 @@ def assess_msbuild(source, files, repository_name=""):
         # An Arm64 configuration suggests this code already has a path. Keep it visible, not blocking.
         code = [{**item, "level": "review"} for item in code]
     result = technology("msbuild", "C++ (Visual Studio)", "supported", [main.path, *(item.path for item in apps if item is not main)],
-                        targets, findings + code, app=main.path, desktop=True, program="Application" in main.kinds)
+                        targets, findings + code, app=main.path, desktop=True, program="Application" in main.kinds, shipped=shipped(source, main.names))
     result["limits"].append(f"{coverage}. MSBuild was not evaluated, so imported settings can be missed.")
     return result
 
@@ -226,7 +233,8 @@ def _cmake_programs(source, lists):
             if NOT_AN_APP.search(path) or NOT_AN_APP.search(name) or re.search(r"\b(IMPORTED|ALIAS)\b", match[3]):
                 continue
             if command != "add_library" or re.search(r"\b(SHARED|MODULE)\b", match[3]):
-                found.append((name, at(path, text, match[0].strip().split("\n")[0]), command != "add_library"))
+                renamed = re.search(rf"set_target_properties\s*\(\s*{re.escape(match[2])}\s[^()]*?\bOUTPUT_NAME\s+\"?([\w. -]+?)\"?\s*(?:\)|\n|[A-Z_]{{4,}})", text)
+                found.append((name, at(path, text, match[0].strip().split("\n")[0]), command != "add_library", {name, renamed[1] if renamed else name}))
     return found
 
 
@@ -247,9 +255,9 @@ def assess_cmake(source, files, repository_name=""):
     if not programs:
         return technology("cmake", "C++ (CMake)", "preview", lists, app=None)
     wanted = simple(repository_name)
-    main = choose(source, programs, lambda item: item[1]["path"], lambda item: (
-        likeness(wanted, [simple(item[0])]) == 1, item[2], not HELPER.search(item[0]), likeness(wanted, [simple(item[0])]), -item[1]["path"].count("/")))[1]
-    arm = re.compile(r"-A\s*\"?ARM64|GENERATOR_PLATFORM\S*ARM64|arm64-windows|(amd64|x64|x86)_arm64|vcvars\w*arm64|(?<![a-z])win(dows)?[-_]?arm64", re.I)
+    _, main, _, titles = choose(source, programs, lambda item: item[1]["path"], lambda item: (
+        shipped(source, set(map(simple, item[3]))), likeness(wanted, [simple(item[0])]) == 1, item[2], not HELPER.search(item[0]), likeness(wanted, [simple(item[0])]), -item[1]["path"].count("/")))
+    arm = re.compile(r"clangarm64|aarch64-w64-mingw32|-A\s*\"?ARM64|GENERATOR_PLATFORM\S*ARM64|arm64-windows|(amd64|x64|x86)_arm64|vcvars\w*arm64|(?<![a-z])win(dows)?[-_]?arm64", re.I)
     targets, x64 = build_lines(source, files, arm) or arm_runner_jobs(source, files, re.compile(r"\b(cmake|ninja|msbuild)\b", re.I)), []
     for path in presets:
         for number, line in enumerate(source.read(path).splitlines(), 1):
@@ -274,8 +282,8 @@ def assess_cmake(source, files, repository_name=""):
     code, coverage = cpu_specific_code(source, files)
     if targets:
         code = [{**item, "level": "review"} for item in code]
-    others = list(dict.fromkeys(item["path"] for _, item, _ in programs if item["path"] != main["path"]))
-    result = technology("cmake", "C++ (CMake)", "preview", [main["path"], *others], targets, findings + code, app=main["path"], desktop=True, program=True)
+    others = list(dict.fromkeys(item["path"] for _, item, *_ in programs if item["path"] != main["path"]))
+    result = technology("cmake", "C++ (CMake)", "preview", [main["path"], *others], targets, findings + code, app=main["path"], desktop=True, program=True, shipped=shipped(source, set(map(simple, titles))))
     result["limits"].append(f"{coverage}. CMake was not run, so generated settings can be missed.")
     return result
 
@@ -289,9 +297,9 @@ OTHER_BUILDS = (("qmake", r"\.pro$", r"^\s*TEMPLATE\s*[+]?=\s*(vc)?app\b|^\s*TAR
 def assess_other(source, files, repository_name=""):
     """C and C++ apps with another build system. The code and the workflows can still be read."""
     code = [path for path in files if CPP.search(path) and not THIRD_PARTY.search(path)]
-    if len(code) < 3:
+    if not code:
         return None
-    for name, pattern, program in OTHER_BUILDS:
+    for name, pattern, program in OTHER_BUILDS if len(code) >= 3 else ():
         paths = sorted((path for path in files if re.search(pattern, path, re.I) and not THIRD_PARTY.search(path) and not NOT_AN_APP.search(path)
                         and source.sizes.get(path, 0) < 300_000), key=lambda path: (path.count("/"), path))[:20]
         source.prefetch(paths)
@@ -311,4 +319,29 @@ def assess_other(source, files, repository_name=""):
         result = technology("cpp", f"C++ ({name})", "preview", [main, *(path for path in paths if path != main)], targets, findings + code_findings, app=main, desktop=False, program=True)
         result["limits"].append(f"{coverage}. {name} files were not evaluated.")
         return result
-    return None
+    return _compiler_command(source, files, code)
+
+
+COMPILER = re.compile(r"(?<![\w./-])(cl|clang-cl)(\.exe)?[\"']?\s[^#\n]*\.(c|cc|cpp|cxx)\b|(?<![\w./-])((x86_64-w64-mingw32-)?(gcc|g\+\+)|clang(\+\+)?)(\.exe)?[\"']?\s[^#\n]*\.exe\b", re.I)
+
+
+# Libraries, single object files, tests of the compiler, and lines that only mention a command.
+NOT_A_PROGRAM = re.compile(r"(^|\s)([/-](LD|c)|-shared)\b|\b(echo|write-host|findstr|grep|select-string)\b|(?<![a-z])(conftest|tests?|smoke|hello|probe|bench\w*|examples?|samples?|demos?)(?![a-z])", re.I)
+
+
+def _compiler_command(source, files, code):
+    """A program that a build script compiles without any project file."""
+    commands = [item for item in script_lines(source, files, COMPILER) if not NOT_AN_APP.search(item["path"]) and not NOT_A_PROGRAM.search(item["excerpt"])]
+    if not commands:
+        return None
+    arm = re.compile(r"(amd64|x64|x86)_arm64|vcvars\w*arm64|aarch64-w64-mingw32|clangarm64|--target=(aarch64|arm64)|arch:\s*\S*arm64|-arch[= ]arm64", re.I)
+    targets = build_lines(source, files, arm) or arm_runner_jobs(source, files, COMPILER)
+    findings = [] if targets else [finding("add-arm64-compiler", "action", "No Windows Arm64 build was found",
+                                           "Run the same command with a compiler for Arm64: the Visual Studio Arm64 tools, or llvm-mingw. Build its libraries for Arm64 too.",
+                                           commands[:4], "target"), *_libraries(source, files)]
+    problems, coverage = cpu_specific_code(source, files)
+    if targets:
+        problems = [{**item, "level": "review"} for item in problems]
+    result = technology("cpp", "C++ (compiler command)", "preview", [commands[0]["path"]], targets, findings + problems, app=commands[0]["path"], desktop=False, program=True, fallback=True)
+    result["limits"].append(f"{coverage}. The build script was not run.")
+    return result

@@ -96,6 +96,63 @@ class ActionTests(unittest.TestCase):
         self.write('App/vcruntime140_1.dll', make_pe('x64'))
         self.assertEqual(self.run_action('App')[0], 1)
 
+        # Only this file, and only for an Arm64 app.
+        self.assertEqual(self.run_action('App', MAIN='App.exe', EXPECT='x64')[0], 1)
+        self.write('App/vcruntime140_1.dll', make_pe('x64', hybrid=True))
+        self.write('App/msvcp140.dll', make_pe('x64', hybrid=True))
+        self.assertEqual(self.run_action('App')[0], 1)
+
+    def test_addon_beside_a_helper(self):
+        # node-pty keeps its addon and its helper program in one folder. The app loads the addon.
+        folder = 'App/node_modules/node-pty/build/Release'
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write(f'{folder}/winpty-agent.exe', make_pe('x64'))
+        self.write(f'{folder}/winpty.dll', make_pe('x64'))
+        code, _, log = self.run_action('App')
+        self.assertEqual(code, 0)
+        self.assertRegex(log, r'x64\s+module\s+for a helper\s+node_modules/node-pty/build/Release/winpty.dll')
+        self.write(f'{folder}/pty.node', make_pe('x64'))
+        self.assertEqual(self.run_action('App')[0], 1)
+
+    def test_required_file_in_a_subfolder(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/plugins/addon.node', make_pe('arm64', imports=['engine.dll']))
+        self.write('App/plugins/engine.dll', make_pe('x64'))
+        self.assertEqual(self.run_action('App', REQUIRE='plugins/addon.node', ALLOW='plugins/*')[0], 1)
+        # Windows skips that copy and finds the one beside the app.
+        self.write('App/engine.dll', make_pe('arm64'))
+        self.assertEqual(self.run_action('App', REQUIRE='plugins/addon.node', ALLOW='plugins/*')[0], 0)
+
+    def test_files_that_cannot_be_read(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/prebuilds/linux-x64/addon.node', b'\x7fELF')
+        self.assertEqual(self.run_action('App')[0], 0)
+        self.write('App/engine.dll', b'MZ')
+        code, _, log = self.run_action('App')
+        self.assertEqual(code, 1)
+        self.assertIn('could not be read', log)
+        self.assertEqual(self.run_action('App', ALLOW='engine.dll')[0], 0)
+
+    def test_allowed_files_are_shown(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/p[1]/x.dll', make_pe('x64'))
+        log = self.run_action('App', ALLOW='p[1]/x.dll')[2]
+        self.assertIn('App.exe is Arm64; 1 other file(s) were allowed', log)
+        self.assertRegex(log, r'x64\s+module\s+allowed\s+p\[1\]/x.dll')
+
+    def test_copies_for_other_processors(self):
+        self.write('App/App.exe', make_pe('arm64'))
+        self.write('App/eng.win32-x64-msvc.node', make_pe('x64'))
+        self.assertEqual(self.run_action('App')[0], 1)
+        self.write('App/eng.win32-arm64-msvc.node', make_pe('arm64'))
+        self.write('App/lib/win-x64/a.dll', make_pe('x64'))
+        self.write('App/lib/arm64/a.dll', make_pe('arm64'))
+        self.assertEqual(self.run_action('App')[0], 0)
+        # A copy for something else does not help.
+        self.write('App/one/x64/core.dll', make_pe('x64'))
+        self.write('App/two/arm64/core.dll', make_pe('arm64'))
+        self.assertEqual(self.run_action('App')[0], 1)
+
     def test_required_file_without_an_app(self):
         self.write('Addon/addon.node', make_pe('arm64', imports=['engine.dll']))
         self.write('Addon/engine.dll', make_pe('x64'))

@@ -186,6 +186,106 @@ class WorkflowTests(unittest.TestCase):
             text = self.steps_job('run: cmake .', f'uses: actions/upload-artifact@v7\n        with:\n          name: {name}').replace('    steps:', '    env:\n      RID: win-x64\n    steps:')
             self.assertEqual(self.added(text)[0][-1].strip(), f'name: {wanted}')
 
+    def test_jobs_that_make_no_app(self):
+        upload = 'uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: {}'
+        for step, path, reason in (('run: dotnet pack Lib.csproj', 'out', 'only packs'), ('run: dotnet build Lib.csproj', 'out/*.nupkg', 'only packs')):
+            with self.subTest(step=step), self.assertRaisesRegex(ValueError, reason):
+                self.added(self.steps_job('run: dotnet build', step, upload.format(path)))
+        self.added(self.steps_job('run: dotnet build App.csproj', 'run: dotnet pack Lib.csproj', upload.format('App/bin')))
+        self.added(self.steps_job('run: dotnet build App.sln', 'run: dotnet pack Lib.csproj', upload.format('App/bin')))
+        with self.assertRaisesRegex(ValueError, 'only packs'):
+            self.added(self.steps_job('run: dotnet build App.sln', 'name: Make packages\n        run: dotnet pack Lib.csproj', upload.format('out/*.nupkg'), upload.format('out/*.trx')))
+        self.added(self.steps_job('run: cargo build --release', 'run: dotnet pack Lib.csproj', upload.format('target')))
+        with self.assertRaisesRegex(ValueError, 'only builds and runs tests'):
+            self.added(self.steps_job('run: cmake -S tests/host -B build', 'run: cmake --build build'))
+        self.added(self.steps_job('run: dotnet pack Lib.csproj', 'run: dotnet publish App.csproj -o out', upload.format('out')))
+        self.added(self.steps_job('run: cmake -S . -B build', 'run: cmake -S tests -B build2', upload.format('build')))
+
+    def test_python_that_has_no_arm64_version(self):
+        for version, new in (("'3.8'", "'3.11'"), ('3.10.4', "'3.11'"), ("'3.12'", "'3.12'"), ('${{ env.PY }}', '${{ env.PY }}')):
+            with self.subTest(version=version):
+                lines, steps = self.added(self.steps_job(f'uses: actions/setup-python@v6\n        with:\n          python-version: {version}', 'run: pyinstaller app.py'))
+                self.assertIn(f'          python-version: {new}', lines)
+                self.assertEqual(any('Python 3.11, the oldest' in step for step in steps), new != version and '11' in new)
+                self.assertEqual(any('starts at version 3.11' in step for step in steps), 'env' in version)
+
+    def test_build_tools_that_the_machine_lacks(self):
+        self.write('App.vcxproj', '<Project><PropertyGroup><PlatformToolset>v143</PlatformToolset></PropertyGroup></Project>')
+        self.write('make.bat', 'msbuild App.sln')
+        for command, warned in (('make.bat', True), ('msbuild App.sln /p:Platform=x64', True), ('msbuild App.sln /p:PlatformToolset=v145', False), ('cmake --build .', False)):
+            with self.subTest(command=command):
+                _, steps = self.added(self.steps_job(f'run: {command}', 'run: cmake .'))
+                self.assertEqual(any('MSB8020' in step for step in steps), warned)
+
+    def test_visual_studio_component(self):
+        lines, _ = self.added(self.steps_job('run: cmake .', 'run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64'))
+        self.assertEqual(lines[-1].strip(), '- run: vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64')
+
+    def test_failed_installation_stops_the_job(self):
+        stop = '          if ($LASTEXITCODE) { exit $LASTEXITCODE }'
+        for commands, extra, wanted in ((('pip install -e .', 'pip install pyinstaller'), '', True), (('pip install -e .',), '', False), (('cd app', 'npm ci'), '', False), (('npm ci', 'if (-not $?) { echo no }', 'npm run build'), '', False), (('pip install `', '  x', 'robocopy a b'), '', False), (('pip install x', '  | Out-Null', 'robocopy a b'), '', False), (('dotnet nuget add source x', 'robocopy a b'), '', False),
+                                        (('pip install -e .', 'pyinstaller app.py'), '\n        shell: bash', False), (('npm ci', 'if ($LASTEXITCODE) { exit 1 }', 'npm run build'), '', False)):
+            with self.subTest(commands=commands, extra=extra):
+                lines, steps = self.added(self.steps_job('run: |\n          ' + '\n          '.join(commands) + extra, 'run: pyinstaller app.py'))
+                self.assertEqual(stop in lines, wanted, lines)
+                self.assertEqual(any('PowerShell goes on' in step for step in steps), wanted)
+                if wanted:
+                    self.assertEqual(lines[lines.index(stop) - 1].strip(), commands[0])
+
+    def test_recipe_for_both(self):
+        self.write('app.x64.spec', '')
+        lines, _ = self.added(self.steps_job('run: pyinstaller app.x64.spec', 'run: 7z a app-x64.zip dist'))
+        self.assertIn('      - run: pyinstaller app.x64.spec', lines)
+        self.assertIn('      - run: 7z a app-arm64.zip dist', lines)
+        self.write('app.arm64.spec', '')
+        self.assertIn('      - run: pyinstaller app.arm64.spec', self.added(self.steps_job('run: pyinstaller app.x64.spec'))[0])
+
+    def test_msys2(self):
+        lines, steps = self.added(self.steps_job('uses: msys2/setup-msys2@v2\n        with:\n          msystem: MINGW64\n          install: mingw-w64-x86_64-gcc', 'run: mingw32-make && cp /mingw64/bin/a.dll .'))
+        self.assertIn('          msystem: CLANGARM64', lines)
+        self.assertIn('          install: mingw-w64-clang-aarch64-gcc', lines)
+        self.assertTrue(any('/clangarm64/bin/a.dll' in line for line in lines))
+        self.assertFalse(any('uses GCC' in step for step in steps))
+
+    def test_project_that_names_x64(self):
+        (self.root / 'CMakeLists.txt').unlink()
+        self.write('App.csproj', '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net9.0-windows</TargetFramework><UseWPF>true</UseWPF>\n'
+                                 '<RuntimeIdentifier>win-x64</RuntimeIdentifier></PropertyGroup></Project>')
+        for command, wanted, note in (('dotnet publish -c Release', 'dotnet publish -p:RuntimeIdentifier=win-arm64 -c Release', 'instead'), ('./build.ps1', './build.ps1', 'Pass `-p:RuntimeIdentifier'),
+                                      ('dotnet publish -r win-x64', 'dotnet publish -r win-arm64', '')):
+            with self.subTest(command=command):
+                lines, steps = self.added(self.steps_job(f'run: {command}', 'uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: out'), ci=True)
+                self.assertTrue(any(line.endswith(f'run: {wanted}') for line in lines), lines)
+                self.assertEqual([step for step in steps if 'win-x64' in step and note in step] != [], bool(note))
+
+    def test_check_before_the_app_is_saved(self):
+        upload = "{}uses: actions/upload-artifact@v7\n        with:\n          name: app\n          path: {}"
+        for path in ('app-x64.zip', 'out/app.exe', 'build/MyApp', '|\n            app-x64.zip'):
+            with self.subTest(path=path):
+                lines, _ = self.added(self.steps_job('run: cmake .', upload.format("if: github.ref == 'refs/heads/main'\n        ", path)))
+                place = next(number for number, line in enumerate(lines) if 'kim-fung/portwright@' in line)
+                self.assertEqual(lines[place - 1].strip(), "if: github.ref == 'refs/heads/main'")
+                self.assertLess(place, next(number for number, line in enumerate(lines) if 'upload-artifact@' in line))
+                self.assertEqual(lines[place + 2].strip(), f"path: '{path.split()[-1].replace('x64', 'arm64')}'")
+        for path in ('dist/', 'out/*', 'app-setup.exe', 'app.msi', 'test-results', 'app.7z', 'out/my\n            app', '${{ steps.exe.outputs.path }}', '|\n            a.zip\n            b.zip'):
+            with self.subTest(path=path):
+                lines, steps = self.added(self.steps_job('run: cmake .', upload.format('', path)))
+                self.assertFalse(any('kim-fung/portwright@' in line for line in lines))
+                self.assertTrue(any('Add a step with `kim-fung/portwright`' in step for step in steps))
+        for condition, copied in (('"if": github.event_name', True), ("if: github.event_name &&\n          github.ref", False), ('if: always()', False)):
+            with self.subTest(condition=condition):
+                lines, _ = self.added(self.steps_job('run: cmake .', upload.format(condition + '\n        ', 'app.zip')))
+                self.assertEqual(any('kim-fung/portwright@' in line for line in lines), copied)
+                self.assertEqual(sum(condition.splitlines()[0] in line for line in lines), 2 if copied else 1)
+
+    def test_other_commands_in_an_installation_step_stay(self):
+        lines, _ = self.added(self.steps_job('run: |\n          pip install x\n          robocopy a b\n          cmake --build b', 'run: cmake .'))
+        place = lines.index('          pip install x')
+        self.assertEqual([line.strip() for line in lines[place:place + 4]], ['pip install x', 'if ($LASTEXITCODE) { exit $LASTEXITCODE }', 'robocopy a b', 'cmake --build b'])
+
+    def test_signing_is_pointed_out(self):
+        self.assertTrue(any('also signs' in step for step in self.added(self.steps_job('run: cmake .', 'run: signtool sign /a app.exe'))[1]))
+
     def test_publishing_steps_are_left_out(self):
         text = self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          name: app', 'name: Push to NuGet\n        run: dotnet nuget push out/*.nupkg --api-key ${{ secrets.NUGET }}',
                               'id: made\n        run: gh release create v1', 'run: echo ${{ steps.made.outputs.url }}', 'run: echo done')

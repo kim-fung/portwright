@@ -19,7 +19,7 @@ RELEASES = re.compile(r"action-gh-release|gh release upload|upload-release|relea
 # A second run of these would publish the same version again, or move what the first one published.
 PUBLISHES = re.compile(r"\b(cargo|npm|yarn|pnpm|bun|vsce|ovsx|uv|poetry|flit|hatch) publish|publish-(module|psresource)|nuget(\.exe)?[\"']? push|twine upload|pypi-publish|winget-?create|winget-releaser|choco push"
                        r"|\bgit( -\S+( [^\s-]\S*)?)* push\b|\bgit( -C \S+)? tag[ \t]+(-[afsm]\b|[\"'$\w])|git-auto-commit|add-and-commit|github-push-action|github-tag-action|create-tag|gh release (create|edit|delete)|gh api\b.*/releases\b.*\s-(X|f|F|-method)\b"
-                       r"|create-release@|automatic-releases|semantic-release|vpk upload|deploy-pages|actions-gh-pages|pages deploy|webhook|butler push|docker push|aws s3 (cp|mv|sync)\s+(?!s3:)\S+\s+[\"']?s3:|az storage blob upload|\b(rsync|scp|sftp)\b.*@\S+:", re.I)
+                       r"|create-release@|github-pages-deploy|create-pull-request|gh pr create|automatic-releases|semantic-release|vpk upload|deploy-pages|actions-gh-pages|pages deploy|webhook|butler push|docker push|aws s3 (cp|mv|sync)\s+(?!s3:)\S+\s+[\"']?s3:|az storage blob upload|\b(rsync|scp|sftp)\b.*@\S+:", re.I)
 DRY = re.compile(r"dry[-_]?run[\"']?\s*[:=]\s*[\"']?true|--dry-run|--snapshot", re.I)
 CHANGES = re.compile(r"GITHUB_(ENV|OUTPUT|PATH)|set-content|add-content|out-file|\.save\(|sed -i", re.I)
 MAKES = re.compile(r"build|package|release|publish|deploy|dist|installer|windows", re.I)
@@ -29,7 +29,9 @@ TRIES = re.compile(r"test|lint|check|docs|clippy|fmt|autofix|codeql|smoke|bench"
 WORD = re.compile(X64_WORD.replace("(?<![a-z0-9])", "(?<![a-z0-9$])").replace("|x86|win32|i686", "|x86-64") + r"(?!_msvc\d+_arm64)", re.I)
 X86_WORD = re.compile(r"(?<![a-z0-9$])(x86|win32|i686|ia32)(?![a-z0-9]|[_-]64)", re.I)
 DOWNLOAD = re.compile(r"://|(?<!\w)(curl|wget|invoke-webrequest|iwr|downloadfile|gh release download)\b", re.I)
-GCC = re.compile(r"windows-gnu\b|win64_mingw|(?<!llvm[-_])mingw(?!-w64-clang)", re.I)
+GCC = re.compile(r"windows-gnu\b|win64_mingw|(?<!llvm[-_])mingw(?!-w64-clang|32-clang)", re.I)
+# The MSYS2 environment, its packages and its folder. Each has an Arm64 counterpart.
+MSYS = re.compile(r"mingw-w64-\S+|\bmsystem:\s*\S+|\bmsystem-\w+|/(ucrt64|mingw64|clang64)(?=/)|\bmingw32-make\b", re.I)
 # Names that something else defines, or that a script gives to its own variables. Only their values are for a processor.
 NAME = re.compile(r"(?<![a-z])-?T?host=x64|-f ?win64\b|\S+://\S+|\$\{?(?:env:)?\w+\}?|%\w+%|\b(?:needs|secrets|vars|inputs|env|steps|matrix|github)\.[\w.-]+|(?<![\w-])[\w-]+(?=\s?=(?!=))|(?-i:[/-]D ?\w+)|(?<!\w)_WIN64\b", re.I)
 KEY = re.compile(r"^\s*(?:- +)?[\w-]+(?=:(?:\s|$))")
@@ -39,9 +41,9 @@ KNOWN = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"(-A[ =]?[\"']?)x64\b", r"\1ARM64"), (r"(GENERATOR_PLATFORM=[\"']?)x64\b", r"\1ARM64"), (r"(\bPlatform[=:][ ]?[\"']?)x64\b", r"\1ARM64"),
     # vcpkg has these only for x64.
     (r"(triplet\S*?[ =:]+[\"']?|:|installed[\\/])x64-windows(-static-md)?-release\b", r"\1arm64-windows\2"),
-    (r"x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"), (r"\bvcvars64\.bat", "vcvarsarm64.bat"), (r"(vcvarsall(?:\.bat)?[\"']?\s+)(x64|amd64|x86_amd64)\b", r"\1arm64"),
+    (r"(VC\.Tools\.)x86\.x64\b", r"\1ARM64"), (r"x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"), (r"\bvcvars64\.bat", "vcvarsarm64.bat"), (r"(vcvarsall(?:\.bat)?[\"']?\s+)(x64|amd64|x86_amd64)\b", r"\1arm64"),
     (r"(win64_msvc\d+)_64\b", r"\1_arm64"), (r"(\bmsystem:\s*[\"']?)(UCRT64|MINGW64|CLANG64)\b", r"\1CLANGARM64"), (r"mingw-w64-(ucrt-|clang-)?x86_64-", "mingw-w64-clang-aarch64-"),
-    (r"(msys64[\\/])(ucrt64|mingw64|clang64)\b", r"\1clangarm64"), (r"((?<![a-z])(?:release|debug))64(?![\w])", r"\1ARM64"), (r"(?<![a-z0-9$])win64(?![a-z0-9_])", "win-arm64"))]
+    (r"(msys64[\\/])(ucrt64|mingw64|clang64)\b", r"\1clangarm64"), (r"(?<![\w-])/(ucrt64|mingw64|clang64)(?=/)", "/clangarm64"), (r"((?<![a-z])(?:release|debug))64(?![\w])", r"\1ARM64"), (r"(?<![a-z0-9$])win64(?![a-z0-9_])", "win-arm64"))]
 # GitHub's Windows Arm64 machine has only Visual Studio 2026. A command that fails to find 2022 does not always stop the job.
 MACHINE = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"Program Files(?: \(x86\))?([\\/]+Microsoft Visual Studio[\\/]+)20\d\d(?=[\\/])", r"Program Files\g<1>18"),
@@ -50,7 +52,7 @@ OLD_RANGE = re.compile(r"\[1[4-7](\.\d+)*\s*,|\bvs-?version:\s*[\"']?(20[01]\d|2
 PROMPT = re.compile(r"\s*(?:-\s*)?uses:\s*[\"']?(ilammy/msvc-dev-cmd|egor-tensin/vs-shell|seanmiddleditch/gha-setup-vsdevenv|TheMrMilchmann/setup-msvc-dev)@", re.I)
 NINJA = re.compile(r"\bmeson (setup|build)|-G[ =]?[\"']?(Ninja|MinGW|Unix)|CMAKE_GENERATOR\S*[:= ]+[\"']?(Ninja|MinGW|Unix)", re.I)
 COMPILER = re.compile(r"vcvars|vsdevcmd|vs-?dev|msvc-dev|vs-shell|clang|msys2|\bCC\b|C(XX)?_COMPILER|TOOLCHAIN_FILE[=:]\s*(?!\S*vcpkg\.cmake)|--?preset|--vsenv", re.I)
-TOOLS = (("actions/setup-python", "The job sets up Python. Python for Windows Arm64 starts at version 3.11."), ("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at version 3.4."),
+TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at version 3.4."),
          ("flutter-action", "Flutter has no ready-made download for Windows Arm64. Clone version 3.44 or later from GitHub instead of using this action, and check that `dart --version` says windows_arm64. Otherwise the job builds an x64 app without an error."),
          ("setup-msys2", "MSYS2 needs its CLANGARM64 packages. Check that each one exists."),
          ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8. Set `host` to windows_arm64."), ("aqt ", "Qt has Windows Arm64 builds from version 6.8. Use `windows_arm64` as the host for aqt."))
@@ -58,6 +60,16 @@ OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
 PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
+PYTHON = 11
+# A command that installs something and reports a failure with its exit code. Chocolatey also uses other codes when it succeeds.
+INSTALLS = re.compile(r"(?!.*\bnuget add\b)\s*(?:&\s*)?(?:(?:python[\d.]*|py)(?:\.exe)?(?: -[\d.]+)? -m )?(?:pip3?|uv|npm|pnpm|yarn|vcpkg|conan|gem|dotnet|cargo)(?:\.exe|\.cmd)?\s(?:[^|;&]*\s)?(?:install|ci|sync|restore|add)\b[^|;&]*$", re.I)
+SIGNS = re.compile(r"\bsigntool\b.*\bsign\b|trusted-signing|submit-signing-request|azuresigntool|code-?sign", re.I)
+# What makes an app, and not only a library or its tests.
+APP = re.compile(r"dotnet publish|msbuild|iscc|makensis|vpk pack|\bwix\b|candle|compress-archive|\b7z\b|createdump|build[\w-]*\.(ps1|bat|cmd|py|sh)", re.I)
+TOOLSET = re.compile(r"<PlatformToolset>\s*(v14[0-4]\w*)\s*<", re.I)
+# The commit of v0.5.1. A tag can move, and a copied job may hold secrets.
+CHECK = "kim-fung/portwright@25b80d48aa161cf9927598d4afe0d87666c3c9ed # v0.5.1"
+SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\blogs?\b|\bmsi\b|nuget", re.I)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
 
 
@@ -165,7 +177,7 @@ def _downloads(block):
 
 def _convert(line, kept=()):
     """One line of the job, for Arm64. `kept` holds names of downloaded files, which may have no Arm64 version."""
-    if _comment(line) or _downloading(line) or GCC.search(re.sub(r"mingw-w64-\S+", "", line)) or re.match(r"\s*(-\s+)?(uses|id|needs):", line) \
+    if _comment(line) or _downloading(line) or GCC.search(MSYS.sub("", line)) or re.match(r"\s*(-\s+)?(uses|id|needs):", line) \
             or re.match(r"\s*(-\s+)?if:", line) and re.search(r"\b(needs|inputs|vars|github)\.", line):
         return line
     names = []
@@ -234,6 +246,79 @@ def _for_machine(lines):
     return lines
 
 
+def _runtime(source, report, new, block, how):
+    """A .NET project can name win-x64 itself. Then the commands of the job have to ask for win-arm64, or the build is x64 without an error."""
+    path = (report.get("app") or {}).get("app", "")
+    if not path.lower().endswith("proj"):
+        return new, None
+    fixed = next((number for number, line in enumerate(source.read(path).splitlines(), 1) if re.search(r"<RuntimeIdentifier>\s*win-x64\s*<", line, re.I)), None)
+    if fixed is None or re.search(r"RuntimeIdentifier|\bdotnet\b[^\n]*\s(-r|--runtime|--arch|-a)\b", "\n".join(_code(block))):
+        return new, None
+    command = re.compile(r"(\bdotnet(?:\.exe)? (?:restore|build|publish|test))(?![\w-])")
+    if how != "job" or not any(command.search(line) for line in _code(new)):
+        return new, f"{path}, line {fixed}, sets the runtime to win-x64, so the job builds an x64 app even on an Arm64 machine. Pass `-p:RuntimeIdentifier=win-arm64` to the `dotnet` commands of the Arm64 build."
+    new = [line if _comment(line) or re.match(r"\s*(-\s+)?name:", line) else command.sub(r"\1 -p:RuntimeIdentifier=win-arm64", line) for line in new]
+    return new, f"{path}, line {fixed}, sets the runtime to win-x64. The copy asks for win-arm64 in its `dotnet` commands instead."
+
+
+def _stopping(block, lines):
+    """PowerShell goes on when a command such as `pip install` fails and another one follows. The job then builds an app without its packages."""
+    shells = [line.split(":", 1)[1].strip() for line in _code([*lines[:next(number for number, line in enumerate(lines) if re.match(r"jobs:", line))], *block[slice(*_region(block, "defaults"))]]) if re.match(r"\s*shell:", line)]
+    block, found = list(block), []
+    for first, last in reversed(_steps(block)):
+        step = block[first:last]
+        run = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?run:\s*\|[+-]?\s*$", line)), None)
+        shell = _value(step, "shell") or (shells[-1] if shells else "pwsh")
+        if run is None or shell.strip("\"'") != "pwsh":
+            continue
+        end = _end(step, run, len(step), _indent(step[run]) + (2 if step[run].lstrip().startswith("- ") else 0))
+        commands = [line for line in step[run + 1:end] if line.strip() and not _comment(line)]
+        if len(commands) < 2 or any("LASTEXITCODE" in line or "PSNativeCommand" in line or "$?" in line or re.search(r"@[\"']\s*$", line) for line in commands):
+            continue
+        # A command that goes on in the next line can't be followed by another one.
+        places = [number for number in range(run + 1, end) if INSTALLS.match(step[number]) and not step[number].rstrip().endswith(("`", ",", "(", "{")) and not step[number - 1].rstrip().endswith("`") and step[number] is not commands[-1]
+                  and not step[number + 1].lstrip().startswith(("|", "&&"))]
+        for number in reversed(places):
+            block.insert(first + number + 1, " " * _indent(step[number]) + "if ($LASTEXITCODE) { exit $LASTEXITCODE }")
+        if not places:
+            continue
+        found.insert(0, _title(step))
+    return block, found and f"The copy stops when an installation in {', '.join(f'`{title}`' for title in found[:3])} fails. Without that, PowerShell goes on, and the job can finish with an app that lacks its packages."
+
+
+def _old_python(line):
+    """The Python version in this line, when it is too old for Windows Arm64."""
+    match = re.match(r"\s*python-version:\s*[\"']?3\.(\d+)(\.\d+)?[\"']?\s*(#.*)?$", line)
+    return match if match and int(match[1]) < PYTHON else None
+
+
+def _new_python(lines):
+    return [re.sub(r"(python-version:\s*).*$", rf"\g<1>'3.{PYTHON}'", line) if _old_python(line) else line for line in lines]
+
+
+def _python(block, how):
+    code = _code(block)
+    if not any("actions/setup-python" in line for line in code):
+        return []
+    given = next((line.split(":", 1)[1].strip().strip("\"'") for line in code if re.match(r"\s*python-version:\s*\S", line)), "")
+    if how == "job" and given == f"3.{PYTHON}":
+        return [f"The copy uses Python 3.{PYTHON}, the oldest version for Windows Arm64. Check that your packages work with it."]
+    number = re.match(r"3\.(\d+)", given)
+    return [] if number and int(number[1]) >= PYTHON else [f"The job sets up Python. Python for Windows Arm64 starts at version 3.{PYTHON}."]
+
+
+def _toolset(source, files, block, how):
+    """Visual Studio projects that ask for build tools that GitHub's Arm64 machine doesn't have."""
+    text = "\n".join(_code(block))
+    scripts = [path for path in files if re.search(r"\.(bat|cmd|ps1|py)$", path, re.I) and re.search(rf"(?<![\w.-]){re.escape(path.rsplit('/', 1)[-1])}(?![\w-])", text)]
+    if how == "entry" or not re.search(r"\bmsbuild\b|\bdevenv\b", text + "".join(source.read(path) for path in scripts if source.sizes.get(path, 0) < 500_000), re.I) or re.search(r"PlatformToolset[=:]", text):
+        return []
+    for path in files:
+        if path.lower().endswith((".vcxproj", ".props")) and source.sizes.get(path, 0) < 2_000_000 and (match := TOOLSET.search(source.read(path))):
+            return [f"{path} asks for the build tools {match[1]}. GitHub's Windows Arm64 machine only has v145. Add `/p:PlatformToolset=v145` to the MSBuild command, or the build stops with error MSB8020."]
+    return []
+
+
 def _with_flutter(block):
     """Flutter has no ready-made download for Windows Arm64, so its setup action fails there. Clone the same version instead, as LocalSend does."""
     block, notes = list(block), []
@@ -287,6 +372,58 @@ def _named_apart(block):
         elif not _depends(block[name], own):
             block[name] = _own_value(block[name], "name")
     return block
+
+
+def _goes_on(step, number):
+    """Whether a value continues on the next line."""
+    after = next((line for line in step[number + 1:] if line.strip() and not _comment(line)), "")
+    return _indent(after) > _indent(step[number]) + (2 if step[number].lstrip().startswith("- ") else 0)
+
+
+def _app(step):
+    """The one app that a step saves: a ZIP, an EXE or a folder. Empty when that isn't clear."""
+    given = next((number for number, line in enumerate(step) if re.match(r"\s*with:\s*(#.*)?$", line)), len(step))
+    place = next((number for number in range(given, len(step)) if re.match(r"\s*path:", step[number])), None)
+    if place is None:
+        return ""
+    path = re.sub(r"\s+#.*$", "", step[place].split(":", 1)[1]).strip()
+    if re.fullmatch(r"[|>][+-]?", path):
+        inside = [line.strip() for line in _code(step[place + 1:_end(step, place, len(step), _indent(step[place]))]) if line.strip()]
+        path = inside[0] if len(inside) == 1 else ""
+    elif _goes_on(step, place):
+        return ""
+    path = _plain(path)
+    # The names of steps and variables can't say whether this is one app.
+    if not re.fullmatch(r"(?:[\w./\\ +-]|\$\{\{\s*[\w.-]+\s*\}\})+", path):
+        return ""
+    name = re.split(r"[\\/]", re.sub(r"\$\{\{.*?\}\}", "*", path).rstrip("\\/"))[-1]
+    kind = re.search(r"\.(\w+)$", name)
+    if SEVERAL.search(name) or not re.search(r"[a-z]", name, re.I) or kind and kind[1].lower() not in ("zip", "exe") and re.search(r"[a-z]", kind[1], re.I):
+        return ""
+    return path
+
+
+def _with_check(block):
+    """Check the app before the job saves it, and say what was added."""
+    block, added = list(block), []
+    if any("kim-fung/portwright@" in line for line in _code(block)):
+        return block, None
+    saves = [(a, b) for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
+    for first, last in reversed(saves):
+        step = block[first:last]
+        path = _app(step)
+        number = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?[\"']?if[\"']?:", line)), None)
+        condition = step[number].strip().removeprefix("- ").strip() if number is not None else ""
+        if not path or number is not None and _goes_on(step, number) or re.search(r":\s*[|>]|always\(|failure\(|cancelled\(", condition):
+            continue
+        depth = " " * _indent(step[0])
+        block[first:first] = [f"{depth}- name: Check that {'this app' if len(saves) > 1 else 'the app'} is Arm64", *([f"{depth}  {condition}"] if condition else []),
+                              f"{depth}  uses: {CHECK}", f"{depth}  with:", f"{depth}    path: '{path}'",
+                              f"{depth}    fail: false # Remove this line after one good run. Then the job stops when the app isn't Arm64."]
+        added.insert(0, path)
+    if added:
+        return block, f"The job checks {', '.join(f'`{path}`' for path in added)} with Portwright before it saves the app. For now, that step only warns. Remove `fail: false` after one good run, and the job stops when the app isn't Arm64. If there are several EXE files, add `main` to the step."
+    return block, "Add a step with `kim-fung/portwright` before the job saves the app, and give it the folder, ZIP or EXE as `path`. It stops the job when the app isn't Arm64."
 
 
 def _uploaded(block):
@@ -431,14 +568,33 @@ def _candidates(source, files):
             title = f"{path.rsplit('/', 1)[-1]} {name}"
             if OTHER.search(title):
                 continue
+            if _only_packs(block, text):
+                reasons.append(f"The job {name} in {path} only packs libraries for NuGet, so a copy wouldn't give you an Arm64 app.")
+                continue
             steps = [block[a:b] for a, b in _steps(block)]
             uploads = [step for step in steps if any("actions/upload-artifact@" in line for line in _code(step))]
             saves = bool(RELEASES.search(text) or re.search(r"gh release create", text, re.I)) or any(not REPORT.search(_artifact(step)) for step in uploads)
+            folders = re.findall(r"\bcmake\b[^\n]*?\s-S[ =]?[\"']?([^\s\"']+)", text)
+            if not saves and folders and all(re.search(r"(^|[\\/])\w*tests?\b", folder, re.I) for folder in folders):
+                reasons.append(f"The job {name} in {path} only builds and runs tests, so a copy wouldn't give you an Arm64 app.")
+                continue
             if saves or MAKES.search(title) and not TRIES.search(title):
                 found.append(((saves, not TRIES.search(title), "plugin" not in title.lower(), bool(re.search(r"release|publish|deploy|package|dist|installer", title, re.I)), how == "job", len(block)), path, lines, name, first, last, how))
     # A job that waits for another Windows job packs what that one built.
     first = [item for item in found if not any(_waits(item[2][item[4]:item[5]], other[3]) for other in found if other[1] == item[1] and other[3] != item[3])]
     return [item[1:] for item in sorted(found, key=lambda item: (item[0][0], item in first, *item[0][1:]), reverse=True)], reasons
+
+
+def _only_packs(block, text):
+    """Whether the job makes NuGet packages and no app."""
+    text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(-\s+)?name:", line))
+    if not re.search(r"\bdotnet pack\b|\bdotnet build\b[\s\S]*\.nupkg\b", text) or APP.search(text):
+        return False
+    if any(not match[0].lower().startswith("dotnet") for match in BUILD.finditer(text)):
+        return False
+    built, packed = ({name.lower() for name in re.findall(rf"\bdotnet {verb}\s+[\"']?([^\s\"']+\.(?:\w+proj|slnx?))\b", text)} for verb in ("build", "pack"))
+    uploads = [block[a:b] for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
+    return not (built - packed and any(not REPORT.search(_artifact(step)) and not re.search(r"\.nupkg|\.trx|coverage|nuget", "\n".join(_code(step)), re.I) for step in uploads))
 
 
 def _artifact(step):
@@ -469,14 +625,18 @@ def suggest(source, files, report, unchanged=False):
     else:
         start, end, new, steps = _add_entry(source, files, lines, first, last, how)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
+    new, note = _runtime(source, report, new, block, how)
     if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) for line in new):
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
     after = _spliced(before, start, end, new)
     _checked(lines, after.splitlines(), name, how)
     steps += _unset(source, files, lines, new if how == "job" else block, how)
-    if unchanged:
+    if note:
+        steps.insert(0, note)
+    elif unchanged:
         steps.insert(0, "Make the change that `suggest` gives without --ci first. This job builds the project as it is, so on its own it may give you an x64 app.")
     steps[:0] = first_steps(report["findings"], "Otherwise the build stops on them.")
+    steps += _python(new if how == "job" else block, how) + _toolset(source, files, block, how)
     steps += [note for tool, note in TOOLS if any(tool in line for line in _code(new if how == "job" else block))]
     text = "\n".join(_code(block))
     if how != "entry" and NINJA.search(text) and not COMPILER.search(text):
@@ -565,6 +725,9 @@ def _copy_job(source, files, lines, name, first, last):
     names = (swapped, *(f"{swapped}-{number}" for number in range(2, 20))) if swapped != name else (f"{name}-arm64", f"{name}-windows-arm64", *(f"{name}-arm64-{number}" for number in range(2, 20)))
     new_name = next(item for item in names if not re.search(rf"^\s+[\"']?{re.escape(item)}[\"']?:", text, re.M))
     skipped, borrowed, cached = _left_out(block), [], []
+    # PyInstaller builds for the machine it runs on, so its recipe works for both.
+    own = {path.rsplit("/", 1)[-1].lower() for path in files}
+    recipes = {name for name in re.findall(r"[\w.+-]+\.spec\b", "\n".join(_code(block))) if name.lower() in own and _convert(name).lower() not in own}
     for a, b in _steps(block):
         step = "\n".join(_code(block[a:b]))
         if "actions/download-artifact@" in step and _artifact(block[a:b]) not in _uploaded(block):
@@ -581,7 +744,7 @@ def _copy_job(source, files, lines, name, first, last):
         if re.match(r"\s*runs-on:", line):
             new = RUNNER.sub(ARM_RUNNER, line, count=1)
         elif number not in waiting and number not in borrowed:
-            new = _convert(line, kept)
+            new = _convert(line, [*kept, *recipes])
             pairs.append((line, new))
             # Both jobs run on Windows, so a cache without the processor in its name would mix their files.
             if number in cached and not re.search(r"runner\.arch", new) and not ARM64.search(new.split(" #")[0]):
@@ -593,7 +756,7 @@ def _copy_job(source, files, lines, name, first, last):
         a, b = _region(copy, key)
         for number in range(a, b):
             copy[number] = _own_value(copy[number], "name", " (Arm64)") if key == "name" else _own_value(_own_value(copy[number], "concurrency"), "group")
-    copy, notes = _with_flutter(_named_apart(_for_machine(copy)))
+    copy, notes = _with_flutter(_named_apart(_for_machine(_new_python(copy))))
     fresh = [(key, _convert(line)) for key, line in _shared(lines) if _convert(line) != line and not re.search(rf"^\s+{re.escape(key)}:", "\n".join(copy[slice(*_region(copy, "env"))]), re.M)]
     if fresh:
         # The whole workflow shares these. The copy gets its own values.
@@ -616,12 +779,19 @@ def _copy_job(source, files, lines, name, first, last):
             steps.append("The copy doesn't save the app now. Add a step with `actions/upload-artifact`.")
     if re.search(r"^\s*[\w-]+:\s*write\b|secrets\.(?!GITHUB_TOKEN)", "\n".join(_code(copy)), re.M):
         steps.append(f"The copy has the same permissions and secrets as {name}. Remove the ones that it doesn't need.")
+    signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
+    if signing:
+        steps.append(f"The copy also signs, in {', '.join(f'`{title}`' for title in signing[:3])}. Leave that out while you only try the build.")
     if borrowed:
         steps.append("The job uses files that another job made. If they are for x64, build them for Arm64 too.")
     steps += _missing(source, files, pairs) + _x64_lines(copy[1:]) + _scripts(source, files, block)
-    if any(GCC.search(re.sub(r"mingw-w64-clang-\S+", "", line)) for line in _code(copy)):
+    if any(GCC.search(MSYS.sub("", line)) for line in _code(copy) if not re.match(r"\s*(-\s+)?name:|\s*suppress-", line)):
         steps.append("The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
     steps += _same_files(copy, _own(copy))
+    copy, strict = _stopping(copy, lines)
+    steps += [strict] if strict else []
+    copy, note = _with_check(copy)
+    steps += [note] if note else []
     waiting = [other for other, start, end in _blocks(lines) if other != name and _waits(lines[start:end], name)]
     if waiting:
         one = len(waiting) == 1
@@ -819,12 +989,17 @@ def _scripts(source, files, block):
         name = path.rsplit("/", 1)[-1]
         if re.search(r"\.(ps1|bat|cmd|py|sh|spec|iss|nsi|[cm]?js|ts)$", name, re.I) and re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text) and source.sizes.get(path, 0) < 500_000:
             content = source.read(path)
-            found += [path] if WORD.search(content) else []
+            lines = [(number, line.strip()) for number, line in enumerate(content.splitlines(), 1) if WORD.search(line) and not re.match(r"\s*(#|//|;|rem\b|::)", line, re.I) and not ARM64.search(line)]
+            # A ready-made file for x64 stops the build. Other lines may only name a folder.
+            lines.sort(key=lambda item: not re.search(r"\.(whl|zip|exe|dll|lib|7z|msi)\b", item[1], re.I))
+            found += [(path, *lines[0])] if lines else []
             publishing += [path] if PUBLISHES.search(content) else []
     steps = [f"{publishing[0]} seems to publish something. Make sure that the Arm64 build doesn't publish the same version again."] if publishing else []
     if found:
         one = len(found) == 1
-        steps.append(f"Check {', '.join(found[:3])}{' and others' if len(found) > 3 else ''}. The job uses {'it' if one else 'them'}, and {'it mentions' if one else 'they mention'} x64.")
+        found.sort(key=lambda item: not re.search(r"\.(whl|zip|exe|dll|lib|7z|msi)\b", item[2], re.I))
+        names = ", ".join(path for path, *_ in found[:3]) + (" and others" if len(found) > 3 else "")
+        steps.append(f"Check {names}. The job uses {'it' if one else 'them'}, and {'it mentions' if one else 'they mention'} x64, for example in {found[0][0]}, line {found[0][1]}: `{found[0][2][:100]}`.")
     return steps
 
 

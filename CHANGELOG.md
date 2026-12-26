@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- New command `explain`: it reads the log of a failed build and says what stopped it. It tells failed tests apart from a failed build, and says when it doesn't know the cause.
+- The Arm64 job that `suggest` writes also checks the app before it saves it, and warns when it isn't Arm64. It does this when the job shows clearly which files are the app. Otherwise `suggest` tells you to add that step.
+- `suggest` doesn't copy a job that only packs libraries or runs tests.
+- It moves an old Python version to 3.11 in the copied job, because older ones don't exist for Windows Arm64.
+- It warns when a project asks for Visual Studio build tools that GitHub's Arm64 machine doesn't have, and names the exact line when a script needs an x64 file.
+- When a .NET project sets its runtime to `win-x64`, the copied job now asks for `win-arm64`. Before, it built an x64 app without an error.
+- It switches the MSYS2 environment to Arm64 together with its packages.
+- In PowerShell steps with several commands, the copied job stops when an installation such as `pip install` fails. PowerShell goes on otherwise, and the job can finish with an app that doesn't start.
+
 ## 0.5.2
 
 - `check` starts from the program in the latest release, and looks for the project that builds it. Before, it could look at a bundled library or tool.

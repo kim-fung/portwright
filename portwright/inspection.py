@@ -364,7 +364,7 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
     elif selected or choices or required or not installers:
         report['installer_fits'] = None
     else:
-        report['installer_fits'] = not checked or any(app['arch'] == expect for app in checked) or (False if known else None)
+        report['installer_fits'] = any(app['arch'] == expect for app in checked) or (not checked if known else None)
     report['result'], report['next'] = _advice(report, binaries.get(selected), entries)
     return report
 
@@ -393,20 +393,23 @@ def _advice(report, main, entries):
         fits = next(((path, app) for path, app in inside if app['arch'] == report['expected'] and not app['lost']), None)
         if fits:
             return (f"{fits[0]} contains the {expect} version of {fits[1]['name']}",
-                    'Install it, then inspect the app folder to check its DLLs too.')
+                    'Install it, then inspect the app folder to check its DLLs too.'
+                    + ('' if len(report['installers']) == len(installers) and all(app['name'] for _, app in inside) else ' Another installer here could not be read.'))
         if report['installer_fits']:
             return (f'{inside[0][0]} leaves out the app on Arm PCs, which you allowed',
                     'Build it again with electron-builder 26.15.6 or later when you can.')
         if report['installer_fits'] is False:
-            path, app = next((path, app) for path, app in inside if not app['lost'] or report['expected'] in ('x64', 'x86'))
+            allowed = {item['path'] for item in installers if item['code'] == 'allowed'}
+            path, app = next((path, app) for path, app in inside if path not in allowed)
             arches = {item['arch'] for where, item in inside if where == path}
             only = f"{path} contains only the {' and '.join(sorted(map(label, arches)))} version of {app['name']}"
             if report['expected'] == 'arm64' and arches <= {'x64', 'x86'}:
                 return (f'{only}, so Windows on Arm runs it with emulation',
                         'If you have its source, run `portwright check` on it to see what an Arm64 build needs.')
             return only, f'Build or select the {expect} version.'
-        if any(app['name'] is None for _, app in inside):
-            return (f'{installers[0]["path"]} is an installer that could not be read completely',
+        unread = next((path for path, app in inside if app['name'] is None), None)
+        if unread:
+            return (f'{unread} is an installer that could not be read completely',
                     'Check that the download is complete. Then install it and inspect the app folder.')
         if installers:
             return (f"{installers[0]['path']} is an installer, so its own architecture does not describe the app",

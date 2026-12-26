@@ -85,6 +85,26 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn('could not be read completely', output)
 
+    def test_several_installers(self):
+        def run(*options):
+            with redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
+                return main(['inspect', str(self.root), '--strict', *options]), output.getvalue()
+
+        self.inspect(app('x64', BCJ), name='A-Setup.exe')
+        self.inspect(app('arm64', ARM64)[:-40], name='B-Setup.exe')
+        self.assertIn('B-Setup.exe is an installer that could not be read', run()[1])
+        self.inspect(app('arm64', BCJ), name='A-Setup.exe')
+        code, output = run()
+        self.assertEqual(code, 0)
+        self.assertIn('Another installer here could not be read', output)
+        self.inspect(app('arm64', ARM64), app('x64', BCJ), name='A-Setup.exe')
+        self.inspect(app('x64', BCJ), name='B-Setup.exe')
+        code, output = run('--allow', 'A-Setup.exe')
+        self.assertEqual(code, 3)
+        self.assertIn('B-Setup.exe contains only the x64 version', output)
+        self.inspect(name='B-Setup.exe')
+        self.assertEqual(run('--allow', 'A-Setup.exe')[0], 1)
+
     def test_other_architecture_is_named(self):
         code, output = self.inspect(app('arm64', BCJ), options=['--expect', 'x64', '--strict'])
         self.assertEqual(code, 3)

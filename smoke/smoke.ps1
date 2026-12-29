@@ -41,8 +41,8 @@ function Get-Shortcuts {
 $others = '(?i)\\Microsoft\\(OneDrive|Edge\w*|Teams|WindowsApps|Windows)(\\|$)'
 $helper = '(?i)^(unins|uninstall|setup|install|update|elevate|crashpad|createdump|vc_?redist|squirrel)|helper|crash|updater'
 
-# A Windows setup page covers the screen of a new machine.
-function Close-Setup { Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
+# A Windows setup page or the Start menu covers the screen of a new machine.
+function Close-Setup { Get-Process StartMenuExperienceHost, WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
 
 function Install-App($file, $kind) {
   $given = Setting 'INSTALL_ARGUMENTS'
@@ -56,9 +56,10 @@ function Install-App($file, $kind) {
   }
   $apps = @(Get-Installed | ForEach-Object Key); $links = @(Get-Shortcuts | ForEach-Object Key); $folders = @(Get-Folders)
   Close-Setup
+  $script:began = Get-Date
   $setup = Start-Process $program -ArgumentList $options -PassThru
   $null = $setup.Handle
-  if (!$setup.WaitForExit(600000)) { Save-Pictures ([PortwrightWindows]::List([int[]]@($setup.Id))); $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer; see the pictures.' }
+  if (!$setup.WaitForExit(600000)) { $open = [PortwrightWindows]::List([int[]]@(Get-Family $setup.Id)); foreach ($window in $open) { Say "Window: '$($window[1])'" }; Save-Pictures $open; $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer; see the pictures.' }
   # Some installers hand over to a second process before they finish.
   for ($try = 0; $try -lt 15; $try++) {
     Start-Sleep 2
@@ -136,8 +137,8 @@ function Get-Family($id) {
   $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate); $family = [Collections.Generic.HashSet[int]]::new(); $null = $family.Add($id)
   do { $size = $family.Count; foreach ($item in $all) { if ($item.CreationDate -ge $script:began -and $family.Contains([int]$item.ParentProcessId)) { $null = $family.Add([int]$item.ProcessId) } } } while ($family.Count -gt $size)
   # A launcher can leave before the app does.
-  $folder = (Split-Path $script:app) + '\'
-  foreach ($item in Get-Process -ErrorAction Ignore) { if ($item.Path -and $item.Path.StartsWith($folder, 'OrdinalIgnoreCase')) { $null = $family.Add($item.Id) } }
+  $folder = if ($script:app) { (Split-Path $script:app) + '\' }
+  if ($folder) { foreach ($item in Get-Process -ErrorAction Ignore) { if ($item.Path -and $item.Path.StartsWith($folder, 'OrdinalIgnoreCase')) { $null = $family.Add($item.Id) } } }
   @($family | Where-Object { Get-Process -Id $_ -ErrorAction Ignore })
 }
 
@@ -149,6 +150,7 @@ function Save-Picture($width, $height, $draw, $name) {
 function Save-Pictures($windows) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  Close-Setup
   if ($windows) { $null = [PortwrightWindows]::SetForegroundWindow($windows[0][0]); Start-Sleep 1 }
   Save-Picture $area.Width $area.Height { param($canvas, $picture) $canvas.CopyFromScreen(0, 0, 0, 0, $picture.Size) } 'screen.png'
   $number = 0
@@ -229,7 +231,7 @@ function Start-App($app) {
   }
 }
 
-$report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
+$app = $null; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
 $results = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }) "portwright-smoke-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $null = New-Item -ItemType Directory $results
 Output 'results' $results

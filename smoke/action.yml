@@ -1,0 +1,74 @@
+name: Portwright install and start test
+description: Install the Windows app you built, start it, and save a picture. Unlike the main check, this one runs your app.
+author: Kim Fung
+branding:
+  icon: monitor
+  color: blue
+inputs:
+  path:
+    description: What you built. An installer (EXE or MSI), a ZIP, an app folder or one EXE. A wildcard works when it matches one file, for example dist/*arm64*.exe.
+    required: true
+  main:
+    description: The file name of the app's EXE, for example MyApp.exe. Needed only when it can't be found by itself.
+    default: ''
+  install-arguments:
+    description: Options that make your installer run without questions. Known already for MSI, NSIS and Inno Setup.
+    default: ''
+  arguments:
+    description: Options for starting the app.
+    default: ''
+  seconds:
+    description: How long the app has to keep running.
+    default: '30'
+  window:
+    description: Set to false for an app without a window. It passes when it exits with code 0, or keeps running.
+    default: 'true'
+  expect:
+    description: The architecture that the app should have. One of arm64, arm64ec, x64 or x86.
+    default: arm64
+  allow:
+    description: DLLs and addons for another processor that you ship on purpose. One path per line, inside the app folder. Wildcards work.
+    default: ''
+  keep-running:
+    description: Set to true to leave the app open for your own steps after this one.
+    default: 'false'
+  artifact:
+    description: The name for the saved pictures and report. Use a different one for each job. Leave it empty to save nothing.
+    default: portwright-smoke-test
+outputs:
+  passed:
+    description: True when the app was installed, has the right architecture and started.
+    value: ${{ steps.smoke.outputs.passed }}
+  app:
+    description: The full path of the app's EXE.
+    value: ${{ steps.smoke.outputs.app }}
+  process-id:
+    description: The process that the test started. Useful with keep-running.
+    value: ${{ steps.smoke.outputs.process-id }}
+  results:
+    description: The folder with the pictures and the report.
+    value: ${{ steps.smoke.outputs.results }}
+runs:
+  using: composite
+  steps:
+    - id: smoke
+      shell: pwsh
+      env:
+        PORTWRIGHT_PATH: ${{ inputs.path }}
+        PORTWRIGHT_MAIN: ${{ inputs.main }}
+        PORTWRIGHT_INSTALL_ARGUMENTS: ${{ inputs.install-arguments }}
+        PORTWRIGHT_ARGUMENTS: ${{ inputs.arguments }}
+        PORTWRIGHT_SECONDS: ${{ inputs.seconds }}
+        PORTWRIGHT_WINDOW: ${{ inputs.window }}
+        PORTWRIGHT_EXPECT: ${{ inputs.expect }}
+        PORTWRIGHT_ALLOW: ${{ inputs.allow }}
+        PORTWRIGHT_KEEP_RUNNING: ${{ inputs.keep-running }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH 'smoke.ps1')
+        exit $LASTEXITCODE
+    - if: always() && inputs.artifact != '' && steps.smoke.outputs.results != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ steps.smoke.outputs.results }}
+        if-no-files-found: ignore

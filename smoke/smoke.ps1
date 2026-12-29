@@ -39,6 +39,9 @@ function Get-Shortcuts {
 
 $helper = '(?i)^(unins|uninstall|setup|install|update|elevate|crashpad|createdump|vc_?redist|squirrel)|helper|crash|updater'
 
+# A Windows setup page covers the screen of a new machine.
+function Close-Setup { Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
+
 function Install-App($file, $kind) {
   $given = Setting 'INSTALL_ARGUMENTS'
   $log = Join-Path $results 'install.log'
@@ -50,6 +53,7 @@ function Install-App($file, $kind) {
     default { if (!$given) { Stop-Test "$($file.Name) is an installer of an unknown kind. Set install-arguments to the options that make it run without questions." }; $file.FullName, $given }
   }
   $apps = @(Get-Installed | ForEach-Object Key); $links = @(Get-Shortcuts | ForEach-Object Key); $folders = @(Get-Folders)
+  Close-Setup
   $setup = Start-Process $program -ArgumentList $options -PassThru
   $null = $setup.Handle
   if (!$setup.WaitForExit(600000)) { Save-Pictures ([PortwrightWindows]::List([int[]]@($setup.Id))); $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer; see the pictures.' }
@@ -166,8 +170,7 @@ function Test-Files($app) {
 }
 
 function Start-App($app) {
-  # A Windows setup page covers the screen of a new machine.
-  Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
+  Close-Setup
   try { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3 } catch { }
   $start = @{ FilePath = $app; WorkingDirectory = Split-Path $app; PassThru = $true }
   if ($options = Setting 'ARGUMENTS') { $start.ArgumentList = $options }

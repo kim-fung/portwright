@@ -47,7 +47,7 @@ Your next steps can use its outputs `passed`, `app` (the path of the EXE) and `r
 
 ## How we tested it
 
-We ran it on published downloads of 19 apps, made with Electron, Qt, C++ and Rust, and compared the result with what we knew. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52637613088).
+We ran it on published downloads of 18 apps, made with Electron, Qt, C++ and Rust, and compared the result with what we knew. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52637613088).
 
 - **15 working downloads passed.** We ran seven of them three times, with the same result each time.
 - **3 installers that leave out the app failed,** and so did an x64 app and two apps with a DLL removed.

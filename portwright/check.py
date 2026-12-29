@@ -5,6 +5,7 @@ import re
 
 from .frameworks import cpp, dotnet, electron, flutter, go, python, rust
 from .frameworks.common import bundled_finding, count, download_findings, driver_findings, driver_library_findings, finding, installer_findings, source_files, updates
+from .frameworks.release import release_findings
 from .frameworks.vcpkg import vcpkg_findings
 from .inspection import label
 from .sources import open_source, release_state, store_listing
@@ -153,6 +154,7 @@ def check_source(source) -> dict:
             shared += vcpkg_findings(source, files)
         if not ships and not primary["targets"]:
             shared += download_findings(source, files, name, primary["id"])
+        shared += release_findings(source, files, name, ships or bool(primary["targets"]))
     if release["state"] == "labelled" and not ships:
         shared.append(finding("wrong-label", "action", f"The download labelled Arm64 contains an x64 app: {release['inside']['file']}",
                               "Find out which build the release uses, and rename or replace this file. People with an Arm64 PC get an emulated app.", needs="delivery"))

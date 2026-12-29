@@ -85,3 +85,88 @@ jobs:
         env:
           RESULTS: ${{ steps.native.outcome }} ${{ steps.native.outputs.passed }} ${{ steps.emulated.outcome }} ${{ steps.emulated.outputs.passed }}
         run: if ($env:RESULTS -cne 'success true failure false') { throw $env:RESULTS }
+
+  install-and-start:
+    name: Install and start test
+    runs-on: windows-11-arm
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Make apps that work and apps that don't
+        shell: pwsh
+        run: |
+          $null = New-Item -ItemType Directory apps, source
+          Set-Location source
+          Set-Content Demo.csproj '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><RollForward>Major</RollForward><SelfContained>false</SelfContained></PropertyGroup></Project>'
+          Set-Content Demo.cs @'
+          using System; using System.Windows.Forms;
+          static class Demo { [STAThread] static int Main(string[] args) {
+            if (args.Length > 0) return int.Parse(args[0]);
+            Application.Run(new Form { Text = "Demo ::error::not a command", Width = 500, Height = 300 }); return 0; } }
+          '@
+          dotnet publish -r win-arm64 -o ../apps/good -v q
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet publish -r win-x64 -o ../apps/x64 -v q
+          Copy-Item ../apps/good ../apps/no-code -Recurse
+          Remove-Item ../apps/no-code/Demo.dll
+          Compress-Archive ../apps/good/* ../apps/good.zip
+      - name: Works
+        id: good
+        uses: ./smoke
+        with:
+          path: apps/good.zip
+          seconds: 10
+          artifact: ''
+      - name: No window
+        id: console
+        uses: ./smoke
+        with:
+          path: apps/good
+          main: Demo.exe
+          arguments: '0'
+          window: 'false'
+          artifact: ''
+      - name: Stops with an error
+        id: stops
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/good
+          arguments: '3'
+          artifact: ''
+      - name: Wrong processor
+        id: x64
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/x64
+          seconds: 5
+          artifact: ''
+      - name: Part of the app is missing
+        id: missing
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/no-code
+          seconds: 10
+          artifact: ''
+      - name: Nothing there
+        id: nothing
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/*.msi
+          artifact: ''
+      - name: Check the results
+        shell: pwsh
+        env:
+          PASSED: ${{ steps.good.outputs.passed }} ${{ steps.console.outputs.passed }} ${{ steps.stops.outputs.passed }} ${{ steps.x64.outputs.passed }} ${{ steps.missing.outputs.passed }} ${{ steps.nothing.outputs.passed }}
+          OUTCOMES: ${{ steps.stops.outcome }} ${{ steps.x64.outcome }} ${{ steps.missing.outcome }} ${{ steps.nothing.outcome }}
+          GOOD: ${{ steps.good.outputs.results }}
+          STOPS: ${{ steps.stops.outputs.results }}
+          WRONG: ${{ steps.x64.outputs.results }}
+        run: |
+          if ($env:PASSED -cne 'true true false false false false' -or $env:OUTCOMES -cne 'failure failure failure failure') { throw "$env:PASSED $env:OUTCOMES" }
+          if (!(Test-Path $env:GOOD/window-1.png)) { throw 'No picture' }
+          if ((Get-Content $env:STOPS/report.txt -Raw) -notmatch 'exit code 3 ') { throw 'No exit code' }
+          if ((Get-Content $env:WRONG/report.txt -Raw) -notmatch 'emulation') { throw 'The x64 app was not named' }

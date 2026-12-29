@@ -26,9 +26,6 @@ inputs:
   expect:
     description: The architecture that the app should have. One of arm64, arm64ec, x64 or x86.
     default: arm64
-  allow:
-    description: DLLs and addons for another processor that you ship on purpose. One path per line, inside the app folder. Wildcards work.
-    default: ''
   keep-running:
     description: Set to true to leave the app open for your own steps after this one.
     default: 'false'
@@ -61,7 +58,6 @@ runs:
         PORTWRIGHT_SECONDS: ${{ inputs.seconds }}
         PORTWRIGHT_WINDOW: ${{ inputs.window }}
         PORTWRIGHT_EXPECT: ${{ inputs.expect }}
-        PORTWRIGHT_ALLOW: ${{ inputs.allow }}
         PORTWRIGHT_KEEP_RUNNING: ${{ inputs.keep-running }}
       run: |
         & (Join-Path $env:GITHUB_ACTION_PATH 'smoke.ps1')

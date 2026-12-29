@@ -105,7 +105,7 @@ public static class PortwrightWindows {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Area area);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-  [DllImport("kernel32.dll")] public static extern bool IsWow64Process2(IntPtr process, out ushort emulated, out ushort machine);
+  [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);
   [DllImport("kernel32.dll")] static extern bool GetProcessInformation(IntPtr process, int kind, ushort[] data, uint size);
   public static int Machine(IntPtr process) { var data = new ushort[4]; return GetProcessInformation(process, 9, data, 8) ? data[0] : 0; }
   public static object[][] List(int[] processes) {
@@ -139,6 +139,7 @@ function Save-Picture($width, $height, $draw, $name) {
 function Save-Pictures($windows) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
   $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  if ($windows) { $null = [PortwrightWindows]::SetForegroundWindow($windows[0][0]); Start-Sleep 1 }
   Save-Picture $area.Width $area.Height { param($canvas, $picture) $canvas.CopyFromScreen(0, 0, 0, 0, $picture.Size) } 'screen.png'
   $number = 0
   foreach ($window in $windows | Select-Object -First 5) {
@@ -150,24 +151,27 @@ function Test-Files($app) {
   $python = 'python', 'python3' | Where-Object { Get-Command $_ -ErrorAction Ignore } | Where-Object { & $_ -c 'import sys; print(sys.version_info >= (3, 11))' | Select-String True -Quiet } | Select-Object -First 1
   if (!$python) { Stop-Test 'Python 3.11 or newer was not found. Add actions/setup-python before this step.' }
   $code = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from portwright.cli import main; sys.exit(main())'
-  $options = @('inspect', (Split-Path $app), '--main', (Split-Path $app -Leaf), '--expect', (Setting 'EXPECT'), '--strict')
-  foreach ($line in (Setting 'ALLOW') -split '\r?\n' | Where-Object { $_.Trim() }) { $options += "--allow=$($line.Trim())" }
-  $text = & $python -I -X utf8 -c $code (Split-Path $PSScriptRoot) @options 2>&1 | ForEach-Object { "$_" }
-  $code = $LASTEXITCODE
-  $text | Set-Content (Join-Path $results 'files.txt')
-  $answer = ($text | Where-Object { $_ -and $_ -ne 'PORTWRIGHT INSPECT' } | Select-Object -First 1) -replace '^portwright: '
-  Say "Files: $answer"
-  if ($code) { $script:problems.Add("$answer. See files.txt for the list.") }
+  $text = & $python -I -X utf8 -c $code (Split-Path $PSScriptRoot) inspect (Split-Path $app) --main (Split-Path $app -Leaf) --expect (Setting 'EXPECT') --json 2>&1 | ForEach-Object { "$_" }
+  if ($LASTEXITCODE) { Stop-Test "The app's files could not be checked. $("$($text | Select-Object -Last 1)" -replace '^portwright: ')" }
+  $found = $text | ConvertFrom-Json
+  $needed = @($found.files | Where-Object code -EQ 'required-mismatch')
+  @($found.result, $found.next, '') + @($found.files | Where-Object code -NotIn 'match', 'other-architecture', 'windows-copy' | ForEach-Object { "$($_.arch)  $($_.role)  $($_.code)  $($_.path)" }) | Set-Content (Join-Path $results 'files.txt')
+  # The app may never load the other files, and this test shows whether it starts without them.
+  if ($needed) { $script:problems.Add("$($found.result). See files.txt for the list.") }
+  else { Say "Files: $($found.result)$(if ($found.unexplained) { '. That is no problem if the app never loads them; see files.txt' })." }
 }
 
 function Start-App($app) {
   # A Windows setup page covers the screen of a new machine.
   Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
+  try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { }
   $start = @{ FilePath = $app; WorkingDirectory = Split-Path $app; PassThru = $true }
   if ($options = Setting 'ARGUMENTS') { $start.ArgumentList = $options }
   $script:began = Get-Date
   $wanted = (Setting 'WINDOW') -ne 'false'
   if (!$wanted) { $start.RedirectStandardOutput = Join-Path $results 'output.txt'; $start.RedirectStandardError = Join-Path $results 'errors.txt' }
+  # Without this, Windows shows a box about a missing DLL and waits. The app gets this setting too.
+  $null = [PortwrightWindows]::SetErrorMode(3)
   try { $process = Start-Process @start } catch { Stop-Test "Windows could not start $(Split-Path $app -Leaf): $($_.Exception.Message)" }
   $null = $process.Handle
   Output 'process-id' $process.Id
@@ -189,7 +193,7 @@ function Start-App($app) {
       $script:problems.Add("$name closed by itself with exit code $code.$why")
     }
   } else {
-    Say "Started: $name is still running after $([int]((Get-Date) - $began).TotalSeconds) seconds$(if ($names[$machine]) { ", as a $($names[$machine]) process" })."
+    Say "Started: $name is still running after $([int]((Get-Date) - $began).TotalSeconds) seconds$(if ($names[$machine]) { ", and its process is $($names[$machine])" })."
     foreach ($window in $windows | Select-Object -First 5) { Say "Window: '$($window[1])', $($window[2]) x $($window[3])" }
     if ($wanted -and !$windows) { $script:problems.Add("$name is running, but shows no window. Set window to false if that is right.") }
     if (@($windows | Where-Object { $_[4] -eq '#32770' -and $_[1] -match '(?i)error|exception|failed|unhandled|system error' })) { $script:problems.Add("$name shows an error message. See the pictures.") }

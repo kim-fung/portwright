@@ -172,22 +172,32 @@ function Test-Files($app) {
 function Start-App($app) {
   Close-Setup
   try { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3 } catch { }
-  $start = @{ FilePath = $app; WorkingDirectory = Split-Path $app; PassThru = $true }
-  if ($options = Setting 'ARGUMENTS') { $start.ArgumentList = $options }
-  $script:began = Get-Date
+  $start = [Diagnostics.ProcessStartInfo]::new($app, (Setting 'ARGUMENTS'))
+  $start.WorkingDirectory = Split-Path $app
+  # Started through the Windows shell, the app would not get the error setting below.
+  $start.UseShellExecute = $false
   $wanted = (Setting 'WINDOW') -ne 'false'
-  if (!$wanted) { $start.RedirectStandardOutput = Join-Path $results 'output.txt'; $start.RedirectStandardError = Join-Path $results 'errors.txt' }
-  # Without this, Windows shows a box about a missing DLL and waits. The app gets this setting too.
+  if (!$wanted) { $start.RedirectStandardOutput = $start.RedirectStandardError = $true }
+  $script:began = Get-Date
+  # Without this, Windows shows a box about a missing DLL and waits.
   $null = [PortwrightWindows]::SetErrorMode(3)
-  try { $process = Start-Process @start } catch { Stop-Test "Windows could not start $(Split-Path $app -Leaf): $($_.Exception.Message)" }
+  try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Test "Windows could not start $(Split-Path $app -Leaf): $($_.Exception.Message)" }
+  if (!$wanted) { $texts = $process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync() }
   $null = $process.Handle
   Output 'process-id' $process.Id
   $machine = [PortwrightWindows]::Machine($process.Handle)
   $names = @{ 0xAA64 = 'Arm64'; 0x8664 = 'x64'; 0x014C = 'x86' }
   $end = (Get-Date).AddSeconds([Math]::Clamp([int](Setting 'SECONDS'), 5, 600))
-  while ((Get-Date) -lt $end) { Start-Sleep 1; if ($process.HasExited -and !@(Get-Family $process.Id)) { break } }
-  $family = @(Get-Family $process.Id)
-  $windows = @(if ($family) { [PortwrightWindows]::List([int[]]$family) })
+  # The first start on a new machine can be slow, so an app without a window gets another minute.
+  $last = $end.AddSeconds($(if ($wanted) { 60 } else { 0 }))
+  do {
+    Start-Sleep 1
+    $family = @(Get-Family $process.Id)
+    if (!$family -and $process.HasExited) { break }
+    $now = Get-Date
+    $windows = @(if ($wanted -and $now -ge $end) { [PortwrightWindows]::List([int[]]$family) })
+  } while ($now -lt $end -or (!$windows -and $now -lt $last))
+  if (!$wanted) { foreach ($number in 0, 1) { if ($texts[$number].Wait(1000)) { $texts[$number].Result | Set-Content (Join-Path $results ('output.txt', 'errors.txt')[$number]) } } }
   if ($wanted) { Save-Pictures $windows }
   $crashes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026; StartTime = $began } -ErrorAction Ignore | Where-Object { $_.Message -match [regex]::Escape((Split-Path $app -Leaf)) })
   if ($crashes) { $crashes | Select-Object -First 3 | ForEach-Object Message | Set-Content (Join-Path $results 'crash.txt') }

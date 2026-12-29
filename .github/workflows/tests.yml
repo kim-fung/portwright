@@ -116,7 +116,13 @@ jobs:
         with:
           path: apps/good.zip
           seconds: 10
+          keep-running: 'true'
           artifact: ''
+      - name: Use the app that is still open
+        shell: pwsh
+        env:
+          ID: ${{ steps.good.outputs.process-id }}
+        run: Stop-Process -Id $env:ID -PassThru
       - name: No window
         id: console
         uses: ./smoke

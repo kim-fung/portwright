@@ -47,11 +47,11 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(self.places('.github/workflows/release.yml', line + more), [], more)
 
     def test_only_in_a_report_without_an_arm64_target(self):
-        (self.root / 'sample').mkdir()
-        self.root = self.root / 'sample'
-        self.write('pack.ps1', 'Compress-Archive out Sample-x64.zip\n')
+        (self.root / 'notes').mkdir()
+        self.root = self.root / 'notes'
+        self.write('pack.ps1', 'Compress-Archive out Notes-x64.zip\n')
         for more, expected in (([], True), (['<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>'], False)):
-            self.write('Sample.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>', *more]))
+            self.write('Notes.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>', *more]))
             report = check(str(self.root))
             found = [item for item in report['findings'] if item['code'] == 'release-names-x64']
             self.assertEqual(bool(found), expected, more)

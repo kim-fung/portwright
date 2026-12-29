@@ -82,6 +82,8 @@ To check every build from now on, [add one step to GitHub Actions](inspect.md#us
 
 ## 4. Try it on a real device
 
+No Arm PC? The [install and start test](start-test.md) starts the app on GitHub's Arm64 machine and saves a picture. It can't replace trying the features yourself.
+
 Start the app on a Windows on Arm PC and use its main features. In Task Manager's **Details** tab, add the **Architecture** column. It should show Arm64. Then test an update from an older version, if your app has them.
 
 ## Coverage
@@ -101,9 +103,11 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 
 For C++ apps, `check` also knows which vcpkg libraries can't be built for Windows Arm64.
 
-For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, and Inno Setup installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
+For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, Electron installers made with electron-builder, and Inno Setup installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
 
 For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, lists of downloads without Windows on Arm, drivers without an Arm64 version, installers that list x64 files by name or have rules only for x64, and Inno Setup scripts that refuse to install on Arm.
+
+When a project has no Arm64 build yet, `check` also lists the lines in its build and release scripts that name its x64 files, because an Arm64 build needs names of its own. In a blind test, 37 of 40 of these warnings were right. We tried four more warnings about releases and left them out, because they were wrong too often or never found anything.
 
 ## Limits
 

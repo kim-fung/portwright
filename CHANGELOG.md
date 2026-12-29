@@ -1,5 +1,12 @@
 # Changelog
 
+## Not released yet
+
+- `check owner/name` reads the Electron installers in the latest release, and says when one leaves out the app on Arm PCs.
+- `inspect` says what it found in an installer and what it didn't check. It no longer says that 0 of 1 files match for a good installer. In `--json`, the same sentences are in `summary`.
+- A new, optional GitHub action installs your app on an Arm64 machine, starts it and saves a picture. [See how to use it](docs/start-test.md).
+- When there is no Arm64 build yet, `check` lists the lines in build and release scripts that name the project's x64 files. Arm64 files need names of their own.
+
 ## 0.8.0
 
 - `suggest` now also says when your electron-builder version can make an Arm64 installer that leaves out the app, and what to do before you build. `check` already did.

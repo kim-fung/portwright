@@ -33,7 +33,7 @@ MyApp.exe is x64, so Windows on Arm runs it with emulation
   x64  main      emulated     MyApp.exe
 ```
 
-`inspect` also finds DLLs that an Arm64 app can't load. It works on any Windows app and never runs it.
+`inspect` also finds DLLs that an Arm64 app can't load. It reads app folders, ZIPs and single files of any Windows app, and never runs them. It can look inside Electron installers made with electron-builder. Install or unpack other installers first.
 
 ### Check every build in GitHub Actions
 
@@ -46,6 +46,10 @@ Add this step after your Windows build. The job stops when the app isn't Arm64, 
 ```
 
 The result also appears on the run's summary page. Nothing leaves the machine that builds your app. [See all settings](docs/inspect.md#use-it-in-github-actions).
+
+### See it start on a real Arm64 machine
+
+The check above only reads files. A second, optional action installs your app on GitHub's Arm64 machine, starts it and saves a picture. It runs your app, so use it only for your own builds. [See how to use it](docs/start-test.md).
 
 ## Install
 
@@ -93,7 +97,7 @@ Some apps need less. This example takes two lines, which `suggest` writes for yo
 | `check` | Reads a folder or a public GitHub repository. Tells you the smallest likely change and what stands in the way, with the file and line. |
 | `suggest` | Prints that change as a patch, or writes the GitHub Actions job that builds for Arm64. You review it and apply it. |
 
-None of them runs your code or changes your files. For a public repository, `check` also looks inside the latest release and the app's Microsoft Store page, because some apps already have an Arm64 version that few people know about.
+None of them runs your code or changes your files. For a public repository, `check` also looks inside the latest release and the app's Microsoft Store page. Some apps already have an Arm64 version that few people know about, and some Electron installers leave out the app on Arm PCs without an error.
 
 ## What it supports
 
@@ -104,7 +108,7 @@ None of them runs your code or changes your files. For a public repository, `che
 | Electron | Yes | Adds Arm64 to electron-builder |
 | Flutter, Rust, Tauri, Go, Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
 
-`inspect` works on any Windows app, whatever it's written in. [See what each check covers](docs/quickstart.md#coverage).
+`inspect` works on built apps in any language, once they're installed or unpacked. [See what each check covers](docs/quickstart.md#coverage).
 
 ## Does it get it right?
 

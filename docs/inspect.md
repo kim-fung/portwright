@@ -20,7 +20,9 @@ portwright inspect .\MyApp-Setup-arm64.exe
 
 This usually tells you which version of the app the installer contains. It also finds a serious bug: **electron-builder 26.15.0 to 26.15.5 can make an Arm64 installer that leaves out the app.** It reports no error, and the PC ends up with a shortcut to a program that isn't there. [Read the bug report](https://github.com/electron-userland/electron-builder/issues/9983). Early test versions of electron-builder 27, up to alpha.5, have it too. To fix it, update electron-builder to 26.15.6 or later and build the installer again.
 
-We compared the result with real installs on Windows 11 Arm64 machines. 21 installs finished, and Portwright was right about all of them: 11 left out the app and 10 installed it. The 11 include the newest releases of eight apps. One more installer crashed, for a reason that Portwright doesn't look for. [See the installs](https://github.com/kim-fung/portwright-builds/actions/workflows/install.yml).
+We compared the result with real installs on Windows 11 Arm64 machines. 21 installs finished, and Portwright was right about all of them: 11 left out the app and 10 installed it. The 11 include the newest releases of eight apps. One more installer crashed, for a reason that Portwright doesn't look for. [See the installs](https://github.com/kim-fung/portwright-builds/actions/workflows/install.yml). For `check owner/name`, we ran 38 projects: it named all eight broken ones and none of the other 30. For 10 of those 38 we also installed the app, and the result was the same.
+
+For a public GitHub project, you don't need to download anything. `portwright check owner/name` reads the installers in its latest release and tells you if they leave out the app. It downloads only the parts it needs, usually about 4 MB. When it can't read an installer, it says so and doesn't guess.
 
 The DLLs inside aren't checked, also in a strict check or in GitHub Actions. Install the app and inspect its folder for that. If you know about a broken installer and want to ignore it, list it with `--allow`.
 
@@ -45,6 +47,10 @@ Next: Set PreferNativeArm64 to true in the project and rebuild. ...
 | `not readable` | This isn't a complete Windows file. A DLL like this fails a strict check. Addons for macOS or Linux don't. |
 | `for a helper` | A separate program links to this DLL, or has it in its own folder. The app itself can't load it. |
 | `allowed` | You listed this file with `--allow`. |
+| `has Arm64 app` | This installer contains the Arm64 app. With `--expect`, it names the version you asked for. |
+| `has another version` | This installer contains the app, but only for another processor. |
+| `processor unknown` | The app is in this installer, but its processor couldn't be read. |
+| `contents unknown` | Portwright can't look inside this installer or uninstaller. |
 | `leaves out app` | On an Arm PC, this installer doesn't install the app. It fails a strict check. |
 | `runtime file` | `vcruntime140_1.dll`, which is Arm64EC even in Microsoft's Arm64 package. |
 | `has another copy` | Another architecture's copy is there too, for example `lib/x64` beside `lib/arm64`. Shown only in `--json`. |
@@ -113,4 +119,4 @@ Add `--strict` to stop a build when the app, or a DLL or addon shipped with it, 
 
 ## Limits
 
-A clean report doesn't prove that the app works. Portwright doesn't check signatures, .NET assembly references, delay-loaded DLLs, nested archives, ASAR contents or features. Links and junctions inside the folder are skipped. ZIP members over 512 MB are skipped. Finish by running the app's main tasks on a Windows on Arm device.
+A clean report doesn't prove that the app works. The [install and start test](start-test.md) goes one step further. Portwright doesn't check signatures, .NET assembly references, delay-loaded DLLs, nested archives, ASAR contents or features. Links and junctions inside the folder are skipped. ZIP members over 512 MB are skipped. Finish by running the app's main tasks on a Windows on Arm device.

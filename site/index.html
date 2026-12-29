@@ -133,6 +133,27 @@
         </div>
       </section>
 
+      <section class="results" aria-labelledby="results">
+        <h2 id="results">Real projects said yes</h2>
+        <div class="steps">
+          <div>
+            <h3>grepWin</h3>
+            <p>Merged a native Arm64 build of this C++ search tool. It needed no changes to the app's code, and isn't in a release yet.</p>
+            <a href="https://github.com/stefankueng/grepWin/pull/634">See the pull request →</a>
+          </div>
+          <div>
+            <h3>DeepChat</h3>
+            <p>Its Arm64 installer finished without installing the app. Portwright found out why, and the project fixed it for its next release.</p>
+            <a href="https://github.com/ThinkInAIXYZ/deepchat/issues/2824">See the report →</a>
+          </div>
+          <div>
+            <h3>GitHub Stars Manager</h3>
+            <p>Adopted two settings for this Electron app, and now releases separate x64 and Arm64 installers.</p>
+            <a href="https://github.com/kim-fung/portwright/blob/main/docs/field-report.md">Read the field report →</a>
+          </div>
+        </div>
+      </section>
+
       <section class="row">
         <div>
           <h2>Works with your stack</h2>
@@ -174,32 +195,6 @@
           <pre><code id="commands">curl.exe -fLO https://github.com/kim-fung/portwright/releases/latest/download/portwright.pyz
 py portwright.pyz inspect C:\path\to\my-app</code></pre>
         </div>
-      </section>
-
-      <section class="row">
-        <div>
-          <h2>Two lines, now shipping</h2>
-          <p>
-            We
-            <a href="https://github.com/AmintaCCCP/GithubStarsManager/issues/855"
-              >proposed two settings</a
-            >
-            to GitHub Stars Manager, an Electron app. The project
-            <a href="https://github.com/AmintaCCCP/GithubStarsManager/pull/857">adopted them</a> and
-            released separate x64 and Arm64 installers. We confirmed what each one contains.
-          </p>
-          <a href="https://github.com/kim-fung/portwright/blob/main/docs/field-report.md"
-            >Read the field report →</a
-          >
-        </div>
-        <pre class="yaml"><code>  win:
-    target:
-      - target: nsis
-        arch:
-          - x64
-<strong>+         - arm64</strong>
-  nsis:
-<strong>+   buildUniversalInstaller: false</strong></code></pre>
       </section>
 
       <aside>

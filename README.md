@@ -13,6 +13,14 @@
 
 Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively, whether they're written in C++, .NET, Electron, Flutter, Rust, Go or Python.
 
+## Real projects said yes
+
+| Project | What happened |
+| --- | --- |
+| [grepWin](https://github.com/stefankueng/grepWin/pull/634), a C++ search tool | Merged a native Arm64 build that needed no changes to the app's code. It isn't in a release yet. |
+| [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) for its next release. |
+| [GitHub Stars Manager](case-studies/github-stars-manager), an Electron app | [Adopted two settings](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now releases separate x64 and Arm64 installers. |
+
 ## Check the app you built
 
 A build can finish without an error and still give you an x64 app. This one was meant to be Arm64:
@@ -103,8 +111,6 @@ None of them runs your code or changes your files. For a public repository, `che
 We tested `check` on 99 apps that we hadn't used before, with the right answers locked before it ran. **It was right for 85 of 99** (84 after later fixes). A simple rule of thumb gets 78, because many apps only need a build target, and that gap is small enough to be luck. An earlier test with other apps gave 38 of 50, against 35. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every miss](docs/validation-4.md), and [the earlier tests](docs/validation.md).
 
 `suggest` is careful with patches. If your project files don't show that a change will work, it warns you or stops, and says why. In a test with generated Visual Studio projects, no patch failed without a warning. The GitHub Actions jobs that it writes are only a starting point: we ran them for 17 real apps, and 10 jobs never finished. [See those builds](https://github.com/kim-fung/portwright-builds).
-
-It has also helped a real release. We proposed two settings to GitHub Stars Manager, an Electron app. The project [adopted them](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now ships separate x64 and Arm64 installers. [Read the case study](case-studies/github-stars-manager).
 
 Portwright reads source, settings and file headers. It can't tell you that every feature works, so test your app on a Windows on Arm PC before you publish it.
 

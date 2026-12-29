@@ -372,6 +372,9 @@ h3 {
 .steps code {
   color: var(--green);
 }
+.results h2 {
+  margin-bottom: 30px;
+}
 .row table {
   width: 100%;
   border-collapse: collapse;
@@ -416,8 +419,7 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.snippet,
-.yaml {
+.snippet {
   background: #f4f7fb;
   border-radius: 20px;
   padding: 26px;
@@ -441,14 +443,6 @@ pre {
 footer {
   font-size: 14px;
   color: var(--muted);
-}
-.yaml strong {
-  color: #005846;
-  background: #cef7e9;
-  border-radius: 6px;
-  margin: 0 -5px;
-  padding: 1px 5px;
-  box-decoration-break: clone;
 }
 aside {
   background: var(--ink);
@@ -548,17 +542,12 @@ footer {
     font-size: 24px;
   }
   .snippet,
-  .yaml,
   aside {
     padding: 20px;
   }
-  .snippet pre,
-  .yaml {
+  .snippet pre {
     font-size: 13px;
     padding-top: 0;
-  }
-  .yaml {
-    padding-top: 20px;
   }
   #copy {
     position: static;

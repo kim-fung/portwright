@@ -198,15 +198,17 @@ def read_installers(source, state):
     state: leaves-out-app, arm64, other (only for Intel PCs), app (nothing is left out, but its processor is unknown) or unknown. A portable EXE is not an installer.
     """
     assets = {item["name"]: item for item in (source.release or {}).get("assets", [])}
-    names = [name for name in state["arm64"] or state["windows"] if name.lower().endswith(".exe") and "portable" not in name.lower()]
-    if not state["arm64"]:
+    installers = [name for name in assets if name.lower().endswith(".exe") and "portable" not in name.lower()]
+    names = [name for name in installers if name in state["arm64"]]
+    if len(names) < len(installers) and _uses_electron_builder(source):
         # One installer can hold the app for several processors, and its name often doesn't say so.
-        names = [name for name in names if not (re.search(X64_WORD, name, re.I) or X86.search(name))] if _uses_electron_builder(source) else []
+        names += [name for name in installers if name in state["windows"] and name not in names and not (re.search(X64_WORD, name, re.I) or X86.search(name))]
     found = []
-    for name in names[:3]:
-        url, size = assets[name].get("browser_download_url", ""), assets[name].get("size", 0)
+    for number, name in enumerate(names):
+        url, size = assets[name].get("browser_download_url") or "", assets[name].get("size") or 0
         apps = []
-        if url.startswith("https://github.com/") and size:
+        # Reading one takes a few seconds, so the ones after the third stay unknown.
+        if number < 3 and url.startswith("https://github.com/") and size:
             try:
                 apps = apps_in(RangeFile(url, size))
             except FAILURES:
@@ -231,7 +233,7 @@ def look_inside(source, state):
         return (*side, not (PACKAGE.search(name) or BUNDLE.search(name)), "portable" not in name.lower(), bool(X86.search(name)), names.index(name))
 
     for name in sorted(names, key=order)[:3]:
-        url, size = assets[name].get("browser_download_url", ""), assets[name].get("size", 0)
+        url, size = assets[name].get("browser_download_url") or "", assets[name].get("size") or 0
         if not url.startswith("https://github.com/") or not size:
             continue
         stream = RangeFile(url, size)

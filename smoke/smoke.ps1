@@ -235,6 +235,9 @@ $app = $null; $report = [Collections.Generic.List[string]]::new(); $problems = [
 $results = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }) "portwright-smoke-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $null = New-Item -ItemType Directory $results
 Output 'results' $results
+# Text that the installer or the app prints must not be read as commands for GitHub either.
+$token = [guid]::NewGuid().ToString('N')
+Write-Host "::stop-commands::$token"
 try {
   if ($env:GITHUB_ACTIONS -ne 'true' -and $env:PORTWRIGHT_RUN_HERE -ne 'true') { Stop-Test 'This installs and starts an app. Run it on a GitHub Actions machine, or set PORTWRIGHT_RUN_HERE to true if this PC is only for tests.' }
   $expect = Setting 'EXPECT'
@@ -256,6 +259,7 @@ try {
   Test-Files $app
   Start-App $app
 } catch { $problems.Add($_.Exception.Message) }
+Write-Host "`n::${token}::"
 
 $passed = $problems.Count -eq 0
 foreach ($problem in $problems) { $report.Add("Problem: $problem"); $text = $problem -replace '%', '%25' -replace '\r', '%0D' -replace '\n', '%0A'; Write-Host "::error title=Portwright::$text" }

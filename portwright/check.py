@@ -38,7 +38,7 @@ def check(target: str, app: str | None = None) -> dict:
         source.inside = look_inside(source, state)
         source.installers = read_installers(source, state)
         known = min((item for item in source.installers if item["arch"]), key=lambda item: ("arm64", "x64", "x86").index(item["arch"]), default=None)
-        if known and not source.inside:
+        if known and (not source.inside or known["arch"] == "arm64" != source.inside["arch"]):
             source.inside = {"file": known["file"], "program": known["program"], "arch": known["arch"], "certain": True, "made_with": "electron", "main": True}
     return check_source(source)
 
@@ -111,8 +111,9 @@ def _released_installers(primary, release):
     broken = [item for item in known if item["state"] == "leaves-out-app"]
     suspected = next((item for item in primary["findings"] if item["code"] == "installer-loses-files"), None) if primary else None
     if not broken:
-        named = [name for name in release["arm64"] if name.lower().endswith(".exe") and "portable" not in name.lower()]
-        if suspected and named and len(known) == len(named) and all(item["state"] in ("arm64", "app") for item in known):
+        # An installer without Arm64 in its name counts only when no other has it.
+        for_arm = [item for item in known if item["file"] in release["arm64"]] or [item for item in known if item["state"] != "other"]
+        if suspected and for_arm and all(item["state"] in ("arm64", "app") for item in for_arm):
             suspected.update(level="review", title=f"{suspected['title']}. The latest release does not have this problem")
         return []
     if suspected:
@@ -177,7 +178,7 @@ def check_source(source) -> dict:
         limits.append(f"{count(len(source.submodules), 'Git submodule was', 'Git submodules were')} not checked: {', '.join(source.submodules[:3])}{' and more' if len(source.submodules) > 3 else ''}.")
     if source.outside:
         limits.append("A Directory.Build file in a parent folder also changes this build. Check the whole repository instead of one folder.")
-    if release["state"] == "not-labelled" and not release["inside"]:
+    if release["state"] == "not-labelled" and not release["inside"] and not release["installers"]:
         limits.append("A download without Arm64 in its name can still contain Arm64 files; installers were not opened.")
     if release["installers"] is None and any(name.lower().endswith(".exe") for name in release["arm64"]):
         limits.append("The released installers were not opened. The command-line version of Portwright can do that.")

@@ -139,6 +139,24 @@ class LookupTests(unittest.TestCase):
                     if state == 'arm64':
                         self.assertNotEqual(levels.get('installer-loses-files'), 'action')
 
+    def test_released_installer_beside_other_downloads(self):
+        broken, works = (make_installer(STUB, app('x64', BCJ), app('arm64', kind)) for kind in (ARM64, BCJ))
+        arm, x64 = package(Sample=make_pe('arm64')), package(Sample=make_pe('x64'))
+        self.electron('26.15.3')
+        for assets, route in (
+            ({'Sample-arm64-win.zip': arm, 'Sample-win.zip': x64, 'Sample Setup.exe': broken}, 'setting'),
+            ({'Sample-win.zip': x64, 'Sample Setup.exe': broken}, 'setting'),
+            ({'Sample-win.zip': x64, 'Sample Setup.exe': works}, 'already-shipping')):
+            with self.subTest(assets=list(assets), route=route):
+                report = self.public(assets=assets)
+                self.assertEqual((report['route'], report['release']['inside']['arch']), (route, 'arm64'))
+                # A working installer shows that the version of electron-builder is no problem here.
+                self.assertEqual(self.levels(report).get('installer-loses-files'), 'review' if route == 'already-shipping' else None)
+        # Only the first three are read, and the others are not forgotten.
+        report = self.public(assets={**{f'Sample-{number}-arm64.exe': works for number in range(3)}, 'Sample-3-arm64.exe': broken})
+        self.assertEqual([item['state'] for item in report['release']['installers']], ['arm64'] * 3 + ['unknown'])
+        self.assertIn('Sample-3-arm64.exe: contents unknown', render_check(report))
+
     def test_released_installer_that_says_only_what_it_knows(self):
         self.electron()
         broken = make_installer(STUB, app('arm64', ARM64))

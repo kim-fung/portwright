@@ -22,7 +22,7 @@ This usually tells you which version of the app the installer contains. It also 
 
 We compared the result with real installs on Windows 11 Arm64 machines. 21 installs finished, and Portwright was right about all of them: 11 left out the app and 10 installed it. The 11 include the newest releases of eight apps. One more installer crashed, for a reason that Portwright doesn't look for. [See the installs](https://github.com/kim-fung/portwright-builds/actions/workflows/install.yml). For `check owner/name`, we ran 38 projects: it named all eight broken ones and none of the other 30. We also installed the apps of 11 of those projects, and the result was the same.
 
-For a public GitHub project, you don't need to download anything. `portwright check owner/name` reads the installers in its latest release and tells you if they leave out the app. It downloads only the parts it needs, usually about 4 MB. When it can't read an installer, it says so and doesn't guess.
+For a public GitHub project, you don't need to download anything. `portwright check owner/name` reads the installers in its latest release and tells you if they leave out the app. It downloads only the parts it needs, usually about 5 MB. When it can't read an installer, it says so and doesn't guess.
 
 The DLLs inside aren't checked, also in a strict check or in GitHub Actions. Install the app and inspect its folder for that. If you know about a broken installer and want to ignore it, list it with `--allow`.
 

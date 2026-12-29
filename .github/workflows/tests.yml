@@ -101,6 +101,7 @@ jobs:
           Set-Content Demo.cs @'
           using System; using System.Windows.Forms;
           static class Demo { [STAThread] static int Main(string[] args) {
+            Console.WriteLine("::error::printed by the app"); Console.Out.Flush();
             if (args.Length > 0) return int.Parse(args[0]);
             Application.Run(new Form { Text = "Demo ::error::not a command", Width = 500, Height = 300 }); return 0; } }
           '@

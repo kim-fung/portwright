@@ -169,6 +169,14 @@ function Test-Files($app) {
   else { Say "Files: $($found.result)$(if ($found.unexplained) { '. That is no problem if the app never loads them; see files.txt' })." }
 }
 
+function Invoke-Script($app, $id) {
+  $file = Join-Path $env:RUNNER_TEMP "portwright-$([guid]::NewGuid().ToString('N')).ps1"
+  "`$ErrorActionPreference = 'Stop'`n$(Setting 'SCRIPT')" | Set-Content $file
+  $env:APP_PATH = $app; $env:APP_PROCESS_ID = $id; $env:RESULTS = $results
+  pwsh -NoProfile -NonInteractive -File $file | Out-Host
+  if ($LASTEXITCODE) { $script:problems.Add("Your script stopped with exit code $LASTEXITCODE.") } else { Say 'Script: your commands finished.' }
+}
+
 function Start-App($app) {
   Close-Setup
   try { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3 } catch { }
@@ -184,7 +192,6 @@ function Start-App($app) {
   try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Test "Windows could not start $(Split-Path $app -Leaf): $($_.Exception.Message)" }
   if (!$wanted) { $texts = $process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync() }
   $null = $process.Handle
-  Output 'process-id' $process.Id
   $machine = [PortwrightWindows]::Machine($process.Handle)
   $names = @{ 0xAA64 = 'Arm64'; 0x8664 = 'x64'; 0x014C = 'x86' }
   $end = (Get-Date).AddSeconds([Math]::Clamp([int](Setting 'SECONDS'), 5, 600))
@@ -215,7 +222,8 @@ function Start-App($app) {
     if ($wanted -and !$windows) { $script:problems.Add("$name is running, but shows no window. Set window to false if that is right.") }
     if (@($windows | Where-Object { $_[4] -eq '#32770' -and $_[1] -match '(?i)error|exception|failed|unhandled|system error' })) { $script:problems.Add("$name shows an error message. See the pictures.") }
     if ($crashes) { $script:problems.Add("Windows recorded a crash of $name. See crash.txt.") }
-    if ((Setting 'KEEP_RUNNING') -ne 'true') { Stop-Process -Id $family -Force -ErrorAction Ignore }
+    if (Setting 'SCRIPT') { Invoke-Script $app $process.Id }
+    Stop-Process -Id @(Get-Family $process.Id) -Force -ErrorAction Ignore
   }
 }
 

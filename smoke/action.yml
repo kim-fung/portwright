@@ -26,9 +26,9 @@ inputs:
   expect:
     description: The architecture that the app should have. One of arm64, arm64ec, x64 or x86.
     default: arm64
-  keep-running:
-    description: Set to true to leave the app open for your own steps after this one.
-    default: 'false'
+  script:
+    description: Your own PowerShell commands, run while the app is open. The test fails when they do. They can use $env:APP_PATH, $env:APP_PROCESS_ID and $env:RESULTS.
+    default: ''
   artifact:
     description: The name for the saved pictures and report. Use a different one for each job. Leave it empty to save nothing.
     default: portwright-smoke-test
@@ -39,9 +39,6 @@ outputs:
   app:
     description: The full path of the app's EXE.
     value: ${{ steps.smoke.outputs.app }}
-  process-id:
-    description: The process that the test started. Useful with keep-running.
-    value: ${{ steps.smoke.outputs.process-id }}
   results:
     description: The folder with the pictures and the report.
     value: ${{ steps.smoke.outputs.results }}
@@ -58,7 +55,7 @@ runs:
         PORTWRIGHT_SECONDS: ${{ inputs.seconds }}
         PORTWRIGHT_WINDOW: ${{ inputs.window }}
         PORTWRIGHT_EXPECT: ${{ inputs.expect }}
-        PORTWRIGHT_KEEP_RUNNING: ${{ inputs.keep-running }}
+        PORTWRIGHT_SCRIPT: ${{ inputs.script }}
       run: |
         & (Join-Path $env:GITHUB_ACTION_PATH 'smoke.ps1')
         exit $LASTEXITCODE

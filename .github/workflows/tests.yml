@@ -116,13 +116,17 @@ jobs:
         with:
           path: apps/good.zip
           seconds: 10
-          keep-running: 'true'
+          script: (Get-Process -Id $env:APP_PROCESS_ID).ProcessName | Set-Content "$env:RESULTS/name.txt"
           artifact: ''
-      - name: Use the app that is still open
-        shell: pwsh
-        env:
-          ID: ${{ steps.good.outputs.process-id }}
-        run: Stop-Process -Id $env:ID -PassThru
+      - name: A script that fails
+        id: script
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/good
+          seconds: 5
+          script: throw 'The button is missing'
+          artifact: ''
       - name: No window
         id: console
         uses: ./smoke
@@ -166,13 +170,14 @@ jobs:
       - name: Check the results
         shell: pwsh
         env:
-          PASSED: ${{ steps.good.outputs.passed }} ${{ steps.console.outputs.passed }} ${{ steps.stops.outputs.passed }} ${{ steps.x64.outputs.passed }} ${{ steps.missing.outputs.passed }} ${{ steps.nothing.outputs.passed }}
+          PASSED: ${{ steps.good.outputs.passed }} ${{ steps.console.outputs.passed }} ${{ steps.stops.outputs.passed }} ${{ steps.x64.outputs.passed }} ${{ steps.missing.outputs.passed }} ${{ steps.nothing.outputs.passed }} ${{ steps.script.outputs.passed }}
           OUTCOMES: ${{ steps.stops.outcome }} ${{ steps.x64.outcome }} ${{ steps.missing.outcome }} ${{ steps.nothing.outcome }}
           GOOD: ${{ steps.good.outputs.results }}
           STOPS: ${{ steps.stops.outputs.results }}
           WRONG: ${{ steps.x64.outputs.results }}
         run: |
-          if ($env:PASSED -cne 'true true false false false false' -or $env:OUTCOMES -cne 'failure failure failure failure') { throw "$env:PASSED $env:OUTCOMES" }
+          if ($env:PASSED -cne 'true true false false false false false' -or $env:OUTCOMES -cne 'failure failure failure failure') { throw "$env:PASSED $env:OUTCOMES" }
           if (!(Test-Path $env:GOOD/window-1.png)) { throw 'No picture' }
+          if ((Get-Content $env:GOOD/name.txt) -ne 'Demo') { throw 'The script did not reach the app' }
           if ((Get-Content $env:STOPS/report.txt -Raw) -notmatch 'exit code 3 ') { throw 'No exit code' }
           if ((Get-Content $env:WRONG/report.txt -Raw) -notmatch 'emulation') { throw 'The x64 app was not named' }

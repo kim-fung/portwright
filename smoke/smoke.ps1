@@ -37,6 +37,8 @@ function Get-Shortcuts {
   }
 }
 
+# Windows installs and updates these by itself, perhaps at the same moment.
+$others = '(?i)\\Microsoft\\(OneDrive|Edge\w*|Teams|WindowsApps|Windows)(\\|$)'
 $helper = '(?i)^(unins|uninstall|setup|install|update|elevate|crashpad|createdump|vc_?redist|squirrel)|helper|crash|updater'
 
 # A Windows setup page covers the screen of a new machine.
@@ -60,8 +62,8 @@ function Install-App($file, $kind) {
   # Some installers hand over to a second process before they finish.
   for ($try = 0; $try -lt 15; $try++) {
     Start-Sleep 2
-    $new = @(Get-Installed | Where-Object Key -NotIn $apps); $shortcuts = @(Get-Shortcuts | Where-Object Key -NotIn $links)
-    $made = @(Get-Folders | Where-Object { $_ -notin $folders })
+    $new = @(Get-Installed | Where-Object { $_.Key -notin $apps -and $_.Name -notmatch '^Microsoft (OneDrive|Edge)' }); $shortcuts = @(Get-Shortcuts | Where-Object { $_.Key -notin $links -and $_.Target -notmatch $others })
+    $made = @(Get-Folders | Where-Object { $_ -notin $folders -and $_ -notmatch $others })
     if (($new -or $shortcuts -or $made) -and $try -ge 3) { break }
   }
   # 3010 means that Windows wants to restart.
@@ -72,8 +74,8 @@ function Install-App($file, $kind) {
   $guesses = [Collections.Generic.List[string]]::new()
   foreach ($link in $shortcuts) { $guesses.Add($link.Target) }
   foreach ($app in $new) { $icon = $app.Icon -replace ',-?\d+$' -replace '"'; if ($icon -like '*.exe') { $guesses.Add($icon) } }
-  $guesses = @($guesses | Where-Object { (Split-Path $_ -Leaf) -notmatch $helper -and (!$named -or (Split-Path $_ -Leaf) -eq $named) } | Select-Object -Unique)
-  $roots = @($new | ForEach-Object Folder) + @($new | ForEach-Object { if ($_.Remove -match '^"?([^"]+?\.exe)') { Split-Path $Matches[1] } }) + $made | Where-Object { $_ -and $_ -notlike "$env:windir*" -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
+  $guesses = @($guesses | Where-Object { $_ -notmatch $others -and (Split-Path $_ -Leaf) -notmatch $helper -and (!$named -or (Split-Path $_ -Leaf) -eq $named) } | Select-Object -Unique)
+  $roots = @($new | ForEach-Object Folder) + @($new | ForEach-Object { if ($_.Remove -match '^"?([^"]+?\.exe)') { Split-Path $Matches[1] } }) + $made | Where-Object { $_ -and $_ -notlike "$env:windir*" -and $_ -notmatch $others -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
   $app = $guesses | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
   # The shortcut says what the app is. Another program in the folder is not a replacement for it.
   if (!$app -and $guesses) { Stop-Test "The installer reported success, but the app isn't there: $($guesses[0]) is missing." }

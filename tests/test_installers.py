@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+from portwright import web
 from portwright.cli import main
 from portwright.installers import read_installer
 from tests.installer_files import ARM64, BCJ, archive, make_installer
@@ -18,7 +19,9 @@ STUB = make_pe('x86', manifest='<assemblyIdentity name="Nullsoft.NSIS.exehead"/>
 
 
 def app(arch, kind, *, small=True, **more):
-    files = {'resources\\elevate.exe': (make_pe('x86'), BCJ), 'Demo.exe': (make_pe(arch), kind), 'ffmpeg.dll': (make_pe(arch), kind),
+    binary = make_pe(arch or 'arm64')
+    binary = binary if arch else b'not a program' + binary
+    files = {'resources\\elevate.exe': (make_pe('x86'), BCJ), 'Demo.exe': (binary, kind), 'ffmpeg.dll': (binary, kind),
              'resources\\app.asar': (b'text', None)}
     return archive({**files, **more}, small=small)
 
@@ -52,11 +55,41 @@ class InstallerTests(unittest.TestCase):
         for archives, expected in (([app('arm64', BCJ)], 'contains the Arm64 version of Demo.exe'),
                                    ([app('x64', BCJ), app('arm64', None)], 'contains the Arm64 version of Demo.exe'),
                                    ([app('x64', None)], 'contains only the x64 version of Demo.exe'),
-                                   ([], 'is an installer, so its own')):
+                                   ([], "is an installer that Portwright can't look inside")):
             with self.subTest(expected=expected):
                 code, output = self.inspect(*archives, options=['--strict'])
                 self.assertIn(expected, output)
                 self.assertEqual(code, 0 if 'the Arm64' in expected else 3 if 'only' in expected else 1)
+
+    def test_summary_agrees_with_the_result(self):
+        for archives, summary, word in (([app('arm64', BCJ)], '1 installer contains the Arm64 app. Its DLLs were not checked.', 'has Arm64 app'),
+                                        ([app('x64', BCJ), app('arm64', BCJ)], '1 installer contains the Arm64 app. Its DLLs were not checked.', 'has Arm64 app'),
+                                        ([app('x64', BCJ)], '1 installer contains the app, but not for Arm64.', 'has another version'),
+                                        ([app('arm64', ARM64)], '1 installer leaves out the app on Arm PCs.', 'leaves out app'),
+                                        ([app('arm64', ARM64)[:-40]], 'The contents of 1 installer are unknown.', 'contents unknown'),
+                                        ([], 'The contents of 1 installer are unknown.', 'contents unknown')):
+            with self.subTest(summary=summary):
+                output = self.inspect(*archives)[1]
+                self.assertIn(summary, output)
+                self.assertIn(word, output)
+                self.assertNotIn('of 1 file', output)
+                self.assertIn(summary, self.inspect(*archives, options=['--markdown'])[1])
+                self.assertIn(summary, ' '.join(json.loads(self.inspect(*archives, options=['--json'])[1])['summary']))
+                self.assertIn(word, json.loads(web.inspect(str(self.root / 'Demo-Setup.exe')))['report']['rows'][0][2])
+
+    def test_app_with_an_unknown_processor(self):
+        code, output = self.inspect(app(None, BCJ), options=['--strict'])
+        self.assertEqual(code, 1)
+        self.assertIn('contains Demo.exe, but its processor could not be read', output)
+        self.assertIn('processor unknown', output)
+
+    def test_app_folder_with_an_uninstaller(self):
+        (self.root / 'Demo.exe').write_bytes(make_pe('arm64'))
+        self.inspect(name='Uninstall Demo.exe')
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['inspect', str(self.root), '--strict']), 0)
+        self.assertIn('1 of 1 file matches Arm64.', output.getvalue())
+        self.assertIn('The contents of 1 installer are unknown.', output.getvalue())
 
     def test_app_is_the_largest_program(self):
         large = make_pe('arm64') + b'\0' * 5000

@@ -16,8 +16,10 @@ from portwright.check import check, render_check
 from portwright.frameworks.python import _outside
 from portwright.frameworks.vcpkg import applies
 from portwright.sources import LocalSource
+from tests.installer_files import ARM64, BCJ, make_installer
 from tests.pe_files import make_pe
 from tests.test_frameworks import csproj
+from tests.test_installers import STUB, app
 
 
 class PublicSource(LocalSource):
@@ -105,6 +107,52 @@ class LookupTests(unittest.TestCase):
                 report = self.public(assets={name: package(**files)})
                 self.assertEqual((report['release']['inside']['arch'], report['route']), (arch, route))
         self.assertIn('Contains  x64 app first.exe in Sample-arm64.zip', render_check(report))
+
+    def electron(self, version='26.15.6'):
+        self.write('package.json', json.dumps({'name': 'sample', 'devDependencies': {'electron': '40.0.0', 'electron-builder': version}, 'build': {'win': {'target': 'nsis'}}}))
+        self.write('package-lock.json', json.dumps({'lockfileVersion': 3, 'packages': {'node_modules/electron-builder': {'version': version}}}))
+
+    def test_released_installer_that_leaves_out_the_app(self):
+        broken, works, intel = (make_installer(STUB, app(*kind)) for kind in (('arm64', ARM64), ('arm64', BCJ), ('x64', BCJ)))
+        both = make_installer(STUB, app('x64', BCJ), app('arm64', ARM64))
+        for version in ('26.15.3', '26.15.6'):
+            self.electron(version)
+            for name, data, state, route in (
+                ('Sample-Setup-arm64.exe', broken, 'leaves-out-app', 'setting'),
+                ('Sample-Setup-arm64.exe', works, 'arm64', 'already-shipping'),
+                ('Sample-Setup-arm64.exe', STUB, 'unknown', 'setting' if version == '26.15.3' else 'already-shipping'),
+                ('Sample-Setup-arm64.exe', broken[:-40], 'unknown', 'setting' if version == '26.15.3' else 'already-shipping'),
+                ('Sample-Setup-arm64.exe', make_installer(STUB, app(None, BCJ)), 'app', 'already-shipping'),
+                ('Sample Setup.exe', both, 'leaves-out-app', 'setting'),
+                ('Sample Setup.exe', intel, 'other', 'add-target' if version == '26.15.6' else None)):
+                with self.subTest(version=version, name=name, state=state):
+                    report = self.public(assets={name: data})
+                    self.assertEqual([item['state'] for item in report['release']['installers']], [state])
+                    if route:
+                        self.assertEqual(report['route'], route)
+                    levels = self.levels(report)
+                    self.assertEqual('installer-leaves-out-app' in levels, state == 'leaves-out-app')
+                    if state == 'leaves-out-app':
+                        # One finding for one problem, with the line that names the version.
+                        self.assertNotIn('installer-loses-files', levels)
+                        self.assertIn('It leaves out the app itself', render_check(report))
+                    if state == 'arm64':
+                        self.assertNotEqual(levels.get('installer-loses-files'), 'action')
+
+    def test_released_installer_that_says_only_what_it_knows(self):
+        self.electron()
+        broken = make_installer(STUB, app('arm64', ARM64))
+        # A portable EXE is not an installer, and another framework's installer is not opened.
+        self.assertEqual(self.public(assets={'Sample-portable-arm64.exe': broken})['release']['installers'], [])
+        report = self.public(assets={'Sample-Setup-arm64.exe': inno_setup(make_pe('arm64'))})
+        self.assertEqual((report['release']['installers'][0]['state'], report['route']), ('unknown', 'already-shipping'))
+        self.assertIn('Installer Sample-Setup-arm64.exe: contents unknown', render_check(report))
+        # Too large to read in full, and a server that stops answering.
+        with patch.object(downloads, 'MAX_DOWNLOAD', 100):
+            self.assertEqual(self.public(assets={'Sample-Setup-arm64.exe': broken})['release']['installers'][0]['state'], 'unknown')
+        (self.root / 'package.json').unlink()
+        (self.root / 'package-lock.json').unlink()
+        self.assertEqual(self.public(assets={'Sample Setup.exe': broken})['release']['installers'], [])
 
     def test_wrong_label_is_reported(self):
         report = self.public(assets={'Sample-arm64.zip': package(Sample=make_pe('x64'))})

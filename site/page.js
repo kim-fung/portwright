@@ -6,7 +6,7 @@ const command = document.querySelector('#check');
 let worker;
 
 // The only addresses that Portwright's own advice links to.
-const known = ['https://devblogs.microsoft.com/', 'https://github.com/dotnet/msbuild/issues/', 'https://github.com/sindresorhus/ps-list/issues/', 'https://github.com/electron/'];
+const known = ['https://devblogs.microsoft.com/', 'https://github.com/dotnet/msbuild/issues/', 'https://github.com/sindresorhus/ps-list/issues/', 'https://github.com/electron/', 'https://github.com/electron-userland/electron-builder/issues/'];
 
 // Results contain text from other people's projects. It is only ever added as text, never as HTML.
 function element(tag, text, properties = {}) {
@@ -116,7 +116,7 @@ function showBuild(result, name) {
     row.append(...cells.map((cell) => element('td', cell)));
     table.append(row);
   }
-  const parts = [target, element('h2', result.result), prose(`Next: ${result.next}`), table];
+  const parts = [target, element('h2', result.result), prose(`Next: ${result.next}`), table, element('p', result.summary.join(' '))];
   if (result.files.length > 20) parts.push(element('p', `and ${result.files.length - 20} more files`));
   report.replaceChildren(...parts, limits([result.limits]));
 }

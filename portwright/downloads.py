@@ -8,7 +8,8 @@ import urllib.request
 import zipfile
 import zlib
 
-from .frameworks.common import HELPER, INSTALLER, likeness, simple
+from .frameworks.common import HELPER, INSTALLER, X64_WORD, likeness, simple
+from .installers import apps_in
 from .pe import MACHINES, read_binary
 from .sources import ARM64, OPENER, receive
 
@@ -181,6 +182,41 @@ def _in_inno_setup(stream, name):
     # An x86 program can be AnyCPU .NET, so only x64 is certain.
     # An x64 helper can come before the app, so its own name has to be in the version data.
     return "arm64" if "arm64" in programs else "x64" if "x64" in programs and (seen or decoder.eof and b"zlb\x1a" not in decoder.unused_data[:64]) else None
+
+
+def _uses_electron_builder(source):
+    places = sorted((path for path in source.files if path.rsplit("/", 1)[-1] == "package.json"), key=lambda path: (path.count("/"), path))[:5]
+    try:
+        return any("electron-builder" in source.read(path) for path in places)
+    except FAILURES:
+        return False
+
+
+def read_installers(source, state):
+    """What each installer in the release brings to an Arm PC, for installers made with electron-builder.
+
+    state: leaves-out-app, arm64, other (only for Intel PCs), app (nothing is left out, but its processor is unknown) or unknown. A portable EXE is not an installer.
+    """
+    assets = {item["name"]: item for item in (source.release or {}).get("assets", [])}
+    names = [name for name in state["arm64"] or state["windows"] if name.lower().endswith(".exe") and "portable" not in name.lower()]
+    if not state["arm64"]:
+        # One installer can hold the app for several processors, and its name often doesn't say so.
+        names = [name for name in names if not (re.search(X64_WORD, name, re.I) or X86.search(name))] if _uses_electron_builder(source) else []
+    found = []
+    for name in names[:3]:
+        url, size = assets[name].get("browser_download_url", ""), assets[name].get("size", 0)
+        apps = []
+        if url.startswith("https://github.com/") and size:
+            try:
+                apps = apps_in(RangeFile(url, size))
+            except FAILURES:
+                pass
+        lost = next((app for app in apps if app["lost"]), None)
+        native = next((app for app in apps if app["arch"] == "arm64"), None)
+        kind = "leaves-out-app" if lost else "unknown" if not apps or any(app["name"] is None for app in apps) else "arm64" if native else "other" if all(app["arch"] for app in apps) else "app"
+        app = lost or native or next((app for app in apps if app["name"]), None)
+        found.append({"file": name, "state": kind, "program": app and app["name"], "arch": app and app["arch"]})
+    return found
 
 
 def look_inside(source, state):

@@ -312,17 +312,13 @@ def read_installer(stream):
     return archives, complete
 
 
-def apps_inside(container, key):
+def apps_in(stream):
     """Return the app in each archive: its name, its processor, and how many program files the installer can't unpack.
 
     electron-builder 26.15.0 to 26.15.5 packs Arm64 programs with a filter that the installer doesn't know, so it skips them.
     An x64 app can come with Arm64 addons that it never loads. Losing those does no harm.
     """
-    try:
-        with container.open(key) as stream:
-            archives, complete = read_installer(stream)
-    except OSError:
-        return []
+    archives, complete = read_installer(stream)
     apps = []
     for members in archives:
         app = main_program(members)
@@ -331,3 +327,11 @@ def apps_inside(container, key):
             apps.append({"name": app.name, "arch": app.arch or ("arm64" if lost else None), "lost": lost})
     # An app without a name stands for a part that could not be read.
     return apps if complete else [*apps, {"name": None, "arch": None, "lost": 0}]
+
+
+def apps_inside(container, key):
+    try:
+        with container.open(key) as stream:
+            return apps_in(stream)
+    except OSError:
+        return []

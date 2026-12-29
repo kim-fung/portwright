@@ -366,7 +366,37 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
     else:
         report['installer_fits'] = any(app['arch'] == expect for app in checked) or (not checked if known else None)
     report['result'], report['next'] = _advice(report, binaries.get(selected), entries)
+    report['summary'] = _summary(report)
     return report
+
+
+def _contents(report, item):
+    """What an installer brings: leaves-out-app, match, other, app (for an unknown processor) or unknown."""
+    apps = report['installers'].get(item['path'], [])
+    if report['expected'].startswith('arm64') and any(app['lost'] for app in apps):
+        return 'leaves-out-app'
+    if any(app['arch'] == report['expected'] for app in apps):
+        return 'match'
+    return 'unknown' if not apps or any(app['name'] is None for app in apps) else 'other' if all(app['arch'] for app in apps) else 'app'
+
+
+def _summary(report):
+    """What was checked and what was not. An installer is not one of the files that have to fit the app."""
+    expect = label(report['expected'])
+    files = [item for item in report['files'] if item['role'] != 'installer']
+    matched = sum(item['code'] == 'match' for item in files)
+    lines = [f"{matched} of {len(files)} file{'' if len(files) == 1 else 's'} match{'es' if len(files) == 1 else ''} {expect}."] if files else []
+    found = [_contents(report, item) for item in report['files'] if item['role'] == 'installer']
+    for kind, one, many in (
+            ('leaves-out-app', 'leaves out the app on Arm PCs.', 'leave out the app on Arm PCs.'),
+            ('match', f'contains the {expect} app. Its DLLs were not checked.', f'contain the {expect} app. Their DLLs were not checked.'),
+            ('other', f'contains the app, but not for {expect}.', f'contain the app, but not for {expect}.'),
+            ('app', 'contains the app, but its processor could not be read.', 'contain the app, but its processor could not be read.')):
+        if number := found.count(kind):
+            lines.append(f"{number} installer{'' if number == 1 else 's'} {one if number == 1 else many}")
+    if number := found.count('unknown'):
+        lines.append(f"The contents of {number} installer{'' if number == 1 else 's'} are unknown.")
+    return lines
 
 
 def label(arch):
@@ -411,8 +441,11 @@ def _advice(report, main, entries):
         if unread:
             return (f'{unread} is an installer that could not be read completely',
                     'Check that the download is complete. Then install it and inspect the app folder.')
+        if inside and inside[0][1]['name']:
+            return (f"{inside[0][0]} contains {inside[0][1]['name']}, but its processor could not be read",
+                    'Install it, then inspect the app folder.')
         if installers:
-            return (f"{installers[0]['path']} is an installer, so its own architecture does not describe the app",
+            return (f"{installers[0]['path']} is an installer that Portwright can't look inside, so the app was not checked",
                     'Install or unpack it, then inspect the app folder.')
         if blocked:
             return (f"{blocked[0]['path']} is {label(blocked[0]['arch'])}; {expect} apps cannot load it",
@@ -474,7 +507,7 @@ def _visible(value, markdown):
 WORDS = {
     'match': 'ok', 'required-mismatch': 'cannot load', 'review-architecture': 'review', 'invalid-pe': 'not readable',
     'other-architecture': 'has another copy', 'windows-copy': 'uses Windows copy', 'allowed': 'allowed',
-    'helper-module': 'for a helper', 'runtime': 'runtime file', 'not-assessed': 'installer', 'leaves-out-app': 'leaves out app',
+    'helper-module': 'for a helper', 'runtime': 'runtime file', 'leaves-out-app': 'leaves out app',
 }
 
 
@@ -482,6 +515,9 @@ def describe(report, item):
     """The result for one file, in a word or two."""
     if item['role'] == 'main' and item['code'] == 'required-mismatch':
         return 'emulated' if report['expected'] == 'arm64' and item['arch'] in ('x64', 'x86', 'anycpu') else 'mismatch'
+    if item['role'] == 'installer' and item['code'] == 'not-assessed':
+        kind = _contents(report, item)
+        return {'match': f"has {label(report['expected'])} app", 'other': 'has another version', 'app': 'processor unknown'}.get(kind, 'contents unknown')
     return WORDS[item['code']]
 
 
@@ -499,14 +535,14 @@ def render_inspection(report, markdown=False, limit=30):
         if markdown:
             lines += ['| File | Architecture | Role | Result |', '| --- | --- | --- | --- |']
         width = max(len(label(item['arch'])) for item in listed[:limit])
+        results = max(12, *(len(describe(report, item)) for item in listed[:limit]))
         for item in listed[:limit]:
             fields = [label(item['arch']), item['role'], describe(report, item)]
             lines.append(f"| {show(item['path'])} | {' | '.join(fields)} |" if markdown else
-                         f"  {fields[0]:<{width}}  {fields[1]:<9} {fields[2]:<12} {show(item['path'])}")
+                         f"  {fields[0]:<{width}}  {fields[1]:<9} {fields[2]:<{results}} {show(item['path'])}")
         if len(listed) > limit:
             lines.append(f"{'' if markdown else '  '}{len(listed) - limit} more; use --json for the full list")
-    matched = sum(item['code'] == 'match' for item in report['files'])
-    lines += ['', f"{matched} of {len(report['files'])} files match {label(report['expected'])}."]
+    lines += ['', *report['summary']]
     if report['skipped']:
         lines += ['', 'Skipped:', *(f"- {item['reason']}: {show(item['path'])}" for item in report['skipped'][:limit])]
     lines += ['', f"Limits: {report['limits']}"]

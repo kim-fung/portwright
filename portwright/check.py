@@ -32,8 +32,13 @@ def check(target: str, app: str | None = None) -> dict:
     source.chosen = choice(source, app)
     if source.remote:
         # Not at the top: a web page cannot read release files, and its Python has no LZMA.
-        from .downloads import look_inside
-        source.inside = look_inside(source, release_state(source.release))
+        from .downloads import look_inside, read_installers
+        state = release_state(source.release)
+        source.inside = look_inside(source, state)
+        source.installers = read_installers(source, state)
+        known = min((item for item in source.installers if item["arch"]), key=lambda item: ("arm64", "x64", "x86").index(item["arch"]), default=None)
+        if known and not source.inside:
+            source.inside = {"file": known["file"], "program": known["program"], "arch": known["arch"], "certain": True, "made_with": "electron", "main": True}
     return check_source(source)
 
 
@@ -78,7 +83,9 @@ def _ships(release):
 def _route(primary, shared, release):
     if _ships(release):
         # The Arm64 files are there, but the installer may not install them.
-        broken = any(name.lower().endswith(".exe") and "portable" not in name.lower() for name in release["arm64"]) and primary and any(item["code"] == "installer-loses-files" for item in primary["findings"])
+        if any(item["state"] == "leaves-out-app" for item in release["installers"] or ()):
+            return "setting"
+        broken = any(name.lower().endswith(".exe") and "portable" not in name.lower() for name in release["arm64"]) and primary and any(item["code"] == "installer-loses-files" and item["level"] == "action" for item in primary["findings"])
         return "setting" if broken else "already-shipping"
     if primary is None:
         return "unknown"
@@ -97,10 +104,28 @@ def _route(primary, shared, release):
     return "add-target"
 
 
+def _released_installers(primary, release):
+    """What the released installers show. That counts for more than what the version of electron-builder suggests."""
+    known = release["installers"] or []
+    broken = [item for item in known if item["state"] == "leaves-out-app"]
+    suspected = next((item for item in primary["findings"] if item["code"] == "installer-loses-files"), None) if primary else None
+    if not broken:
+        named = [name for name in release["arm64"] if name.lower().endswith(".exe") and "portable" not in name.lower()]
+        if suspected and named and len(known) == len(named) and all(item["state"] in ("arm64", "app") for item in known):
+            suspected.update(level="review", title=f"{suspected['title']}. The latest release does not have this problem")
+        return []
+    if suspected:
+        primary["findings"].remove(suspected)
+    names = ", ".join(item["file"] for item in broken)
+    return [finding("installer-leaves-out-app", "action", f"The released installer leaves out {broken[0]['program']} on Arm PCs, and reports no error: {names}",
+                    "Build it again with electron-builder 26.15.6 or later, and publish a new release. Older versions pack Arm64 files in a way that the installer cannot unpack. "
+                    "https://github.com/electron-userland/electron-builder/issues/9983", suspected["evidence"] if suspected else (), "delivery")]
+
+
 def check_source(source) -> dict:
     files = source_files(source)
     name = source.label.rstrip("/").replace("\\", "/").rsplit("/", 1)[-1]
-    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "store": None, "preview": getattr(source, "preview", None)}
+    release = {**release_state(source.release), "inside": getattr(source, "inside", None), "installers": getattr(source, "installers", None), "store": None, "preview": getattr(source, "preview", None)}
     if source.remote and not _ships(release):
         release["store"] = store_listing(source)
     ships = _ships(release)
@@ -131,6 +156,7 @@ def check_source(source) -> dict:
     if release["state"] == "labelled" and not ships:
         shared.append(finding("wrong-label", "action", f"The download labelled Arm64 contains an x64 app: {release['inside']['file']}",
                               "Find out which build the release uses, and rename or replace this file. People with an Arm64 PC get an emulated app.", needs="delivery"))
+    shared += _released_installers(primary, release)
     route = _route(primary, shared, release)
     if (ships or release["preview"]) and primary:
         # The release answers the question of whether a build exists, even if its target is set somewhere else.
@@ -151,6 +177,10 @@ def check_source(source) -> dict:
         limits.append("A Directory.Build file in a parent folder also changes this build. Check the whole repository instead of one folder.")
     if release["state"] == "not-labelled" and not release["inside"]:
         limits.append("A download without Arm64 in its name can still contain Arm64 files; installers were not opened.")
+    if release["installers"] is None and any(name.lower().endswith(".exe") for name in release["arm64"]):
+        limits.append("The released installers were not opened. The command-line version of Portwright can do that.")
+    if any(item["state"] == "arm64" for item in release["installers"] or ()):
+        limits.append("The DLLs inside the released installer were not checked. Install the app and inspect its folder for that.")
     if primary:
         limits += primary["limits"]
     title, step = ROUTES[route]
@@ -176,7 +206,9 @@ def check_source(source) -> dict:
     if route == "setting" and any(item["code"] == "run-on-arm" for item in primary["findings"]):
         title, step = "Run it with Arm64 Python", "Install Arm64 Python on a Windows on Arm PC, install the packages in a new virtual environment, and start the app."
     if route == "setting" and ships:
-        title, step = "Fix the Arm64 installer. It can leave out the app itself", "Make the change above, build the installer again, and check that the installed app starts."
+        sure = any(item["code"] == "installer-leaves-out-app" for item in shared)
+        title = f"Fix the Arm64 installer. It {'leaves' if sure else 'can leave'} out the app itself"
+        step = "Make the change above, build the installer again, and check that the installed app starts."
     changes = updates((primary["findings"] if primary else []) + shared)
     if route in ("add-target", "setting") and changes:
         title += f", and change {count(len(changes), 'package')}"
@@ -227,7 +259,9 @@ def render_check(report: dict) -> str:
         inside = release["inside"]
         program = inside["program"].rsplit("/", 1)[-1]
         lines.append(f"Contains  {label(inside['arch'])} app{f' {program}' if program and program != inside['file'] else ''} in {inside['file']}")
-
+    words = {"leaves-out-app": "leaves out the app on Arm PCs", "arm64": "contains the Arm64 app", "other": "has no Arm64 app", "app": "contains the app, but its processor could not be read", "unknown": "contents unknown"}
+    for item in release["installers"] or ():
+        lines.append(f"Installer {item['file']}: {words[item['state']]}")
     if release["preview"]:
         lines.append(f"Preview   {release['preview']['tag']}: {', '.join(release['preview']['arm64'][:3])}")
     if release["store"]:

@@ -52,7 +52,7 @@ function Install-App($file, $kind) {
   $apps = @(Get-Installed | ForEach-Object Key); $links = @(Get-Shortcuts | ForEach-Object Key); $folders = @(Get-Folders)
   $setup = Start-Process $program -ArgumentList $options -PassThru
   $null = $setup.Handle
-  if (!$setup.WaitForExit(600000)) { $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer.' }
+  if (!$setup.WaitForExit(600000)) { Save-Pictures ([PortwrightWindows]::List([int[]]@($setup.Id))); $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer; see the pictures.' }
   # Some installers hand over to a second process before they finish.
   for ($try = 0; $try -lt 15; $try++) {
     Start-Sleep 2
@@ -103,6 +103,8 @@ public static class PortwrightWindows {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Area area);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int kind);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);
@@ -113,6 +115,8 @@ public static class PortwrightWindows {
     EnumWindows((window, data) => {
       uint process; GetWindowThreadProcessId(window, out process);
       if (wanted.Contains(process) && IsWindowVisible(window)) {
+        // A small part of the taskbar is all that is left of a minimized window.
+        if (IsIconic(window)) { ShowWindow(window, 9); System.Threading.Thread.Sleep(1000); }
         Area area; GetWindowRect(window, out area); var title = new StringBuilder(300); GetWindowText(window, title, 300); var kind = new StringBuilder(100); GetClassName(window, kind, 100);
         if (area.Right - area.Left >= 50 && area.Bottom - area.Top >= 50) found.Add(new object[] { window, title.ToString(), area.Right - area.Left, area.Bottom - area.Top, kind.ToString() });
       }
@@ -142,7 +146,7 @@ function Save-Pictures($windows) {
   if ($windows) { $null = [PortwrightWindows]::SetForegroundWindow($windows[0][0]); Start-Sleep 1 }
   Save-Picture $area.Width $area.Height { param($canvas, $picture) $canvas.CopyFromScreen(0, 0, 0, 0, $picture.Size) } 'screen.png'
   $number = 0
-  foreach ($window in $windows | Select-Object -First 5) {
+  foreach ($window in @($windows) | Select-Object -First 5) {
     Save-Picture $window[2] $window[3] { param($canvas) $target = $canvas.GetHdc(); $null = [PortwrightWindows]::PrintWindow($window[0], $target, 2); $canvas.ReleaseHdc($target) } "window-$((++$number)).png"
   }
 }
@@ -164,7 +168,7 @@ function Test-Files($app) {
 function Start-App($app) {
   # A Windows setup page covers the screen of a new machine.
   Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
-  try { (New-Object -ComObject Shell.Application).MinimizeAll() } catch { }
+  try { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3 } catch { }
   $start = @{ FilePath = $app; WorkingDirectory = Split-Path $app; PassThru = $true }
   if ($options = Setting 'ARGUMENTS') { $start.ArgumentList = $options }
   $script:began = Get-Date

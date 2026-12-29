@@ -1,21 +1,13 @@
-"""Release mistakes that a finished build doesn't show. The examples follow what we met when we added Arm64 to real projects."""
+"""Release files that say x64 in their names. The examples follow what we met when we added Arm64 to a real project."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
+from portwright.check import check
 from portwright.frameworks.release import release_findings
 from portwright.sources import LocalSource
-
-RUST = '''fn asset() -> Option<&'static str> {{
-    // https://github.com/other/tunnel/releases
-    match (OS, ARCH) {{
-        ("macos", "aarch64") => Some("tunnel-darwin-arm64.tgz"),
-        ("windows", "x86_64") => Some("tunnel-windows-amd64.exe"),
-        {}
-    }}
-}}
-'''
+from tests.test_frameworks import csproj
 
 
 class ReleaseTests(unittest.TestCase):
@@ -24,43 +16,47 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
-    def found(self, targets=True, **files):
-        for path in self.root.rglob('*'):
-            if path.is_file():
-                path.unlink()
-        for name, text in files.items():
-            path = self.root / {'workflow': '.github/workflows/release.yml', 'rust': 'src/tunnel.rs', 'script': 'scripts/release.mjs', 'powershell': 'pack.ps1'}[name]
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding='utf-8')
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+
+    def places(self, name, text):
+        self.write(name, text)
         source = LocalSource(self.root)
-        return {item['code']: item for item in release_findings(source, source.files, 'sample', targets)}
+        found = [f"{place['path']}:{place['line']}" for item in release_findings(source, source.files, 'sample') for place in item['evidence']]
+        (self.root / name).unlink()
+        return found
 
-    def test_names_to_change_before_there_is_an_arm64_build(self):
-        script = 'const portable = `sample_${version}_x64-portable.zip`;\n'
-        found = self.found(targets=False, script=script)
-        self.assertEqual(found['release-names-x64']['evidence'][0]['path'], 'scripts/release.mjs')
-        self.assertEqual(self.found(targets=True, script=script), {})
-        self.assertEqual(self.found(targets=False, script="const tool = 'https://example.com/tool-x64.zip';\n"), {})
-        # A tool, and a project that already knows Windows on Arm.
-        self.assertEqual(self.found(targets=False, script="const tool = 'redis-x64.zip';\n"), {})
-        self.assertEqual(self.found(targets=False, script=script, workflow='jobs:\n  build:\n    runs-on: windows-11-arm\n'), {})
+    def test_names_of_the_project(self):
+        for name, line in (('scripts/release.mjs', 'const portable = `sample_${version}_x64-portable.zip`;'),
+                           ('.github/workflows/release.yml', '      - run: 7z a Sample-${{ github.ref_name }}-win-x64.zip out'),
+                           ('pack.ps1', 'Compress-Archive out "Sample-$version-windows-amd64.zip"'),
+                           ('.github/workflows/release.yml', '      - run: gh release upload v1 dist/Sample-x64-setup.exe')):
+            self.assertEqual(self.places(name, f'\n{line}\n'), [f'{name}:2'], line)
 
-    def test_helper_without_windows_on_arm(self):
-        self.assertIn('helper-without-arm64', self.found(rust=RUST.format('_ => None')))
-        for line in ('("windows", "x86_64" | "aarch64") => None', '("windows", "aarch64") => Some("tunnel-windows-arm64.exe")'):
-            self.assertNotIn('helper-without-arm64', self.found(rust=RUST.format(line)), line)
-        for name in ('src/tunnel_test.rs', 'app_tests/tunnel.rs', 'tools/tunnel.rs'):
-            (self.root / 'src/tunnel.rs').unlink(missing_ok=True)
-            path = self.root / name
-            path.parent.mkdir(exist_ok=True)
-            path.write_text(RUST.format('_ => None'), encoding='utf-8')
-            source = LocalSource(self.root)
-            self.assertEqual(release_findings(source, source.files, 'sample', True), [])
-        self.assertNotIn('helper-without-arm64', self.found(rust=RUST.format('_ => None').replace('fn asset', '#[cfg(test)]\nfn asset')))
-        self.assertNotIn('helper-without-arm64', self.found(rust=RUST.format('_ => None').replace('"tunnel-windows', 'r"C:\\tunnel-windows')))
-        # The app's own downloads.
-        self.assertNotIn('helper-without-arm64', self.found(rust=RUST.format('_ => None').replace('tunnel-', 'sample-')))
+    def test_other_names(self):
+        for name, line in (('scripts/get.mjs', "const tool = 'https://example.com/sample-x64.zip';"), ('scripts/get.mjs', "const tool = 'redis-x64.zip';"),
+                           ('pack.ps1', '# Sample-x64.zip'), ('pack.ps1', 'Copy-Item Sample-*-x64.zip out'), ('pack.ps1', 'curl.exe -O Sample-x64.zip'),
+                           ('scripts/test-install.ps1', "$file = 'Sample-x64.zip'"), ('pack.ps1', "$name = 'Sample-linux-x64.zip'"), ('src/main.ts', "const name = 'sample-x64.zip';")):
+            self.assertEqual(self.places(name, line), [], line)
 
+    def test_project_that_knows_windows_on_arm(self):
+        line = '      - run: 7z a Sample-x64.zip out\n'
+        for more in ('    runs-on: windows-11-arm\n', '      - run: 7z a Sample-win-arm64.zip out\n'):
+            self.assertEqual(self.places('.github/workflows/release.yml', line + more), [], more)
+
+    def test_only_in_a_report_without_an_arm64_target(self):
+        (self.root / 'sample').mkdir()
+        self.root = self.root / 'sample'
+        self.write('pack.ps1', 'Compress-Archive out Sample-x64.zip\n')
+        for more, expected in (([], True), (['<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>'], False)):
+            self.write('Sample.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>', *more]))
+            report = check(str(self.root))
+            found = [item for item in report['findings'] if item['code'] == 'release-names-x64']
+            self.assertEqual(bool(found), expected, more)
+            if expected:
+                self.assertEqual((found[0]['level'], report['route']), ('review', 'add-target'))
 
 
 if __name__ == '__main__':

@@ -92,7 +92,7 @@ function Find-App($folder, $quiet) {
   $top[0].FullName
 }
 
-Add-Type -ReferencedAssemblies System.Runtime, System.Collections, System.Runtime.InteropServices @"
+Add-Type -ReferencedAssemblies System.Runtime, System.Collections, System.Runtime.InteropServices, System.Threading.Thread @"
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public static class PortwrightWindows {
   delegate bool Each(IntPtr window, IntPtr data);

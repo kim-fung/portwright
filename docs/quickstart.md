@@ -107,7 +107,7 @@ For public repositories, it opens the latest release to see if the app inside is
 
 For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, lists of downloads without Windows on Arm, drivers without an Arm64 version, installers that list x64 files by name or have rules only for x64, and Inno Setup scripts that refuse to install on Arm.
 
-When a project has no Arm64 build yet, `check` also lists the lines in its build and release scripts that name its x64 files, because an Arm64 build needs names of its own. In a blind test, 37 of 40 of these warnings were right. We tried four more warnings about releases and left them out, because they were wrong too often or never found anything.
+When a project has no Arm64 build yet, `check` also lists the lines in its build and release scripts that name its x64 files, because an Arm64 build needs names of its own. When we tested it on new projects, 37 of 40 of these warnings were right. [See the list](release-checks.md). We tried four more warnings about releases and left them out, because they were wrong too often or never found anything.
 
 ## Limits
 

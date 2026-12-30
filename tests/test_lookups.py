@@ -152,6 +152,13 @@ class LookupTests(unittest.TestCase):
                 self.assertEqual((report['route'], report['release']['inside']['arch']), (route, 'arm64'))
                 # A working installer shows that the version of electron-builder is no problem here.
                 self.assertEqual(self.levels(report).get('installer-loses-files'), 'review' if route == 'already-shipping' else None)
+        # The x64 installer is no reason to doubt a file labelled Arm64 that nobody could read.
+        intel = make_installer(STUB, app('x64', BCJ))
+        self.electron()
+        for name, data in (('Sample-arm64.msi', b'no'), ('Sample-win-arm64.7z', b'no'), ('Sample-Setup-arm64.exe', STUB), ('Sample-Setup-arm64.exe', make_installer(STUB, app(None, BCJ)))):
+            with self.subTest(name=name, size=len(data)):
+                report = self.public(assets={name: data, 'Sample Setup.exe': intel})
+                self.assertEqual((report['route'], 'wrong-label' in self.levels(report)), ('already-shipping', False))
         # Only the first three are read, and the others are not forgotten.
         report = self.public(assets={**{f'Sample-{number}-arm64.exe': works for number in range(3)}, 'Sample-3-arm64.exe': broken})
         self.assertEqual([item['state'] for item in report['release']['installers']], ['arm64'] * 3 + ['unknown'])

@@ -37,7 +37,9 @@ def check(target: str, app: str | None = None) -> dict:
         state = release_state(source.release)
         source.inside = look_inside(source, state)
         source.installers = read_installers(source, state)
-        known = min((item for item in source.installers if item["arch"]), key=lambda item: ("arm64", "x64", "x86").index(item["arch"]), default=None)
+        # An x64 installer beside a file labelled Arm64 says nothing about that file.
+        useful = [item for item in source.installers if item["arch"] == "arm64" or item["arch"] and (not state["arm64"] or item["file"] in state["arm64"])]
+        known = min(useful, key=lambda item: ("arm64", "x64", "x86").index(item["arch"]), default=None)
         if known and (not source.inside or known["arch"] == "arm64" != source.inside["arch"]):
             source.inside = {"file": known["file"], "program": known["program"], "arch": known["arch"], "certain": True, "made_with": "electron", "main": True}
     return check_source(source)

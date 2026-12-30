@@ -23,9 +23,9 @@ from portwright.sources import OTHER_SYSTEM, STORE_LINK, open_source, release_st
 LIST = ROOT / 'apps' / 'list.json'
 # Any name that hints at Arm. Such a file is opened, and never decides anything by its name alone.
 ARM = re.compile(r'(?<![a-z])(arm|aarch)(?![a-z])', re.I)
-# Python's packaging tools carry small launchers for every processor.
 # A part of the project that is not the app itself.
 SIDE = re.compile(r'(?<![a-z])(cli|console|headless|server|sdk|tools?|remote[-_]server)(?![a-z])', re.I)
+# Python's packaging tools carry small launchers for every processor.
 LAUNCHERS = re.compile(r'(^|/)(distlib|setuptools|_vendor)/', re.I)
 NATIVE = ('arm64', 'arm64x', 'arm64ec')
 KINDS = {'native': 'Arm64', 'none': 'No Arm64 download', 'problem': 'Problem reported', 'unclear': 'Not sure'}

@@ -54,7 +54,7 @@ function Get-Unpacked($id, $open) {
   }
 }
 
-function Install-App($file, $kind) {
+function Install-App($file, $kind, $try = 0) {
   $given = Setting 'INSTALL_ARGUMENTS'
   $log = Join-Path $results 'install.log'
   $program, $options = switch ($kind) {
@@ -82,12 +82,14 @@ function Install-App($file, $kind) {
       Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer. See the pictures.'
     }
   }
+  # Windows itself is installing something, which happens on new machines.
+  if ($setup.ExitCode -eq 1618 -and $try -lt 5) { Say 'Note: Windows was busy with another installation. Trying again in a minute.'; Start-Sleep 60; return Install-App $file $kind ($try + 1) }
   # Some installers hand over to a second process before they finish.
-  for ($try = 0; $try -lt 15; $try++) {
+  for ($wait = 0; $wait -lt 15; $wait++) {
     Start-Sleep 2
     $new = @(Get-Installed | Where-Object { $_.Key -notin $apps -and $_.Name -notmatch '^Microsoft (OneDrive|Edge)' }); $shortcuts = @(Get-Shortcuts | Where-Object { $_.Key -notin $links -and $_.Target -notmatch $others })
     $made = @(Get-Folders | Where-Object { $_ -notin $folders -and $_ -notmatch $others })
-    if (($new -or $shortcuts -or $made) -and $try -ge 3) { break }
+    if (($new -or $shortcuts -or $made) -and $wait -ge 3) { break }
   }
   # 3010 means that Windows wants to restart.
   if ($setup.ExitCode -notin 0, 3010, 1641) { Stop-Test "The installer stopped with exit code $($setup.ExitCode)." }
@@ -129,6 +131,9 @@ function Find-Download($folder) {
   $files = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
   if ($files | Where-Object Extension -In '.dll', '.asar') { return }
   $found = @($files | Where-Object { $_.Extension -in '.msi', '.zip', '.7z' -or ($_.Extension -eq '.exe' -and ((Get-Kind $_) -or $_.BaseName -match $setup_name)) })
+  $installers = @($found | Where-Object Extension -NotIn '.zip', '.7z')
+  # The same app is often there as an installer and as an archive. The installer has more that can go wrong.
+  if ($found.Count -gt 1 -and $installers.Count -eq 1) { Say "Note: only the installer is tested. Also there: $(($found | Where-Object FullName -NE $installers[0].FullName | Select-Object -First 5 | ForEach-Object Name) -join ', ')."; $found = $installers }
   if ($found.Count -gt 1) { Stop-Test "The folder holds several downloads: $(($found | Select-Object -First 5 | ForEach-Object Name) -join ', '). Set path to one of them, for example $((Resolve-Path -Relative -LiteralPath $found[0].FullName) -replace '\\', '/')." }
   $found
 }
@@ -287,8 +292,8 @@ function Start-App($app) {
     $code = '{0} (0x{0:X8})' -f $process.ExitCode
     if (!$wanted -and $process.ExitCode -eq 0) { Say "Started: $name finished with exit code 0." }
     else {
-      $why = if ($process.ExitCode -eq -1073741515) { ' A DLL that it needs is missing.' } elseif ($process.ExitCode -eq -1073741701) { ' It needs a DLL, but found one for another processor.' }
-      if ($script:portable) { $why = try { " $((Invoke-Inspect $app).summary | Where-Object { $_ -match 'leaves? out the app' } | Select-Object -First 1)".TrimEnd() } catch { } }
+      $why = if ($process.ExitCode -eq -1073741515) { ' A DLL that it needs is missing.' } elseif ($process.ExitCode -eq -1073741701) { ' It needs a DLL, but found one for another processor.' } elseif ($wanted -and $process.ExitCode -eq 0) { ' If it is a command-line app, set window to false.' }
+      if ($script:portable -and !$why) { $why = try { " $((Invoke-Inspect $app).summary | Where-Object { $_ -match 'leaves? out the app' } | Select-Object -First 1)".TrimEnd() } catch { } }
       $script:problems.Add("$name closed by itself with exit code $code.$why")
     }
   } else {

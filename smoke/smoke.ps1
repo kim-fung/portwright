@@ -44,6 +44,16 @@ $helper = '(?i)^(unins|uninstall|setup|install|update|elevate|crashpad|createdum
 # A Windows setup page or the Start menu covers the screen of a new machine.
 function Close-Setup { Get-Process StartMenuExperienceHost, WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
 
+# The program that a portable app unpacked and started, if there is one.
+function Get-Unpacked($id, $open) {
+  $temp = (Get-Item ([IO.Path]::GetTempPath())).FullName.TrimEnd('\') + '\'
+  foreach ($window in $open | Sort-Object { $_[2] * $_[3] } -Descending) {
+    if ($window[5] -eq $id) { continue }
+    $path = try { (Get-Process -Id $window[5]).Path } catch { }
+    if ($path -like '*.exe' -and $path.StartsWith($temp, 'OrdinalIgnoreCase') -and (Split-Path $path -Leaf) -notmatch $helper) { return $path }
+  }
+}
+
 function Install-App($file, $kind) {
   $given = Setting 'INSTALL_ARGUMENTS'
   $log = Join-Path $results 'install.log'
@@ -59,7 +69,19 @@ function Install-App($file, $kind) {
   $script:began = Get-Date
   $setup = Start-Process $program -ArgumentList $options -PassThru
   $null = $setup.Handle
-  if (!$setup.WaitForExit(600000)) { $open = [PortwrightWindows]::List([int[]]@(Get-Family $setup.Id)); foreach ($window in $open) { Say "Window: '$($window[1])'" }; Save-Pictures $open; $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer, or be a portable app, which this test cannot run. See the pictures.' }
+  $end = $script:began.AddMinutes(10); $seen = 0
+  while (!$setup.WaitForExit(5000)) {
+    $family = @(Get-Family $setup.Id); $open = [PortwrightWindows]::List([int[]]$family)
+    # A portable app unpacks itself and shows its own window. An installer that was told to be quiet doesn't.
+    $inner = if (!$given -and $kind -eq 'nsis') { Get-Unpacked $setup.Id $open }
+    $seen = if ($inner) { $seen + 1 } else { 0 }
+    if ($seen -ge 3) { Stop-Process -Id $family -Force -ErrorAction Ignore; Start-Sleep 3; Say 'Portable: this file starts the app without installing it.'; $script:portable = $true; return $file.FullName }
+    if ((Get-Date) -gt $end) {
+      foreach ($window in $open) { $text = Limit (Read-Window $window); Say "Window: '$($window[1])'$(if ($text) { ": $text" })" }
+      Save-Pictures $open; $setup.Kill($true)
+      Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer. See the pictures.'
+    }
+  }
   # Some installers hand over to a second process before they finish.
   for ($try = 0; $try -lt 15; $try++) {
     Start-Sleep 2
@@ -125,7 +147,7 @@ public static class PortwrightWindows {
         // A small part of the taskbar is all that is left of a minimized window.
         if (IsIconic(window)) { ShowWindow(window, 9); System.Threading.Thread.Sleep(1000); }
         Area area; GetWindowRect(window, out area); var title = new StringBuilder(300); GetWindowText(window, title, 300); var kind = new StringBuilder(100); GetClassName(window, kind, 100);
-        if (area.Right - area.Left >= 50 && area.Bottom - area.Top >= 50) found.Add(new object[] { window, title.ToString(), area.Right - area.Left, area.Bottom - area.Top, kind.ToString() });
+        if (area.Right - area.Left >= 50 && area.Bottom - area.Top >= 50) found.Add(new object[] { window, title.ToString(), area.Right - area.Left, area.Bottom - area.Top, kind.ToString(), (int)process });
       }
       return true; }, IntPtr.Zero);
     return found.ToArray();
@@ -141,6 +163,21 @@ function Get-Family($id) {
   if ($folder) { foreach ($item in Get-Process -ErrorAction Ignore) { if ($item.Path -and $item.Path.StartsWith($folder, 'OrdinalIgnoreCase')) { $null = $family.Add($item.Id) } } }
   @($family | Where-Object { Get-Process -Id $_ -ErrorAction Ignore })
 }
+
+$machines = @{ 0xAA64 = 'Arm64'; 0x8664 = 'x64'; 0x014C = 'x86' }
+function Get-Machine($id) { try { $machines[[PortwrightWindows]::Machine((Get-Process -Id $id).Handle)] } catch { } }
+
+# The words in a message box, so that nobody has to read them from a picture.
+function Read-Window($window) {
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $all = [Windows.Automation.AutomationElement]::FromHandle($window[0]).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+    $text = (@($all | Where-Object { $_.Current.ControlType.ProgrammaticName -in 'ControlType.Text', 'ControlType.Document' } | ForEach-Object { $_.Current.Name }) | Where-Object { $_ } | Select-Object -Unique) -join "`n"
+    if ($text) { Add-Content (Join-Path $results 'messages.txt') "[$($window[1])]`n$text`n" }
+    $text
+  } catch { }
+}
+function Limit($text) { $line = "$text" -replace '\s+', ' '; if ($line.Length -gt 300) { $line.Substring(0, 300) + '...' } else { $line } }
 
 function Save-Picture($width, $height, $draw, $name) {
   $picture = [Drawing.Bitmap]::new($width, $height); $canvas = [Drawing.Graphics]::FromImage($picture)
@@ -181,6 +218,9 @@ function Invoke-Script($app, $id) {
   if ($LASTEXITCODE) { $script:problems.Add("Your script stopped with exit code $LASTEXITCODE.") } else { Say 'Script: your commands finished.' }
 }
 
+# An Arm64EC app can report either kind, so it is not judged by its process.
+$wrong = @{ arm64 = 'x64', 'x86'; x64 = 'Arm64', 'x86'; x86 = 'Arm64', 'x64' }
+
 function Start-App($app) {
   Close-Setup
   try { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3 } catch { }
@@ -196,8 +236,7 @@ function Start-App($app) {
   try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Test "Windows could not start $(Split-Path $app -Leaf): $($_.Exception.Message)" }
   if (!$wanted) { $texts = $process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync() }
   $null = $process.Handle
-  $machine = [PortwrightWindows]::Machine($process.Handle)
-  $names = @{ 0xAA64 = 'Arm64'; 0x8664 = 'x64'; 0x014C = 'x86' }
+  $machine = $machines[[PortwrightWindows]::Machine($process.Handle)]
   $end = (Get-Date).AddSeconds([Math]::Clamp([int](Setting 'SECONDS'), 5, 600))
   # The first start on a new machine can be slow, so an app without a window gets another minute.
   $last = $end.AddSeconds($(if ($wanted) { 60 } else { 0 }))
@@ -221,17 +260,31 @@ function Start-App($app) {
       $script:problems.Add("$name closed by itself with exit code $code.$why")
     }
   } else {
-    Say "Started: $name is still running after $([int]((Get-Date) - $began).TotalSeconds) seconds$(if ($names[$machine]) { ", and its process is $($names[$machine])" })."
-    foreach ($window in $windows | Select-Object -First 5) { Say "Window: '$($window[1])', $($window[2]) x $($window[3])" }
+    Say "Started: $name is still running after $([int]((Get-Date) - $began).TotalSeconds) seconds$(if ($machine -and !$script:portable) { ", and its process is $machine" })."
+    $main = $windows | Where-Object { $_[4] -ne '#32770' } | Sort-Object { $_[2] * $_[3] } -Descending | Select-Object -First 1
+    foreach ($window in $windows | Select-Object -First 5) {
+      $owner = try { Split-Path (Get-Process -Id $window[5]).Path -Leaf } catch { 'an unknown program' }; $kind = Get-Machine $window[5]
+      Say "Window: '$($window[1])', $($window[2]) x $($window[3]), from $owner$(if ($kind) { " ($kind)" })"
+      # The program on the disk can be a launcher. This is the one that people use.
+      if ($main -and $window[0] -eq $main[0] -and $kind -and $wrong[(Setting 'EXPECT')] -contains $kind) { $script:problems.Add("The window belongs to $owner, which runs as $kind and not as $(Setting 'EXPECT').") }
+      if ($window[4] -eq '#32770') {
+        $text = Read-Window $window
+        if ("$($window[1])" -match '(?i)error|exception|failed|unhandled' -or $text -match '(?i)(uncaught|unhandled) exception|fatal error') { $script:problems.Add("$name shows an error message$(if ($text) { ": $(Limit $text)" } else { '. See the pictures' }).") }
+      }
+    }
     if ($wanted -and !$windows) { $script:problems.Add("$name is running, but shows no window. Set window to false if that is right.") }
-    if (@($windows | Where-Object { $_[4] -eq '#32770' -and $_[1] -match '(?i)error|exception|failed|unhandled|system error' })) { $script:problems.Add("$name shows an error message. See the pictures.") }
+    if (!$wanted -and !$script:portable -and $machine -and $wrong[(Setting 'EXPECT')] -contains $machine) { $script:problems.Add("$name runs as $machine and not as $(Setting 'EXPECT').") }
+    if ($script:portable) {
+      $inner = Get-Unpacked $process.Id $windows
+      if ($inner) { Say "Unpacked: $(Split-Path $inner -Leaf)"; Test-Files $inner } else { $script:problems.Add("$name is running, but the app that it unpacks was not found.") }
+    }
     if ($crashes) { $script:problems.Add("Windows recorded a crash of $name. See crash.txt.") }
     if (Setting 'SCRIPT') { Invoke-Script $app $process.Id }
     Stop-Process -Id @(Get-Family $process.Id) -Force -ErrorAction Ignore
   }
 }
 
-$app = $null; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
+$app = $null; $portable = $false; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
 $results = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }) "portwright-smoke-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $null = New-Item -ItemType Directory $results
 Output 'results' $results
@@ -251,12 +304,13 @@ try {
   $kind = if ($target.PSIsContainer -or $target.Extension -eq '.zip') { '' } else { Get-Kind $target }
   $app = if ($target.PSIsContainer) { Find-App $target.FullName }
   elseif ($target.Extension -eq '.zip') { $unpacked = Join-Path $env:RUNNER_TEMP "portwright-app-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; Expand-Archive -LiteralPath $target.FullName $unpacked; Find-App $unpacked }
+  elseif ($kind -eq 'nsis' -and !(Setting 'INSTALL_ARGUMENTS') -and $target.Name -match '(?i)portable' -and $target.Name -notmatch '(?i)\.paf\.') { $portable = $true; $target.FullName }
   elseif ($kind -or (Setting 'INSTALL_ARGUMENTS') -or $target.BaseName -match '(?i)set-?up|install') { Install-App $target $kind }
   elseif ($target.Extension -eq '.exe') { $target.FullName }
   else { Stop-Test 'Pass an installer (EXE or MSI), a ZIP, an app folder or one EXE.' }
   Say "App: $app"
   Output 'app' $app
-  Test-Files $app
+  if (!$portable) { Test-Files $app }
   Start-App $app
 } catch { $problems.Add($_.Exception.Message) }
 Write-Host "`n::${token}::"

@@ -102,12 +102,15 @@ jobs:
           using System; using System.Windows.Forms;
           static class Demo { [STAThread] static int Main(string[] args) {
             Console.WriteLine("::error::printed by the app"); Console.Out.Flush();
+            if (args.Length > 1) { System.Diagnostics.Process.Start(args[1]); return 0; }
+            if (args.Length > 0 && args[0] == "box") { MessageBox.Show("Invalid data\n::error::not a command", "Demo error"); return 0; }
             if (args.Length > 0) return int.Parse(args[0]);
             Application.Run(new Form { Text = "Demo ::error::not a command", Width = 500, Height = 300 }); return 0; } }
           '@
           dotnet publish -r win-arm64 -o ../apps/good -v q
           if ($LASTEXITCODE) { exit 1 }
           dotnet publish -r win-x64 -o ../apps/x64 -v q
+          dotnet publish -r win-x64 -p:SelfContained=true -o ../other -v q
           Copy-Item ../apps/good ../apps/no-code -Recurse
           Remove-Item ../apps/no-code/Demo.dll
           Compress-Archive ../apps/good/* ../apps/good.zip
@@ -145,6 +148,24 @@ jobs:
           path: apps/good
           arguments: '3'
           artifact: ''
+      - name: Shows an error message
+        id: box
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/good
+          arguments: box
+          seconds: 5
+          artifact: ''
+      - name: Arm64 program that opens an x64 app
+        id: launcher
+        continue-on-error: true
+        uses: ./smoke
+        with:
+          path: apps/good
+          arguments: open "${{ github.workspace }}\other\Demo.exe"
+          seconds: 10
+          artifact: ''
       - name: Wrong processor
         id: x64
         continue-on-error: true
@@ -171,14 +192,18 @@ jobs:
       - name: Check the results
         shell: pwsh
         env:
-          PASSED: ${{ steps.good.outputs.passed }} ${{ steps.console.outputs.passed }} ${{ steps.stops.outputs.passed }} ${{ steps.x64.outputs.passed }} ${{ steps.missing.outputs.passed }} ${{ steps.nothing.outputs.passed }} ${{ steps.script.outputs.passed }}
+          PASSED: ${{ steps.good.outputs.passed }} ${{ steps.console.outputs.passed }} ${{ steps.stops.outputs.passed }} ${{ steps.x64.outputs.passed }} ${{ steps.missing.outputs.passed }} ${{ steps.nothing.outputs.passed }} ${{ steps.script.outputs.passed }} ${{ steps.box.outputs.passed }} ${{ steps.launcher.outputs.passed }}
           OUTCOMES: ${{ steps.stops.outcome }} ${{ steps.x64.outcome }} ${{ steps.missing.outcome }} ${{ steps.nothing.outcome }}
           GOOD: ${{ steps.good.outputs.results }}
           STOPS: ${{ steps.stops.outputs.results }}
           WRONG: ${{ steps.x64.outputs.results }}
+          BOX: ${{ steps.box.outputs.results }}
+          LAUNCHER: ${{ steps.launcher.outputs.results }}
         run: |
-          if ($env:PASSED -cne 'true true false false false false false' -or $env:OUTCOMES -cne 'failure failure failure failure') { throw "$env:PASSED $env:OUTCOMES" }
+          if ($env:PASSED -cne 'true true false false false false false false false' -or $env:OUTCOMES -cne 'failure failure failure failure') { throw "$env:PASSED $env:OUTCOMES" }
           if (!(Test-Path $env:GOOD/window-1.png)) { throw 'No picture' }
           if ((Get-Content $env:GOOD/name.txt) -ne 'Demo') { throw 'The script did not reach the app' }
           if ((Get-Content $env:STOPS/report.txt -Raw) -notmatch 'exit code 3 ') { throw 'No exit code' }
+          if ((Get-Content $env:BOX/report.txt -Raw) -notmatch 'error message: Invalid data ::error') { throw 'The message was not read' }
+          if ((Get-Content $env:LAUNCHER/report.txt -Raw) -notmatch 'belongs to Demo.exe, which runs as x64') { throw 'The x64 app behind the launcher was not named' }
           if ((Get-Content $env:WRONG/report.txt -Raw) -notmatch 'emulation') { throw 'The x64 app was not named' }

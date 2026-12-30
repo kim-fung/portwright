@@ -14,12 +14,12 @@ jobs:
       contents: read
     steps:
       # Build your app here, or get it with actions/download-artifact.
-      - uses: kim-fung/portwright/smoke@fe3d0230ab6b01544fbce792879e10241b9f1e13
+      - uses: kim-fung/portwright/smoke@v0.9.0
         with:
           path: dist/*arm64*.exe
 ```
 
-The pictures and a report are saved with the run, and the result appears on its summary page. The version in this example is a fixed commit, because the action isn't in a release yet.
+The pictures and a report are saved with the run, and the result appears on its summary page.
 
 ## What it checks
 

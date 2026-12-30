@@ -59,7 +59,7 @@ function Install-App($file, $kind) {
   $script:began = Get-Date
   $setup = Start-Process $program -ArgumentList $options -PassThru
   $null = $setup.Handle
-  if (!$setup.WaitForExit(600000)) { $open = [PortwrightWindows]::List([int[]]@(Get-Family $setup.Id)); foreach ($window in $open) { Say "Window: '$($window[1])'" }; Save-Pictures $open; $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer; see the pictures.' }
+  if (!$setup.WaitForExit(600000)) { $open = [PortwrightWindows]::List([int[]]@(Get-Family $setup.Id)); foreach ($window in $open) { Say "Window: '$($window[1])'" }; Save-Pictures $open; $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer, or be a portable app, which this test cannot run. See the pictures.' }
   # Some installers hand over to a second process before they finish.
   for ($try = 0; $try -lt 15; $try++) {
     Start-Sleep 2

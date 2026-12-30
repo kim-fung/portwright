@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.9.0
 
 - `check owner/name` reads the Electron installers in the latest release, and says when one leaves out the app on Arm PCs.
 - `inspect` says what it found in an installer and what it didn't check. It no longer says that 0 of 1 files match for a good installer. In `--json`, the same sentences are in `summary`.

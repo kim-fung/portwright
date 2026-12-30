@@ -95,7 +95,7 @@ jobs:
       - name: Make apps that work and apps that don't
         shell: pwsh
         run: |
-          $null = New-Item -ItemType Directory apps, source
+          $null = New-Item -ItemType Directory built, source
           Set-Location source
           Set-Content Demo.csproj '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><RollForward>Major</RollForward><SelfContained>false</SelfContained></PropertyGroup></Project>'
           Set-Content Demo.cs @'
@@ -107,20 +107,20 @@ jobs:
             if (args.Length > 0) return int.Parse(args[0]);
             Application.Run(new Form { Text = "Demo ::error::not a command", Width = 500, Height = 300 }); return 0; } }
           '@
-          dotnet publish -r win-arm64 -o ../apps/good -v q
+          dotnet publish -r win-arm64 -o ../built/good -v q
           if ($LASTEXITCODE) { exit 1 }
-          dotnet publish -r win-x64 -o ../apps/x64 -v q
+          dotnet publish -r win-x64 -o ../built/x64 -v q
           dotnet publish -r win-x64 -p:SelfContained=true -o ../other -v q
-          Copy-Item ../apps/good ../apps/no-code -Recurse
-          Remove-Item ../apps/no-code/Demo.dll
-          Compress-Archive ../apps/good/* ../apps/good.zip
+          Copy-Item ../built/good ../built/no-code -Recurse
+          Remove-Item ../built/no-code/Demo.dll
+          Compress-Archive ../built/good/* ../built/good.zip
           Set-Content ../data.txt 'Files of the app'
-          Compress-Archive ../data.txt ../apps/good/data.zip
+          Compress-Archive ../data.txt ../built/good/data.zip
       - name: Works
         id: good
         uses: ./smoke
         with:
-          path: apps/good.zip
+          path: built/good.zip
           seconds: 10
           script: (Get-Process -Id $env:APP_PROCESS_ID).ProcessName | Set-Content "$env:RESULTS/name.txt"
           artifact: ''
@@ -129,7 +129,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/good
+          path: built/good
           seconds: 5
           script: throw 'The button is missing'
           artifact: ''
@@ -137,7 +137,7 @@ jobs:
         id: console
         uses: ./smoke
         with:
-          path: apps/good
+          path: built/good
           main: Demo.exe
           arguments: '0'
           window: 'false'
@@ -147,7 +147,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/good
+          path: built/good
           arguments: '3'
           artifact: ''
       - name: Shows an error message
@@ -155,7 +155,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/good
+          path: built/good
           arguments: box
           seconds: 5
           artifact: ''
@@ -164,7 +164,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/good
+          path: built/good
           arguments: open "${{ github.workspace }}\other\Demo.exe"
           seconds: 10
           artifact: ''
@@ -173,7 +173,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/x64
+          path: built/x64
           seconds: 5
           artifact: ''
       - name: Part of the app is missing
@@ -181,7 +181,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/no-code
+          path: built/no-code
           seconds: 10
           artifact: ''
       - name: Nothing there
@@ -189,7 +189,7 @@ jobs:
         continue-on-error: true
         uses: ./smoke
         with:
-          path: apps/*.msi
+          path: built/*.msi
           artifact: ''
       - name: Check the results
         shell: pwsh

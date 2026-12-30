@@ -14,7 +14,9 @@ A wrong answer is unfair to a project, so these rules apply:
 - **What is in a file counts for more than its name.** The page says so when we only have the name.
 - **"No Arm64 download" needs proof.** Every Windows download is labelled for another processor, or we opened one and nothing hints at Arm64.
 - **We tell the project first.** A problem with an Arm64 version is shown only when there is a public report about it.
-- **"Not sure" is a normal answer.** If an Arm64 download disappears, the page says this first and looks again a week later.
+- **"Not sure" is a normal answer.** If an Arm64 download disappears, the page says this until a person has looked.
+
+To correct an automatic answer, add `"answer": {"status": "native", "reason": "..."}` to the app in `list.json`. It wins until it is removed.
 
 ## Add an app or fix an answer
 

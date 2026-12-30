@@ -67,7 +67,7 @@
  {"repo": "beekeeper-studio/beekeeper-studio", "name": "Beekeeper Studio", "about": "Database client", "started": {"version": "v6.3.7", "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553677"}},
  {"repo": "BCUninstaller/Bulk-Crap-Uninstaller", "name": "Bulk Crap Uninstaller", "about": "Uninstaller"},
  {"repo": "wavetermdev/waveterm", "name": "Wave Terminal", "about": "Terminal"},
- {"repo": "desktop/desktop", "name": "GitHub Desktop", "about": "Git client"},
+ {"repo": "desktop/desktop", "name": "GitHub Desktop", "about": "Git client", "answer": {"status": "native", "reason": "The Arm64 installer is on its website, not in its GitHub release: central.github.com/deployments/desktop/desktop/latest/win32-arm64"}},
  {"repo": "TranslucentTB/TranslucentTB", "name": "TranslucentTB", "about": "Taskbar styling", "started": {"version": "2026.4", "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553750"}},
  {"repo": "lively-community/lively", "name": "Lively Wallpaper", "about": "Animated wallpapers"},
  {"repo": "moonlight-stream/moonlight-qt", "name": "Moonlight", "about": "Game streaming client", "started": {"version": "v6.2.0", "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553628"}},

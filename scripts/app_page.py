@@ -39,5 +39,6 @@ def write(output, folder=ROOT / 'apps'):
     data, listed = (json.loads((folder / name).read_text(encoding='utf-8')) for name in ('status.json', 'list.json'))
     # The list can be newer. An app that was taken off it goes away at once.
     listed = {app['repo']: app for app in listed}
-    data['apps'] = [{**app, **listed[app['repo']]} for app in data['apps'] if app['repo'] in listed]
+    # An answer that a person gave wins over the automatic one.
+    data['apps'] = [{**app, **listed[app['repo']], **listed[app['repo']].get('answer', {})} for app in data['apps'] if app['repo'] in listed]
     page.write_text(render(data, page.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')

@@ -194,30 +194,35 @@ def _in_nsis(stream):
         return None
     stream.seek(offset + 5)
     decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA1, "lc": 3, "lp": 0, "pb": 2, "dict_size": dictionary}])
-    pending, skip, unpacked, programs = b"", 0, 0, []
+    pending, skip, unpacked, programs, files = b"", 0, 0, [], 0
     while unpacked < MAX_UNPACKED and stream.downloaded <= MAX_INSTALLER:
         data = stream.read(BLOCK * 8) if decoder.needs_input else b""
         if decoder.eof or decoder.needs_input and not data:
-            # An x64 helper can come before the app, so x64 is certain only after the last file.
             return "x64" if "x64" in programs else None
         output = decoder.decompress(data, 8 << 20)
         unpacked += len(output)
         pending += output
+        at = 0
         while True:
-            passed = min(skip, len(pending))
-            pending, skip = pending[passed:], skip - passed
-            size = int.from_bytes(pending[:4], "little")
-            if skip or len(pending) < 4 + min(size, 4096):
+            passed = min(skip, len(pending) - at)
+            at, skip = at + passed, skip - passed
+            size = int.from_bytes(pending[at:at + 4], "little")
+            if skip or len(pending) < at + 4 + min(size, 4096):
                 break
-            file = pending[4:4 + min(size, 4096)]
+            file = pending[at + 4:at + 4 + min(size, 4096)]
+            files += 1
+            if files > 100_000:
+                return None
             header = int.from_bytes(file[60:64], "little")
             if file[:2] == b"MZ" and file[header:header + 4] == b"PE\0\0" and len(file) >= header + 24:
                 machine, flags = struct.unpack_from("<H16xH", file, header + 4)
                 if not flags & 0x2000:
                     programs.append(MACHINES.get(machine, "another processor"))
                     if programs[-1] == "arm64":
-                        return "arm64"
+                        # The app comes before its helpers. After an x64 program, it is not clear which one is the app.
+                        return None if "x64" in programs else "arm64"
             skip = 4 + size
+        pending = pending[at:]
     return None
 
 def _uses_electron_builder(source):

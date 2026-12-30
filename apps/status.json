@@ -5,6 +5,10 @@
    "repo": "microsoft/PowerToys",
    "name": "PowerToys",
    "about": "Windows utilities",
+   "started": {
+    "version": "v0.103.3622",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543464"
+   },
    "status": "native",
    "reason": "PowerToysSetup-0.103.3622.0-arm64.exe is labelled Arm64. We could not look inside it.",
    "version": "v0.103.3622",
@@ -16,6 +20,10 @@
    "repo": "rustdesk/rustdesk",
    "name": "RustDesk",
    "about": "Remote desktop",
+   "started": {
+    "version": "1.5.5",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543511"
+   },
    "status": "native",
    "reason": "We opened rustdesk-1.5.5-aarch64.exe. The program in it is Arm64.",
    "version": "1.5.5",
@@ -27,6 +35,10 @@
    "repo": "godotengine/godot",
    "name": "Godot",
    "about": "Game engine",
+   "started": {
+    "version": "4.8-stable",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543563"
+   },
    "status": "native",
    "reason": "We opened Godot_v4.8-stable_mono_windows_arm64.zip. The program in it is Arm64.",
    "version": "4.8-stable",
@@ -38,6 +50,10 @@
    "repo": "microsoft/terminal",
    "name": "Windows Terminal",
    "about": "Terminal",
+   "started": {
+    "version": "v1.25.3551.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628578"
+   },
    "status": "native",
    "reason": "We opened Microsoft.WindowsTerminal_1.25.3551.0_arm64.zip. The program in it is Arm64.",
    "version": "v1.25.3551.0",
@@ -49,6 +65,10 @@
    "repo": "Stirling-Tools/Stirling-PDF",
    "name": "Stirling PDF",
    "about": "PDF editor",
+   "started": {
+    "version": "v3.6.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543557"
+   },
    "status": "native",
    "reason": "We opened Stirling-PDF-windows-arm64-setup.exe. The program in it is Arm64.",
    "version": "v3.6.3",
@@ -60,8 +80,12 @@
    "repo": "zed-industries/zed",
    "name": "Zed",
    "about": "Code editor",
+   "started": {
+    "version": "v1.33.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543325"
+   },
    "status": "native",
-   "reason": "We opened zed-remote-server-windows-aarch64.zip. The program in it is Arm64.",
+   "reason": "Zed-aarch64.exe is labelled Arm64. We could not look inside it.",
    "version": "v1.33.0",
    "link": "https://github.com/zed-industries/zed/releases/tag/v1.33.0",
    "date": "2026-12-16",
@@ -72,7 +96,7 @@
    "name": "NextChat",
    "about": "AI chat",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.15.8",
    "link": "https://github.com/ChatGPTNextWeb/NextChat/releases/tag/v2.15.8",
    "date": "2024-11-11",
@@ -82,6 +106,10 @@
    "repo": "toeverything/AFFiNE",
    "name": "AFFiNE",
    "about": "Notes and whiteboards",
+   "started": {
+    "version": "v0.27.5",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628566"
+   },
    "status": "native",
    "reason": "We opened affine-0.27.5-stable-windows-arm64.nsis.exe. The program in it is Arm64.",
    "version": "v0.27.5",
@@ -105,7 +133,7 @@
    "name": "AppFlowy",
    "about": "Notes and projects",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "0.16.0",
    "link": "https://github.com/AppFlowy-IO/AppFlowy/releases/tag/0.16.0",
    "date": "2026-12-23",
@@ -116,7 +144,7 @@
    "name": "Alacritty",
    "about": "Terminal",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened Alacritty-v0.17.0-portable.exe, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened Alacritty-v0.17.0-portable.exe, and the program in it is x64. We could not look inside Alacritty-v0.17.0-installer.msi.",
    "version": "v0.17.0",
    "link": "https://github.com/alacritty/alacritty/releases/tag/v0.17.0",
    "date": "2026-04-06",
@@ -126,6 +154,10 @@
    "repo": "marktext/marktext",
    "name": "MarkText",
    "about": "Markdown editor",
+   "started": {
+    "version": "v0.24.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543530"
+   },
    "status": "native",
    "reason": "We opened marktext-win-arm64-0.24.0.zip. The program in it is Arm64.",
    "version": "v0.24.0",
@@ -137,6 +169,10 @@
    "repo": "jgraph/drawio-desktop",
    "name": "draw.io",
    "about": "Diagrams",
+   "started": {
+    "version": "v33.0.9",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543338"
+   },
    "status": "native",
    "reason": "We opened draw.io-arm64-33.0.9-windows-arm64-installer.exe. The program in it is Arm64.",
    "version": "v33.0.9",
@@ -148,6 +184,10 @@
    "repo": "agalwood/Motrix",
    "name": "Motrix",
    "about": "Download manager",
+   "started": {
+    "version": "v2.7.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543646"
+   },
    "status": "native",
    "reason": "We opened Motrix-2.7.3-win-arm64.zip. The program in it is Arm64.",
    "version": "v2.7.3",
@@ -160,7 +200,7 @@
    "name": "Joplin",
    "about": "Notes",
    "status": "unclear",
-   "reason": "Joplin-3.7.27-arm64.zip could be for Arm64, but we could not confirm it.",
+   "reason": "Joplin-Setup-3.7.27.exe does not say which processors it is for, and we could not look inside it.",
    "version": "v3.7.27",
    "link": "https://github.com/laurent22/joplin/releases/tag/v3.7.27",
    "date": "2026-12-20",
@@ -192,6 +232,10 @@
    "repo": "CherryHQ/cherry-studio",
    "name": "Cherry Studio",
    "about": "AI chat",
+   "started": {
+    "version": "v2.2.12",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543526"
+   },
    "status": "native",
    "reason": "We opened Cherry-Studio-2.2.12-win-arm64-setup.exe. The program in it is Arm64.",
    "version": "v2.2.12",
@@ -214,6 +258,10 @@
    "repo": "usebruno/bruno",
    "name": "Bruno",
    "about": "API client",
+   "started": {
+    "version": "v4.4.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543767"
+   },
    "status": "native",
    "reason": "We opened bruno_4.4.0_arm64_win.zip. The program in it is Arm64.",
    "version": "v4.4.0",
@@ -225,6 +273,10 @@
    "repo": "siyuan-note/siyuan",
    "name": "SiYuan",
    "about": "Notes",
+   "started": {
+    "version": "v3.9.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543522"
+   },
    "status": "native",
    "reason": "We opened siyuan-3.9.1-win-arm64.exe. The program in it is Arm64.",
    "version": "v3.9.1",
@@ -236,6 +288,10 @@
    "repo": "mifi/lossless-cut",
    "name": "LosslessCut",
    "about": "Video cutter",
+   "started": {
+    "version": "v3.70.2",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543676"
+   },
    "status": "native",
    "reason": "We opened LosslessCut-win-arm64-DONT-USE-THIS-FILE.appx. The program in it is Arm64.",
    "version": "v3.70.2",
@@ -258,6 +314,10 @@
    "repo": "janhq/jan",
    "name": "Jan",
    "about": "Local AI chat",
+   "started": {
+    "version": "v0.8.8",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543667"
+   },
    "status": "native",
    "reason": "We opened Jan_0.8.8_arm64-setup.exe. The program in it is Arm64.",
    "version": "v0.8.8",
@@ -269,6 +329,10 @@
    "repo": "logseq/logseq",
    "name": "Logseq",
    "about": "Notes",
+   "started": {
+    "version": "2.0.4",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543675"
+   },
    "status": "native",
    "reason": "We opened Logseq-win-arm64-2.0.4.zip. The program in it is Arm64.",
    "version": "2.0.4",
@@ -280,6 +344,10 @@
    "repo": "SunshineStream/Sunshine",
    "name": "Sunshine",
    "about": "Game streaming host",
+   "started": {
+    "version": "v2026.914.233613",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628609"
+   },
    "status": "native",
    "reason": "We opened Sunshine-Windows-ARM64-lite.zip. The program in it is Arm64.",
    "version": "v2026.914.233613",
@@ -302,6 +370,10 @@
    "repo": "cjpais/Handy",
    "name": "Handy",
    "about": "Speech to text",
+   "started": {
+    "version": "v0.10.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543616"
+   },
    "status": "native",
    "reason": "We opened Handy_0.10.3_arm64-setup.exe. The program in it is Arm64.",
    "version": "v0.10.3",
@@ -314,7 +386,7 @@
    "name": "qBittorrent",
    "about": "Torrent client",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "release-5.3.2",
    "link": "https://github.com/qbittorrent/qBittorrent/releases/tag/release-5.3.2",
    "date": "2026-12-24",
@@ -336,7 +408,7 @@
    "name": "Insomnia",
    "about": "API client",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened insomnia-13.5.0-full.nupkg, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened insomnia-13.5.0-full.nupkg, and the program in it is x64. We could not look inside Insomnia.Core-13.5.0.exe.",
    "version": "core@13.5.0",
    "link": "https://github.com/Kong/insomnia/releases/tag/core%4013.5.0",
    "date": "2026-11-25",
@@ -347,7 +419,7 @@
    "name": "Spacedrive",
    "about": "File manager",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "0.4.3",
    "link": "https://github.com/spacedriveapp/spacedrive/releases/tag/0.4.3",
    "date": "2025-03-24",
@@ -357,6 +429,10 @@
    "repo": "TriliumNext/Trilium",
    "name": "Trilium Notes",
    "about": "Notes",
+   "started": {
+    "version": "v0.109.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628543"
+   },
    "status": "native",
    "reason": "We opened TriliumNotes-v0.109.0-windows-arm64.zip. The program in it is Arm64.",
    "version": "v0.109.0",
@@ -369,7 +445,7 @@
    "name": "Folo",
    "about": "RSS reader",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "desktop/v1.20.0",
    "link": "https://github.com/RSSNext/Folo/releases/tag/desktop/v1.20.0",
    "date": "2026-12-27",
@@ -380,7 +456,7 @@
    "name": "Lapce",
    "about": "Code editor",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened Lapce-windows-portable.zip, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened Lapce-windows-portable.zip, and the program in it is x64. We could not look inside Lapce-windows.msi.",
    "version": "v0.4.6",
    "link": "https://github.com/lapce/lapce/releases/tag/v0.4.6",
    "date": "2026-01-21",
@@ -390,6 +466,10 @@
    "repo": "pbatard/rufus",
    "name": "Rufus",
    "about": "Bootable USB drives",
+   "started": {
+    "version": "v4.16",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543625"
+   },
    "status": "native",
    "reason": "We opened rufus-4.16_arm64.exe. The program in it is Arm64.",
    "version": "v4.16",
@@ -401,6 +481,10 @@
    "repo": "DayuanJiang/next-ai-draw-io",
    "name": "Next AI Draw.io",
    "about": "Diagrams with AI",
+   "started": {
+    "version": "v0.5.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341544002"
+   },
    "status": "native",
    "reason": "We opened Next.AI.Draw.io.Setup.0.5.3.exe. The program in it is Arm64.",
    "version": "v0.5.3",
@@ -412,6 +496,10 @@
    "repo": "FreeCAD/FreeCAD",
    "name": "FreeCAD",
    "about": "3D CAD",
+   "started": {
+    "version": "26.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628643"
+   },
    "status": "native",
    "reason": "FreeCAD_26.3-Windows-arm64-experimental.7z is labelled Arm64. We could not look inside it.",
    "version": "26.3",
@@ -424,7 +512,7 @@
    "name": "balenaEtcher",
    "about": "Bootable USB drives",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened Etcher-win32-x64-2.1.12.zip, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened Etcher-win32-x64-2.1.12.zip, and the program in it is x64. We could not look inside Etcher-2.1.12.Setup.exe.",
    "version": "v2.1.12",
    "link": "https://github.com/balena-io/etcher/releases/tag/v2.1.12",
    "date": "2026-12-07",
@@ -434,6 +522,10 @@
    "repo": "qishibo/AnotherRedisDesktopManager",
    "name": "Another Redis Desktop Manager",
    "about": "Redis client",
+   "started": {
+    "version": "v1.7.6",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547343"
+   },
    "status": "native",
    "reason": "We opened Another-Redis-Desktop-Manager-win-1.7.6-arm64.exe. The program in it is Arm64.",
    "version": "v1.7.6",
@@ -445,6 +537,10 @@
    "repo": "telegramdesktop/tdesktop",
    "name": "Telegram Desktop",
    "about": "Messaging",
+   "started": {
+    "version": "v7.6.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547248"
+   },
    "status": "native",
    "reason": "We opened td-portable-win-arm-7.6.0.zip. The program in it is Arm64.",
    "version": "v7.6.0",
@@ -457,7 +553,7 @@
    "name": "Meetily",
    "about": "Meeting notes",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v0.5.1",
    "link": "https://github.com/Zackriya-Solutions/meetily/releases/tag/v0.5.1",
    "date": "2026-12-17",
@@ -468,7 +564,7 @@
    "name": "QtScrcpy",
    "about": "Android screen control",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v4.2.1",
    "link": "https://github.com/barry-ran/QtScrcpy/releases/tag/v4.2.1",
    "date": "2026-09-19",
@@ -490,7 +586,7 @@
    "name": "Flameshot",
    "about": "Screenshots",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v15.0.0",
    "link": "https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0",
    "date": "2026-11-07",
@@ -500,6 +596,10 @@
    "repo": "keepassxreboot/keepassxc",
    "name": "KeePassXC",
    "about": "Password manager",
+   "started": {
+    "version": "2.8.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547750"
+   },
    "status": "native",
    "reason": "We opened KeePassXC-2.8.0-ARM64.zip. The program in it is Arm64.",
    "version": "2.8.0",
@@ -512,7 +612,7 @@
    "name": "GDevelop",
    "about": "Game engine",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened GDevelop-5-5.7.290-win.zip, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened GDevelop-5-5.7.290-win.zip, and the program in it is x64. We could not look inside GDevelop-5-Setup-5.7.290.exe.",
    "version": "v5.7.290",
    "link": "https://github.com/4ian/GDevelop/releases/tag/v5.7.290",
    "date": "2026-12-21",
@@ -522,6 +622,10 @@
    "repo": "GopeedLab/gopeed",
    "name": "Gopeed",
    "about": "Download manager",
+   "started": {
+    "version": "v2.0.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547555"
+   },
    "status": "native",
    "reason": "We opened Gopeed-v2.0.0-windows-arm64-portable.zip. The program in it is Arm64.",
    "version": "v2.0.0",
@@ -533,6 +637,10 @@
    "repo": "notepad-plus-plus/notepad-plus-plus",
    "name": "Notepad++",
    "about": "Text editor",
+   "started": {
+    "version": "v8.9.9.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547504"
+   },
    "status": "native",
    "reason": "We opened npp.8.9.9.1.portable.arm64.zip. The program in it is Arm64.",
    "version": "v8.9.9.1",
@@ -545,7 +653,7 @@
    "name": "WezTerm",
    "about": "Terminal",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened WezTerm-windows-20240203-110809-5046fc22.zip, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened WezTerm-windows-20240203-110809-5046fc22.zip, and the program in it is x64. We could not look inside WezTerm-20240203-110809-5046fc22-setup.exe.",
    "version": "20240203-110809-5046fc22",
    "link": "https://github.com/wezterm/wezterm/releases/tag/20240203-110809-5046fc22",
    "date": "2024-02-03",
@@ -555,6 +663,10 @@
    "repo": "koodo-reader/koodo-reader",
    "name": "Koodo Reader",
    "about": "Ebook reader",
+   "started": {
+    "version": "v2.5.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547529"
+   },
    "status": "native",
    "reason": "We opened Koodo-Reader-2.5.1-arm64.exe. The program in it is Arm64.",
    "version": "v2.5.1",
@@ -577,6 +689,10 @@
    "repo": "Devolutions/UniGetUI",
    "name": "UniGetUI",
    "about": "Package manager",
+   "started": {
+    "version": "v2027.1.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628648"
+   },
    "status": "native",
    "reason": "We opened UniGetUI.arm64.zip. The program in it is Arm64.",
    "version": "v2027.1.0",
@@ -588,6 +704,10 @@
    "repo": "NickeManarin/ScreenToGif",
    "name": "ScreenToGif",
    "about": "Screen recorder",
+   "started": {
+    "version": "2.43.4",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550482"
+   },
    "status": "native",
    "reason": "We opened ScreenToGif.2.43.4.Light.Portable.Arm64.zip. The program in it is Arm64.",
    "version": "2.43.4",
@@ -599,6 +719,10 @@
    "repo": "readest/readest",
    "name": "Readest",
    "about": "Ebook reader",
+   "started": {
+    "version": "v0.12.26",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550585"
+   },
    "status": "native",
    "reason": "We opened Readest_0.12.26_arm64-portable.exe. The program in it is Arm64.",
    "version": "v0.12.26",
@@ -611,7 +735,7 @@
    "name": "Wox",
    "about": "Launcher",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.5.4",
    "link": "https://github.com/Wox-launcher/Wox/releases/tag/v2.5.4",
    "date": "2026-12-23",
@@ -621,6 +745,10 @@
    "repo": "oldj/SwitchHosts",
    "name": "SwitchHosts",
    "about": "Hosts file editor",
+   "started": {
+    "version": "v5.0.4",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550563"
+   },
    "status": "native",
    "reason": "We opened SwitchHosts-5.0.4-windows-arm64-setup.exe. The program in it is Arm64.",
    "version": "v5.0.4",
@@ -632,6 +760,10 @@
    "repo": "Molunerfinn/PicGo",
    "name": "PicGo",
    "about": "Image uploader",
+   "started": {
+    "version": "v3.1.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550478"
+   },
    "status": "native",
    "reason": "We opened PicGo-3.1.0-arm64.exe. The program in it is Arm64.",
    "version": "v3.1.0",
@@ -643,6 +775,10 @@
    "repo": "icsharpcode/ILSpy",
    "name": "ILSpy",
    "about": ".NET decompiler",
+   "started": {
+    "version": "v11.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550637"
+   },
    "status": "native",
    "reason": "We opened ILSpy_windows_11.3.0.10298-arm64.zip. The program in it is Arm64.",
    "version": "v11.3",
@@ -654,6 +790,10 @@
    "repo": "kovidgoyal/calibre",
    "name": "calibre",
    "about": "Ebook manager",
+   "started": {
+    "version": "v9.21.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550951"
+   },
    "status": "native",
    "reason": "calibre-arm64-9.21.0.msi is labelled Arm64. We could not look inside it.",
    "version": "v9.21.0",
@@ -666,7 +806,7 @@
    "name": "BongoCat",
    "about": "Desktop pet",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.4.2",
    "link": "https://github.com/ayangweb/BongoCat/releases/tag/v2.4.2",
    "date": "2026-12-29",
@@ -677,7 +817,7 @@
    "name": "NextAI Translator",
    "about": "Translation",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v0.6.87",
    "link": "https://github.com/nextai-translator/nextai-translator/releases/tag/v0.6.87",
    "date": "2026-12-27",
@@ -687,6 +827,10 @@
    "repo": "super-productivity/super-productivity",
    "name": "Super Productivity",
    "about": "To-do list",
+   "started": {
+    "version": "v20.4.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550771"
+   },
    "status": "native",
    "reason": "We opened Super-Productivity-Setup-arm64.exe. The program in it is Arm64.",
    "version": "v20.4.0",
@@ -698,6 +842,10 @@
    "repo": "sqlitebrowser/sqlitebrowser",
    "name": "DB Browser for SQLite",
    "about": "Database editor",
+   "started": {
+    "version": "v3.13.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550768"
+   },
    "status": "native",
    "reason": "We opened DB.Browser.for.SQLite-v3.13.1-arm64.zip. The program in it is Arm64.",
    "version": "v3.13.1",
@@ -709,6 +857,10 @@
    "repo": "brave/brave-browser",
    "name": "Brave",
    "about": "Web browser",
+   "started": {
+    "version": "v1.101.68",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628620"
+   },
    "status": "native",
    "reason": "We opened brave-origin-v1.101.68-win32-arm64.zip. The program in it is Arm64.",
    "version": "v1.101.68",
@@ -720,6 +872,10 @@
    "repo": "beekeeper-studio/beekeeper-studio",
    "name": "Beekeeper Studio",
    "about": "Database client",
+   "started": {
+    "version": "v6.3.7",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553677"
+   },
    "status": "native",
    "reason": "We opened Beekeeper-Studio-Setup-6.3.7-arm64.exe. The program in it is Arm64.",
    "version": "v6.3.7",
@@ -732,7 +888,7 @@
    "name": "Bulk Crap Uninstaller",
    "about": "Uninstaller",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened BCUninstaller_6.3.0_net8.0-windows10.0.18362.0.zip, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened BCUninstaller_6.3.0_net8.0-windows10.0.18362.0.zip, and the program in it is x64. We could not look inside BCUninstaller_6.3.0_setup.exe.",
    "version": "v6.3",
    "link": "https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/releases/tag/v6.3",
    "date": "2026-09-07",
@@ -753,8 +909,12 @@
    "repo": "desktop/desktop",
    "name": "GitHub Desktop",
    "about": "Git client",
-   "status": "unclear",
-   "reason": "GitHub.Desktop-arm64.zip could be for Arm64, but we could not confirm it.",
+   "answer": {
+    "status": "native",
+    "reason": "The Arm64 installer is on its website, not in its GitHub release: central.github.com/deployments/desktop/desktop/latest/win32-arm64"
+   },
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "release-4.0.1",
    "link": "https://github.com/desktop/desktop/releases/tag/release-4.0.1",
    "date": "2026-12-17",
@@ -764,6 +924,10 @@
    "repo": "TranslucentTB/TranslucentTB",
    "name": "TranslucentTB",
    "about": "Taskbar styling",
+   "started": {
+    "version": "2026.4",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553750"
+   },
    "status": "native",
    "reason": "We opened TranslucentTB-portable-arm64.zip. The program in it is Arm64.",
    "version": "2026.4",
@@ -786,6 +950,10 @@
    "repo": "moonlight-stream/moonlight-qt",
    "name": "Moonlight",
    "about": "Game streaming client",
+   "started": {
+    "version": "v6.2.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553628"
+   },
    "status": "native",
    "reason": "We opened MoonlightPortable-arm64-6.2.0.zip. The program in it is Arm64.",
    "version": "v6.2.0",
@@ -797,6 +965,10 @@
    "repo": "ActivityWatch/activitywatch",
    "name": "ActivityWatch",
    "about": "Time tracker",
+   "started": {
+    "version": "v0.14.6",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553700"
+   },
    "status": "native",
    "reason": "We opened activitywatch-tauri-v0.14.6-windows-aarch64.zip. The program in it is Arm64.",
    "version": "v0.14.6",
@@ -808,6 +980,10 @@
    "repo": "amir1376/ab-download-manager",
    "name": "AB Download Manager",
    "about": "Download manager",
+   "started": {
+    "version": "v1.12.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553760"
+   },
    "status": "native",
    "reason": "We opened ABDownloadManager_1.12.0_windows_arm64.zip. The program in it is Arm64.",
    "version": "v1.12.0",
@@ -820,7 +996,7 @@
    "name": "SimpleX Chat",
    "about": "Messaging",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v7.1.10",
    "link": "https://github.com/simplex-chat/simplex-chat/releases/tag/v7.1.10",
    "date": "2026-12-18",
@@ -830,6 +1006,10 @@
    "repo": "mountain-loop/yaak",
    "name": "Yaak",
    "about": "API client",
+   "started": {
+    "version": "v2026.9.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553902"
+   },
    "status": "native",
    "reason": "We opened Yaak_2026.9.1_arm64-setup-machine.exe. The program in it is Arm64.",
    "version": "v2026.9.1",
@@ -841,6 +1021,10 @@
    "repo": "audacity/audacity",
    "name": "Audacity",
    "about": "Audio editor",
+   "started": {
+    "version": "Audacity-4.0.2",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553947"
+   },
    "status": "native",
    "reason": "audacity-win-4.0.2-arm64.7z is labelled Arm64. We could not look inside it.",
    "version": "Audacity-4.0.2",
@@ -852,6 +1036,10 @@
    "repo": "eythaann/Seelen-UI",
    "name": "Seelen UI",
    "about": "Desktop customization",
+   "started": {
+    "version": "v2.9.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341554244"
+   },
    "status": "native",
    "reason": "We opened Seelen.UI_2.9.0.0_arm64.Msix. The program in it is Arm64.",
    "version": "v2.9.0",
@@ -864,7 +1052,7 @@
    "name": "Ruffle",
    "about": "Flash player",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v0.8.0",
    "link": "https://github.com/ruffle-rs/ruffle/releases/tag/v0.8.0",
    "date": "2026-11-19",
@@ -875,7 +1063,7 @@
    "name": "Mailspring",
    "about": "Email client",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened Mailspring-2.0.3-full.nupkg, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened Mailspring-2.0.3-full.nupkg, and the program in it is x64. We could not look inside MailspringSetup.exe.",
    "version": "2.0.3",
    "link": "https://github.com/Foundry376/Mailspring/releases/tag/2.0.3",
    "date": "2026-12-24",
@@ -886,7 +1074,7 @@
    "name": "OpenRA",
    "about": "Strategy games",
    "status": "none",
-   "reason": "The latest release has none, but the preview playtest-20261026 does.",
+   "reason": "This release has none, but the preview playtest-20261026 does.",
    "version": "release-20250330",
    "link": "https://github.com/OpenRA/OpenRA/releases/tag/release-20250330",
    "date": "2025-03-30",
@@ -907,6 +1095,10 @@
    "repo": "OrcaSlicer/OrcaSlicer",
    "name": "OrcaSlicer",
    "about": "3D printing",
+   "started": {
+    "version": "v2.5.5",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341556865"
+   },
    "status": "native",
    "reason": "We opened OrcaSlicer_Windows_V2.5.5_arm64_portable.zip. The program in it is Arm64.",
    "version": "v2.5.5",
@@ -918,6 +1110,10 @@
    "repo": "Blinue/Magpie",
    "name": "Magpie",
    "about": "Window upscaler",
+   "started": {
+    "version": "v0.13.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341556855"
+   },
    "status": "native",
    "reason": "We opened Magpie-v0.13.1-ARM64.zip. The program in it is Arm64.",
    "version": "v0.13.1",
@@ -940,6 +1136,10 @@
    "repo": "OpenRCT2/OpenRCT2",
    "name": "OpenRCT2",
    "about": "Theme park game",
+   "started": {
+    "version": "v0.5.8",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628318"
+   },
    "status": "native",
    "reason": "We opened OpenRCT2-v0.5.8-windows-portable-arm64.zip. The program in it is Arm64.",
    "version": "v0.5.8",
@@ -952,7 +1152,7 @@
    "name": "Flow Launcher",
    "about": "Launcher",
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened Flow-Launcher-Portable.zip, and the program in it is x64.",
+   "reason": "No download is labelled Arm64. We opened Flow-Launcher-Portable.zip, and the program in it is x64. We could not look inside Flow-Launcher-Setup.exe.",
    "version": "v2.1.4",
    "link": "https://github.com/Flow-Launcher/Flow.Launcher/releases/tag/v2.1.4",
    "date": "2026-09-20",
@@ -962,6 +1162,10 @@
    "repo": "mltframework/shotcut",
    "name": "Shotcut",
    "about": "Video editor",
+   "started": {
+    "version": "v26.11.15",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341557085"
+   },
    "status": "native",
    "reason": "We opened shotcut-win_ARM-26.11.15.zip. The program in it is Arm64.",
    "version": "v26.11.15",
@@ -973,6 +1177,10 @@
    "repo": "electerm/electerm",
    "name": "electerm",
    "about": "Terminal and SSH client",
+   "started": {
+    "version": "v7.0.6",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341557168"
+   },
    "status": "native",
    "reason": "We opened electerm-7.0.6-win-arm64-installer.exe. The program in it is Arm64.",
    "version": "v7.0.6",
@@ -984,6 +1192,10 @@
    "repo": "xournalpp/xournalpp",
    "name": "Xournal++",
    "about": "Handwritten notes",
+   "started": {
+    "version": "v1.3.8",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628758"
+   },
    "status": "native",
    "reason": "We opened xournalpp-1.3.8-windows-portable-ARM64.zip. The program in it is Arm64.",
    "version": "v1.3.8",
@@ -995,6 +1207,10 @@
    "repo": "d2phap/ImageGlass",
    "name": "ImageGlass",
    "about": "Image viewer",
+   "started": {
+    "version": "10.1.0.1221",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341557337"
+   },
    "status": "native",
    "reason": "We opened ImageGlass_10.1.0.1221_win-arm64.msix. The program in it is Arm64.",
    "version": "10.1.0.1221",
@@ -1006,6 +1222,10 @@
    "repo": "duplicati/duplicati",
    "name": "Duplicati",
    "about": "Backups",
+   "started": {
+    "version": "v2.4.1.2_stable_2026-11-30",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341559430"
+   },
    "status": "native",
    "reason": "We opened duplicati-2.4.1.2_stable_2026-11-30-win-arm64-gui.zip. The program in it is Arm64.",
    "version": "v2.4.1.2_stable_2026-11-30",
@@ -1017,6 +1237,10 @@
    "repo": "srwi/EverythingToolbar",
    "name": "EverythingToolbar",
    "about": "File search",
+   "started": {
+    "version": "3.6.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341559722"
+   },
    "status": "native",
    "reason": "We opened EverythingToolbar-3.6.0-arm64.exe. The program in it is Arm64.",
    "version": "3.6.0",
@@ -1052,7 +1276,7 @@
    "name": "Espanso",
    "about": "Text expander",
    "status": "none",
-   "reason": "Every Windows download in the latest release is labelled x64 or x86.",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.4.1",
    "link": "https://github.com/espanso/espanso/releases/tag/v2.4.1",
    "date": "2026-09-02",
@@ -1062,6 +1286,10 @@
    "repo": "dail8859/NotepadNext",
    "name": "Notepad Next",
    "about": "Text editor",
+   "started": {
+    "version": "v0.15",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628538"
+   },
    "status": "native",
    "reason": "We opened NotepadNext-v0.15-win64-arm64.zip. The program in it is Arm64.",
    "version": "v0.15",

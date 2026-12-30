@@ -6,6 +6,7 @@ import json
 import lzma
 import struct
 import sys
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -41,15 +42,22 @@ X86, X64, ARM64 = 0x14C, 0x8664, 0xAA64
 
 class Installers(unittest.TestCase):
     def test_app_after_plugins_and_helpers(self):
-        self.assertEqual('arm64', _in_nsis(installer(program(X86, True), program(X86), program(X64), program(ARM64))))
+        self.assertEqual('arm64', _in_nsis(installer(program(X86, True), program(X86), program(ARM64), program(X64))))
         self.assertEqual('x64', _in_nsis(installer(program(X86, True), program(X64), b'text')))
 
     def test_no_answer(self):
+        self.assertIsNone(_in_nsis(installer(program(X64), program(ARM64))))
         self.assertIsNone(_in_nsis(installer(program(ARM64, True), program(X86), b'')))
         self.assertIsNone(_in_nsis(installer(program(ARM64), size=1 << 28)))
         other = io.BytesIO(NSIS + bytes(8) + b'\x26\x6a\x00\x80\xed' + bytes(500))
         other.downloaded = 0
         self.assertIsNone(_in_nsis(other))
+
+    def test_many_small_files_take_little_time(self):
+        began = time.monotonic()
+        self.assertIsNone(_in_nsis(installer(*[b''] * 2_000_000)))
+        self.assertIsNone(_in_nsis(installer(*[bytes(1024)] * 40_000)))
+        self.assertLess(time.monotonic() - began, 10)
 
     def test_unfinished_download(self):
         whole = installer(program(X64), bytes(range(256)) * 400).getvalue()
@@ -58,10 +66,10 @@ class Installers(unittest.TestCase):
         self.assertIsNone(_in_nsis(cut))
 
 
-def judge(names, inside=None, installers=(), store=None, preview=None, opened=None, archive=()):
+def judge(names, inside=None, installers=(), store=None, preview=None, opened=None, archive=(), mac=False):
     release = {'tag_name': 'v1', 'assets': [{'name': name, 'browser_download_url': 'https://github.com/x', 'size': 1} for name in names]}
     report = {'release': {**release_state(release), 'inside': inside, 'installers': list(installers), 'store': store, 'preview': preview}}
-    with mock.patch.object(app_status, 'look_inside', return_value=opened), mock.patch.object(app_status, 'arm_files', return_value=list(archive)):
+    with mock.patch.object(app_status, 'look_inside', return_value=opened), mock.patch.object(app_status, 'arm_files', **archive if isinstance(archive, dict) else {'return_value': list(archive)}), mock.patch.object(app_status, 'for_mac', return_value=mac):
         return app_status.judge(SimpleNamespace(release=release), report)
 
 
@@ -98,6 +106,22 @@ class Answers(unittest.TestCase):
     def test_program_for_arm_beside_the_main_one(self):
         # Ventoy
         self.assertEqual('unclear', judge(['app-windows.zip'], inside('app-windows.zip', 'x86'), archive=['alt/App_ARM64.exe'])[0])
+
+    def test_doubt_is_not_none(self):
+        x64 = inside('app-win.zip', 'x64')
+        self.assertEqual('unclear', judge(['app-win.zip'], x64, archive={'side_effect': OSError('busy')})[0])
+        self.assertIn('AppSetup.exe', judge(['AppSetup.exe', 'app-win.zip'], x64)[1])
+        self.assertEqual('unclear', judge(['AppSetup.exe', 'app-cli-win.zip'], inside('app-cli-win.zip', 'x64'))[0])
+
+    def test_part_of_the_project_is_not_the_app(self):
+        # Zed
+        names = ['app-remote-server-windows-arm64.zip', 'App-aarch64.exe']
+        status, reason = judge(names, inside(names[0], 'arm64'))
+        self.assertEqual('native', status)
+        self.assertIn('App-aarch64.exe is labelled', reason)
+
+    def test_mac_download_is_not_mentioned(self):
+        self.assertNotIn('arm64.zip', judge(['App-1-arm64.zip', 'AppSetup.exe', 'app.dmg'], mac=True)[1])
 
     def test_store_and_preview(self):
         self.assertEqual('native', judge(['app-x64.exe'], store={'arm64': True})[0])
@@ -138,11 +162,11 @@ class Updates(unittest.TestCase):
         known = {'repo': 'a/b', 'name': 'b', 'about': 'x', 'report': 'https://github.com/a/b/issues/1'}
         self.assertEqual('problem', self.update([found], apps=[known])[0]['status'])
 
-    def test_lost_arm64_download_waits_for_a_second_look(self):
+    def test_lost_arm64_download_waits_for_a_person(self):
         gone = {**ANSWER, 'status': 'none'}
         first = self.update([gone], [{'repo': 'a/0', **ANSWER}])
         self.assertEqual('unclear', first[0]['status'])
-        self.assertEqual('none', self.update([gone], first)[0]['status'])
+        self.assertEqual('unclear', self.update([gone], first)[0]['status'])
 
     def test_errors_keep_the_last_answer(self):
         looks = [ValueError('busy')] + [ANSWER] * 9

@@ -22,7 +22,7 @@ jobs:
         with:
           name: MyApp-win-arm64   # yours: the name in your upload step
           path: app
-      - uses: kim-fung/portwright/smoke@v0.10.0
+      - uses: kim-fung/portwright/smoke@788cf9b913c661f53eb6705b9bd90a9369e7c4be
         with:
           path: app
           # For a command-line app:

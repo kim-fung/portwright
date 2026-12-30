@@ -1,5 +1,15 @@
 # Changelog
 
+## Not released yet
+
+The install and start test is easier to add and explains more:
+
+- [One job to copy](docs/start-test.md#use-it) into a workflow that already builds your app. It finds the installer, ZIP or 7z file inside the upload.
+- It starts portable apps made with electron-builder.
+- It shows the text of error messages in the log, not only in the picture.
+- It fails when an Arm64 launcher opens an x64 app.
+- It no longer takes the window of an unknown installer for the app.
+
 ## 0.9.0
 
 - `check owner/name` reads the Electron installers in the latest release, and says when one leaves out the app on Arm PCs.

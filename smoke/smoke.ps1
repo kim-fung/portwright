@@ -172,7 +172,7 @@ function Read-Window($window) {
   try {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $all = [Windows.Automation.AutomationElement]::FromHandle($window[0]).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
-    $text = (@($all | Where-Object { $_.Current.ControlType.ProgrammaticName -in 'ControlType.Text', 'ControlType.Document' } | ForEach-Object { $_.Current.Name }) | Where-Object { $_ } | Select-Object -Unique) -join "`n"
+    $text = (@($all | Where-Object { $_.Current.ControlType.ProgrammaticName -in 'ControlType.Text', 'ControlType.Document', 'ControlType.Pane' } | ForEach-Object { $_.Current.Name }) | Where-Object { $_ -and $_ -notmatch '^&?(OK|Yes|No|Cancel|Close|Quit|Continue|Retry|Abort|Ignore)$' } | Select-Object -Unique) -join "`n"
     if ($text) { Add-Content (Join-Path $results 'messages.txt') "[$($window[1])]`n$text`n" }
     $text
   } catch { }
@@ -206,7 +206,7 @@ function Test-Files($app) {
   $needed = @($found.files | Where-Object code -EQ 'required-mismatch')
   @($found.result, $found.next, '') + @($found.files | Where-Object code -NotIn 'match', 'other-architecture', 'windows-copy' | ForEach-Object { "$($_.arch)  $($_.role)  $($_.code)  $($_.path)" }) | Set-Content (Join-Path $results 'files.txt')
   # The app may never load the other files, and this test shows whether it starts without them.
-  if ($needed) { $script:problems.Add("$($found.result). See files.txt for the list.") }
+  if ($needed) { $script:mismatch = $true; $script:problems.Add("$($found.result). See files.txt for the list.") }
   else { Say "Files: $($found.result)$(if ($found.unexplained) { '. That is no problem if the app never loads them; see files.txt' })." }
 }
 
@@ -266,14 +266,14 @@ function Start-App($app) {
       $owner = try { Split-Path (Get-Process -Id $window[5]).Path -Leaf } catch { 'an unknown program' }; $kind = Get-Machine $window[5]
       Say "Window: '$($window[1])', $($window[2]) x $($window[3]), from $owner$(if ($kind) { " ($kind)" })"
       # The program on the disk can be a launcher. This is the one that people use.
-      if ($main -and $window[0] -eq $main[0] -and $kind -and $wrong[(Setting 'EXPECT')] -contains $kind) { $script:problems.Add("The window belongs to $owner, which runs as $kind and not as $(Setting 'EXPECT').") }
+      if (!$script:mismatch -and $main -and $window[0] -eq $main[0] -and $kind -and $wrong[(Setting 'EXPECT')] -contains $kind) { $script:problems.Add("The window belongs to $owner, which runs as $kind and not as $(Setting 'EXPECT').") }
       if ($window[4] -eq '#32770') {
         $text = Read-Window $window
         if ("$($window[1])" -match '(?i)error|exception|failed|unhandled' -or $text -match '(?i)(uncaught|unhandled) exception|fatal error') { $script:problems.Add("$name shows an error message$(if ($text) { ": $(Limit $text)" } else { '. See the pictures' }).") }
       }
     }
     if ($wanted -and !$windows) { $script:problems.Add("$name is running, but shows no window. Set window to false if that is right.") }
-    if (!$wanted -and !$script:portable -and $machine -and $wrong[(Setting 'EXPECT')] -contains $machine) { $script:problems.Add("$name runs as $machine and not as $(Setting 'EXPECT').") }
+    if (!$script:mismatch -and !$wanted -and !$script:portable -and $machine -and $wrong[(Setting 'EXPECT')] -contains $machine) { $script:problems.Add("$name runs as $machine and not as $(Setting 'EXPECT').") }
     if ($script:portable) {
       $inner = Get-Unpacked $process.Id $windows
       if ($inner) { Say "Unpacked: $(Split-Path $inner -Leaf)"; Test-Files $inner } else { $script:problems.Add("$name is running, but the app that it unpacks was not found.") }
@@ -284,7 +284,7 @@ function Start-App($app) {
   }
 }
 
-$app = $null; $portable = $false; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
+$app = $null; $portable = $mismatch = $false; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
 $results = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }) "portwright-smoke-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $null = New-Item -ItemType Directory $results
 Output 'results' $results

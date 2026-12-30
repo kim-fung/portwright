@@ -19,7 +19,7 @@ Does your workflow already build and upload an Arm64 app? Copy this job into it 
         with:
           name: MyApp-win-arm64   # yours: the name in your upload step
           path: app
-      - uses: kim-fung/portwright/smoke@788cf9b913c661f53eb6705b9bd90a9369e7c4be
+      - uses: kim-fung/portwright/smoke@de71df2ff7fa2bd40d5e69115d9c900cb4aad365
         with:
           path: app
 ```
@@ -61,7 +61,7 @@ Your next steps can use its outputs `passed`, `app` (the path of the EXE) and `r
 
 - Working installers, archives and portable apps passed. We ran seven of them three times, with the same result each time.
 - Installers that leave out the app failed, and so did x64 apps and apps with a DLL removed.
-- It found a problem we didn't know about: one app installs, but shows an error when it starts.
+- It found a problem we didn't know about: one portable app shows an error when it starts.
 
 **On builds that other projects uploaded.** We used the job above on 38 projects and changed only the name of the upload. Five command-line apps also got `window` and `arguments`. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52737953410).
 

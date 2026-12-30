@@ -1,0 +1,32 @@
+# Start the Arm64 app that your workflow already builds, on GitHub's own Arm64 machine.
+# Copy the start-test job into that workflow, below your build job. Then change the two lines marked with "yours".
+jobs:
+  build:
+    # Your build job stays as it is. It has to upload the app, an installer or a ZIP.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: dotnet publish MyApp.csproj -c Release -r win-arm64 -o dist/win-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MyApp-win-arm64
+          path: dist/win-arm64
+
+  start-test:
+    needs: build                  # yours: the name of your build job
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: MyApp-win-arm64   # yours: the name in your upload step
+          path: app
+      - uses: kim-fung/portwright/smoke@v0.10.0
+        with:
+          path: app
+          # For a command-line app:
+          # window: 'false'
+          # arguments: --version
+          # Needed only when the test asks for it:
+          # main: MyApp.exe

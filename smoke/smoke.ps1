@@ -12,7 +12,7 @@ function Stop-Test($text) { throw [InvalidOperationException]::new($text) }
 function Get-Kind($file) {
   if ($file.Extension -eq '.msi') { return 'msi' }
   $stream = $file.OpenRead()
-  try { $bytes = [byte[]]::new([Math]::Min(3MB, $file.Length)); $count = $stream.Read($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+  try { $bytes = [byte[]]::new([Math]::Min(16MB, $file.Length)); $count = $stream.ReadAtLeast($bytes, $bytes.Length, $false) } finally { $stream.Dispose() }
   $text = [Text.Encoding]::Latin1.GetString($bytes, 0, $count)
   if ($text.Contains('NullsoftInst')) { return 'nsis' }
   if ($text.Contains('Inno Setup')) { return 'inno' }
@@ -40,6 +40,7 @@ function Get-Shortcuts {
 # Windows installs and updates these by itself, perhaps at the same moment.
 $others = '(?i)\\Microsoft\\(OneDrive|Edge\w*|Teams|WindowsApps|Windows)(\\|$)'
 $helper = '(?i)^(unins|uninstall|setup|install|update|elevate|crashpad|createdump|vc_?redist|squirrel)|helper|crash|updater'
+$setup_name = '(?i)(?<![a-z])(set-?up|install(er)?)(?![a-z])'
 
 # A Windows setup page or the Start menu covers the screen of a new machine.
 function Close-Setup { Get-Process StartMenuExperienceHost, WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
@@ -106,6 +107,12 @@ function Install-App($file, $kind) {
   $app
 }
 
+# Whether a program was made to show a window. The others are for the command line.
+function Test-Windowed($file) {
+  $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($file.FullName))
+  try { $reader.BaseStream.Position = 60; $reader.BaseStream.Position = $reader.ReadInt32() + 92; $reader.ReadUInt16() -eq 2 } catch { $false } finally { $reader.Dispose() }
+}
+
 function Expand-Download($file) {
   $folder = Join-Path $env:RUNNER_TEMP "portwright-app-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
   if ($file.Extension -eq '.zip') { Expand-Archive -LiteralPath $file.FullName $folder }
@@ -121,7 +128,7 @@ function Expand-Download($file) {
 function Find-Download($folder) {
   $files = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
   if ($files | Where-Object Extension -In '.dll', '.asar') { return }
-  $found = @($files | Where-Object { $_.Extension -in '.msi', '.zip', '.7z' -or $_.Extension -eq '.exe' -and (Get-Kind $_) })
+  $found = @($files | Where-Object { $_.Extension -in '.msi', '.zip', '.7z' -or ($_.Extension -eq '.exe' -and ((Get-Kind $_) -or $_.BaseName -match $setup_name)) })
   if ($found.Count -gt 1) { Stop-Test "The folder holds several downloads: $(($found | Select-Object -First 5 | ForEach-Object Name) -join ', '). Set path to one of them, for example $((Resolve-Path -Relative -LiteralPath $found[0].FullName) -replace '\\', '/')." }
   $found
 }
@@ -133,6 +140,7 @@ function Find-App($folder, $quiet) {
   if (!$all) { if ($quiet) { return }; Stop-Test "No app was found in $folder$(if ($named) { " with the name $named" })." }
   $depth = ($all | ForEach-Object { $_.FullName.Split('\').Count } | Measure-Object -Minimum).Minimum
   $top = @($all | Where-Object { $_.FullName.Split('\').Count -eq $depth })
+  if ($top.Count -gt 1 -and !$named -and (Setting 'WINDOW') -ne 'false') { $windowed = @($top | Where-Object { Test-Windowed $_ }); if ($windowed.Count -eq 1) { $top = $windowed } }
   if ($top.Count -gt 1 -and !$named) {
     if ($quiet) { return ($top | Sort-Object Length -Descending)[0].FullName }
     Stop-Test "Several programs were found: $(($top | Select-Object -First 5 | ForEach-Object Name) -join ', '). Set main to the one to start."
@@ -215,13 +223,17 @@ function Save-Pictures($windows) {
   }
 }
 
-function Test-Files($app) {
+function Invoke-Inspect {
   $python = 'python', 'python3' | Where-Object { Get-Command $_ -ErrorAction Ignore } | Where-Object { & $_ -c 'import sys; print(sys.version_info >= (3, 11))' | Select-String True -Quiet } | Select-Object -First 1
   if (!$python) { Stop-Test 'Python 3.11 or newer was not found. Add actions/setup-python before this step.' }
   $code = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from portwright.cli import main; sys.exit(main())'
-  $text = & $python -I -X utf8 -c $code (Split-Path $PSScriptRoot) inspect (Split-Path $app) --main (Split-Path $app -Leaf) --expect (Setting 'EXPECT') --json 2>&1 | ForEach-Object { "$_" }
+  $text = & $python -I -X utf8 -c $code (Split-Path $PSScriptRoot) inspect @args --expect (Setting 'EXPECT') --json 2>&1 | ForEach-Object { "$_" }
   if ($LASTEXITCODE) { Stop-Test "The app's files could not be checked. $("$($text | Select-Object -Last 1)" -replace '^portwright: ')" }
-  $found = $text | ConvertFrom-Json
+  $text | ConvertFrom-Json
+}
+
+function Test-Files($app) {
+  $found = Invoke-Inspect (Split-Path $app) --main (Split-Path $app -Leaf)
   $needed = @($found.files | Where-Object code -EQ 'required-mismatch')
   @($found.result, $found.next, '') + @($found.files | Where-Object code -NotIn 'match', 'other-architecture', 'windows-copy' | ForEach-Object { "$($_.arch)  $($_.role)  $($_.code)  $($_.path)" }) | Set-Content (Join-Path $results 'files.txt')
   # The app may never load the other files, and this test shows whether it starts without them.
@@ -276,6 +288,7 @@ function Start-App($app) {
     if (!$wanted -and $process.ExitCode -eq 0) { Say "Started: $name finished with exit code 0." }
     else {
       $why = if ($process.ExitCode -eq -1073741515) { ' A DLL that it needs is missing.' } elseif ($process.ExitCode -eq -1073741701) { ' It needs a DLL, but found one for another processor.' }
+      if ($script:portable) { $why = try { " $((Invoke-Inspect $app).summary | Where-Object { $_ -match 'leaves? out the app' } | Select-Object -First 1)".TrimEnd() } catch { } }
       $script:problems.Add("$name closed by itself with exit code $code.$why")
     }
   } else {
@@ -328,7 +341,7 @@ try {
   $kind = if (!$target.PSIsContainer) { Get-Kind $target }
   $app = if ($target.PSIsContainer) { Find-App $target.FullName }
   elseif ($kind -eq 'nsis' -and !(Setting 'INSTALL_ARGUMENTS') -and $target.Name -match '(?i)portable' -and $target.Name -notmatch '(?i)\.paf\.') { $portable = $true; $target.FullName }
-  elseif ($kind -or (Setting 'INSTALL_ARGUMENTS') -or $target.BaseName -match '(?i)set-?up|install') { Install-App $target $kind }
+  elseif ($kind -or (Setting 'INSTALL_ARGUMENTS') -or $target.BaseName -match $setup_name) { Install-App $target $kind }
   elseif ($target.Extension -eq '.exe') { $target.FullName }
   else { Stop-Test 'Pass an installer (EXE or MSI), a ZIP or 7z file, an app folder or one EXE.' }
   Say "App: $app"

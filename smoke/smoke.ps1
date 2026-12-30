@@ -12,7 +12,7 @@ function Stop-Test($text) { throw [InvalidOperationException]::new($text) }
 function Get-Kind($file) {
   if ($file.Extension -eq '.msi') { return 'msi' }
   $stream = $file.OpenRead()
-  try { $bytes = [byte[]]::new([Math]::Min(3MB, $file.Length)); $count = $stream.Read($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+  try { $bytes = [byte[]]::new([Math]::Min(16MB, $file.Length)); $count = $stream.ReadAtLeast($bytes, $bytes.Length, $false) } finally { $stream.Dispose() }
   $text = [Text.Encoding]::Latin1.GetString($bytes, 0, $count)
   if ($text.Contains('NullsoftInst')) { return 'nsis' }
   if ($text.Contains('Inno Setup')) { return 'inno' }
@@ -40,11 +40,22 @@ function Get-Shortcuts {
 # Windows installs and updates these by itself, perhaps at the same moment.
 $others = '(?i)\\Microsoft\\(OneDrive|Edge\w*|Teams|WindowsApps|Windows)(\\|$)'
 $helper = '(?i)^(unins|uninstall|setup|install|update|elevate|crashpad|createdump|vc_?redist|squirrel)|helper|crash|updater'
+$setup_name = '(?i)(?<![a-z])(set-?up|install(er)?)(?![a-z])'
 
 # A Windows setup page or the Start menu covers the screen of a new machine.
 function Close-Setup { Get-Process StartMenuExperienceHost, WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
 
-function Install-App($file, $kind) {
+# The program that a portable app unpacked and started, if there is one.
+function Get-Unpacked($id, $processes) {
+  foreach ($process in $processes) {
+    if ($process -eq $id) { continue }
+    $path = try { (Get-Process -Id $process).Path } catch { }
+    if ($path -like '*.exe' -and $path -match '(?i)\\Te?mp\\' -and (Split-Path $path -Leaf) -notmatch $helper) { return $path }
+  }
+}
+function Get-Owners($windows) { @($windows | Where-Object { $_ } | Sort-Object { $_[2] * $_[3] } -Descending | ForEach-Object { $_[5] }) }
+
+function Install-App($file, $kind, $try = 0) {
   $given = Setting 'INSTALL_ARGUMENTS'
   $log = Join-Path $results 'install.log'
   $program, $options = switch ($kind) {
@@ -59,13 +70,27 @@ function Install-App($file, $kind) {
   $script:began = Get-Date
   $setup = Start-Process $program -ArgumentList $options -PassThru
   $null = $setup.Handle
-  if (!$setup.WaitForExit(600000)) { $open = [PortwrightWindows]::List([int[]]@(Get-Family $setup.Id)); foreach ($window in $open) { Say "Window: '$($window[1])'" }; Save-Pictures $open; $setup.Kill($true); Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer, or be a portable app, which this test cannot run. See the pictures.' }
+  $end = $script:began.AddMinutes(10); $seen = 0
+  while (!$setup.WaitForExit(5000)) {
+    $family = @(Get-Family $setup.Id); $open = [PortwrightWindows]::List([int[]]$family)
+    # A portable app unpacks itself and shows its own window. An installer that was told to be quiet doesn't.
+    $inner = if (!$given -and $kind -eq 'nsis') { Get-Unpacked $setup.Id (Get-Owners $open) }
+    $seen = if ($inner) { $seen + 1 } else { 0 }
+    if ($seen -ge 3) { Stop-Process -Id $family -Force -ErrorAction Ignore; Start-Sleep 3; Say 'Portable: this file starts the app without installing it.'; $script:portable = $true; return $file.FullName }
+    if ((Get-Date) -gt $end) {
+      foreach ($window in $open) { $text = Limit (Read-Window $window); Say "Window: '$($window[1])'$(if ($text) { ": $text" })" }
+      Save-Pictures $open; $setup.Kill($true)
+      Stop-Test 'The installer did not finish in 10 minutes. It may be waiting for an answer. See the pictures.'
+    }
+  }
+  # Windows itself is installing something, which happens on new machines.
+  if ($setup.ExitCode -eq 1618 -and $try -lt 5) { Say 'Note: Windows was busy with another installation. Trying again in a minute.'; Start-Sleep 60; return Install-App $file $kind ($try + 1) }
   # Some installers hand over to a second process before they finish.
-  for ($try = 0; $try -lt 15; $try++) {
+  for ($wait = 0; $wait -lt 15; $wait++) {
     Start-Sleep 2
     $new = @(Get-Installed | Where-Object { $_.Key -notin $apps -and $_.Name -notmatch '^Microsoft (OneDrive|Edge)' }); $shortcuts = @(Get-Shortcuts | Where-Object { $_.Key -notin $links -and $_.Target -notmatch $others })
     $made = @(Get-Folders | Where-Object { $_ -notin $folders -and $_ -notmatch $others })
-    if (($new -or $shortcuts -or $made) -and $try -ge 3) { break }
+    if (($new -or $shortcuts -or $made) -and $wait -ge 3) { break }
   }
   # 3010 means that Windows wants to restart.
   if ($setup.ExitCode -notin 0, 3010, 1641) { Stop-Test "The installer stopped with exit code $($setup.ExitCode)." }
@@ -85,13 +110,53 @@ function Install-App($file, $kind) {
   $app
 }
 
+# Whether a program was made to show a window. The others are for the command line.
+function Test-Windowed($file) {
+  $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($file.FullName))
+  try { $reader.BaseStream.Position = 60; $reader.BaseStream.Position = $reader.ReadInt32() + 92; $reader.ReadUInt16() -eq 2 } catch { $false } finally { $reader.Dispose() }
+}
+
+function Expand-Download($file) {
+  $folder = Join-Path $env:RUNNER_TEMP "portwright-app-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+  if ($file.Extension -eq '.zip') { Expand-Archive -LiteralPath $file.FullName $folder }
+  else {
+    if (!(Get-Command 7z -ErrorAction Ignore)) { Stop-Test "7-Zip is needed to unpack $($file.Name)." }
+    $null = 7z x $file.FullName "-o$folder" -y
+    if ($LASTEXITCODE) { Stop-Test "$($file.Name) could not be unpacked." }
+  }
+  Get-Item -LiteralPath $folder
+}
+
+# A folder that was uploaded by a build often holds one installer or archive, and not the app itself.
+function Find-Download($folder) {
+  $named = Setting 'MAIN'
+  $all = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
+  if ($named -and ($all | Where-Object Name -EQ (Split-Path $named -Leaf))) { return }
+  # An installer often lies beside the unpacked app, so the top folder decides when it has anything to choose from.
+  $top = @(Get-ChildItem -LiteralPath $folder -File)
+  $files = if ($top | Where-Object Extension -In '.exe', '.msi', '.zip', '.7z') { $top } else { $all }
+  if ($files | Where-Object Extension -In '.dll', '.asar') { return }
+  $programs = @($files | Where-Object { $_.Extension -eq '.exe' -and $_.Name -notmatch '(?i)^unins' })
+  $setups = @($programs | Where-Object { $_.BaseName -match $setup_name -or (Get-Kind $_) })
+  # A program that is no installer is the app, and the other files belong to it.
+  if ($programs | Where-Object { $_ -notin $setups -and $_.Name -notmatch $helper }) { return }
+  $found = @($setups) + @($files | Where-Object Extension -In '.msi', '.zip', '.7z')
+  $installers = @($found | Where-Object Extension -NotIn '.zip', '.7z')
+  # The same app is often there as an installer and as an archive. The installer has more that can go wrong.
+  if ($found.Count -gt 1 -and $installers.Count -eq 1) { Say "Note: only the installer is tested. Also there: $(($found | Where-Object FullName -NE $installers[0].FullName | Select-Object -First 5 | ForEach-Object Name) -join ', ')."; $found = $installers }
+  if ($found.Count -gt 1) { Stop-Test "The folder holds several downloads: $(($found | Select-Object -First 5 | ForEach-Object Name) -join ', '). Set path to one of them, for example $((Resolve-Path -Relative -LiteralPath $found[0].FullName) -replace '\\', '/')." }
+  $found
+}
+
 function Find-App($folder, $quiet) {
   $named = Setting 'MAIN'
   $all = @(Get-ChildItem -LiteralPath $folder -Filter *.exe -Recurse -File -ErrorAction Ignore)
   if ($named) { $all = @($all | Where-Object { $_.Name -eq $named -or $_.FullName -like "*\$($named -replace '/', '\')" }) } else { $all = @($all | Where-Object Name -notmatch $helper) }
+  if (!$named) { $apps = @($all | Where-Object { $_.BaseName -notmatch $setup_name }); if ($apps) { $all = $apps } }
   if (!$all) { if ($quiet) { return }; Stop-Test "No app was found in $folder$(if ($named) { " with the name $named" })." }
   $depth = ($all | ForEach-Object { $_.FullName.Split('\').Count } | Measure-Object -Minimum).Minimum
   $top = @($all | Where-Object { $_.FullName.Split('\').Count -eq $depth })
+  if ($top.Count -gt 1 -and !$named -and (Setting 'WINDOW') -ne 'false') { $windowed = @($top | Where-Object { Test-Windowed $_ }); if ($windowed.Count -eq 1) { $top = $windowed } }
   if ($top.Count -gt 1 -and !$named) {
     if ($quiet) { return ($top | Sort-Object Length -Descending)[0].FullName }
     Stop-Test "Several programs were found: $(($top | Select-Object -First 5 | ForEach-Object Name) -join ', '). Set main to the one to start."
@@ -125,7 +190,7 @@ public static class PortwrightWindows {
         // A small part of the taskbar is all that is left of a minimized window.
         if (IsIconic(window)) { ShowWindow(window, 9); System.Threading.Thread.Sleep(1000); }
         Area area; GetWindowRect(window, out area); var title = new StringBuilder(300); GetWindowText(window, title, 300); var kind = new StringBuilder(100); GetClassName(window, kind, 100);
-        if (area.Right - area.Left >= 50 && area.Bottom - area.Top >= 50) found.Add(new object[] { window, title.ToString(), area.Right - area.Left, area.Bottom - area.Top, kind.ToString() });
+        if (area.Right - area.Left >= 50 && area.Bottom - area.Top >= 50) found.Add(new object[] { window, title.ToString(), area.Right - area.Left, area.Bottom - area.Top, kind.ToString(), (int)process });
       }
       return true; }, IntPtr.Zero);
     return found.ToArray();
@@ -141,6 +206,21 @@ function Get-Family($id) {
   if ($folder) { foreach ($item in Get-Process -ErrorAction Ignore) { if ($item.Path -and $item.Path.StartsWith($folder, 'OrdinalIgnoreCase')) { $null = $family.Add($item.Id) } } }
   @($family | Where-Object { Get-Process -Id $_ -ErrorAction Ignore })
 }
+
+$machines = @{ 0xAA64 = 'Arm64'; 0x8664 = 'x64'; 0x014C = 'x86' }
+function Get-Machine($id) { try { $machines[[PortwrightWindows]::Machine((Get-Process -Id $id).Handle)] } catch { } }
+
+# The words in a message box, so that nobody has to read them from a picture.
+function Read-Window($window) {
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $all = [Windows.Automation.AutomationElement]::FromHandle($window[0]).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+    $text = (@($all | Where-Object { $_.Current.ControlType.ProgrammaticName -in 'ControlType.Text', 'ControlType.Document', 'ControlType.Pane' } | ForEach-Object { $_.Current.Name }) | Where-Object { $_ -and $_ -notmatch '^&?(OK|Yes|No|Cancel|Close|Quit|Continue|Retry|Abort|Ignore)$' } | Select-Object -Unique) -join "`n"
+    if ($text) { Add-Content (Join-Path $results 'messages.txt') "[$($window[1])]`n$text`n" }
+    $text
+  } catch { }
+}
+function Limit($text) { $line = "$text" -replace '\s+', ' '; if ($line.Length -gt 300) { $line.Substring(0, 300) + '...' } else { $line } }
 
 function Save-Picture($width, $height, $draw, $name) {
   $picture = [Drawing.Bitmap]::new($width, $height); $canvas = [Drawing.Graphics]::FromImage($picture)
@@ -159,17 +239,21 @@ function Save-Pictures($windows) {
   }
 }
 
-function Test-Files($app) {
+function Invoke-Inspect {
   $python = 'python', 'python3' | Where-Object { Get-Command $_ -ErrorAction Ignore } | Where-Object { & $_ -c 'import sys; print(sys.version_info >= (3, 11))' | Select-String True -Quiet } | Select-Object -First 1
   if (!$python) { Stop-Test 'Python 3.11 or newer was not found. Add actions/setup-python before this step.' }
   $code = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from portwright.cli import main; sys.exit(main())'
-  $text = & $python -I -X utf8 -c $code (Split-Path $PSScriptRoot) inspect (Split-Path $app) --main (Split-Path $app -Leaf) --expect (Setting 'EXPECT') --json 2>&1 | ForEach-Object { "$_" }
+  $text = & $python -I -X utf8 -c $code (Split-Path $PSScriptRoot) inspect @args --expect (Setting 'EXPECT') --json 2>&1 | ForEach-Object { "$_" }
   if ($LASTEXITCODE) { Stop-Test "The app's files could not be checked. $("$($text | Select-Object -Last 1)" -replace '^portwright: ')" }
-  $found = $text | ConvertFrom-Json
+  $text | ConvertFrom-Json
+}
+
+function Test-Files($app) {
+  $found = Invoke-Inspect (Split-Path $app) --main (Split-Path $app -Leaf)
   $needed = @($found.files | Where-Object code -EQ 'required-mismatch')
   @($found.result, $found.next, '') + @($found.files | Where-Object code -NotIn 'match', 'other-architecture', 'windows-copy' | ForEach-Object { "$($_.arch)  $($_.role)  $($_.code)  $($_.path)" }) | Set-Content (Join-Path $results 'files.txt')
   # The app may never load the other files, and this test shows whether it starts without them.
-  if ($needed) { $script:problems.Add("$($found.result). See files.txt for the list.") }
+  if ($needed) { $script:mismatch = $true; $script:problems.Add("$($found.result). See files.txt for the list.") }
   else { Say "Files: $($found.result)$(if ($found.unexplained) { '. That is no problem if the app never loads them; see files.txt' })." }
 }
 
@@ -180,6 +264,9 @@ function Invoke-Script($app, $id) {
   pwsh -NoProfile -NonInteractive -File $file | Out-Host
   if ($LASTEXITCODE) { $script:problems.Add("Your script stopped with exit code $LASTEXITCODE.") } else { Say 'Script: your commands finished.' }
 }
+
+# An Arm64EC app can report either kind, so it is not judged by its process.
+$wrong = @{ arm64 = 'x64', 'x86'; x64 = 'Arm64', 'x86'; x86 = 'Arm64', 'x64' }
 
 function Start-App($app) {
   Close-Setup
@@ -196,8 +283,7 @@ function Start-App($app) {
   try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Test "Windows could not start $(Split-Path $app -Leaf): $($_.Exception.Message)" }
   if (!$wanted) { $texts = $process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync() }
   $null = $process.Handle
-  $machine = [PortwrightWindows]::Machine($process.Handle)
-  $names = @{ 0xAA64 = 'Arm64'; 0x8664 = 'x64'; 0x014C = 'x86' }
+  $machine = $machines[[PortwrightWindows]::Machine($process.Handle)]
   $end = (Get-Date).AddSeconds([Math]::Clamp([int](Setting 'SECONDS'), 5, 600))
   # The first start on a new machine can be slow, so an app without a window gets another minute.
   $last = $end.AddSeconds($(if ($wanted) { 60 } else { 0 }))
@@ -217,21 +303,37 @@ function Start-App($app) {
     $code = '{0} (0x{0:X8})' -f $process.ExitCode
     if (!$wanted -and $process.ExitCode -eq 0) { Say "Started: $name finished with exit code 0." }
     else {
-      $why = if ($process.ExitCode -eq -1073741515) { ' A DLL that it needs is missing.' } elseif ($process.ExitCode -eq -1073741701) { ' It needs a DLL, but found one for another processor.' }
+      $why = if ($process.ExitCode -eq -1073741515) { ' A DLL that it needs is missing.' } elseif ($process.ExitCode -eq -1073741701) { ' It needs a DLL, but found one for another processor.' } elseif ($wanted -and $process.ExitCode -eq 0) { ' If it is a command-line app, set window to false.' }
+      if ($script:portable -and !$why) { $why = try { " $((Invoke-Inspect $app).summary | Where-Object { $_ -match 'leaves? out the app' } | Select-Object -First 1)".TrimEnd() } catch { } }
       $script:problems.Add("$name closed by itself with exit code $code.$why")
     }
   } else {
-    Say "Started: $name is still running after $([int]((Get-Date) - $began).TotalSeconds) seconds$(if ($names[$machine]) { ", and its process is $($names[$machine])" })."
-    foreach ($window in $windows | Select-Object -First 5) { Say "Window: '$($window[1])', $($window[2]) x $($window[3])" }
+    Say "Started: $name is still running after $([int]((Get-Date) - $began).TotalSeconds) seconds$(if ($machine -and !$script:portable) { ", and its process is $machine" })."
+    $main = $windows | Where-Object { $_[4] -ne '#32770' } | Sort-Object { $_[2] * $_[3] } -Descending | Select-Object -First 1
+    foreach ($window in $windows | Select-Object -First 5) {
+      $owner = try { Split-Path (Get-Process -Id $window[5]).Path -Leaf } catch { 'an unknown program' }; $kind = Get-Machine $window[5]
+      Say "Window: '$($window[1])', $($window[2]) x $($window[3]), from $owner$(if ($kind) { " ($kind)" })"
+      # The program on the disk can be a launcher. This is the one that people use.
+      if (!$script:mismatch -and $main -and $window[0] -eq $main[0] -and $kind -and $wrong[(Setting 'EXPECT')] -contains $kind) { $script:problems.Add("The window belongs to $owner, which runs as $kind and not as $(Setting 'EXPECT').") }
+      if ($window[4] -eq '#32770') {
+        $text = Read-Window $window
+        if ($text) { Say "Message: $(Limit $text)" }
+        if ("$($window[1])" -match '(?i)error|exception|failed|unhandled' -or $text -match '(?i)(uncaught|unhandled) exception|fatal error|failed to (load|start|open|create|initiali[sz]e)|cannot find|unable to start|0xc0000|not a valid win32') { $script:problems.Add("$name shows an error message$(if ($text) { ": $(Limit $text)" } else { '. See the pictures' }).") }
+      }
+    }
     if ($wanted -and !$windows) { $script:problems.Add("$name is running, but shows no window. Set window to false if that is right.") }
-    if (@($windows | Where-Object { $_[4] -eq '#32770' -and $_[1] -match '(?i)error|exception|failed|unhandled|system error' })) { $script:problems.Add("$name shows an error message. See the pictures.") }
+    if (!$script:mismatch -and !$wanted -and !$script:portable -and $machine -and $wrong[(Setting 'EXPECT')] -contains $machine) { $script:problems.Add("$name runs as $machine and not as $(Setting 'EXPECT').") }
+    if ($script:portable) {
+      $inner = Get-Unpacked $process.Id (@(Get-Owners $windows) + $family)
+      if ($inner) { Say "Unpacked: $(Split-Path $inner -Leaf)"; Test-Files $inner } else { $script:problems.Add("$name is running, but the app that it unpacks was not found.") }
+    }
     if ($crashes) { $script:problems.Add("Windows recorded a crash of $name. See crash.txt.") }
     if (Setting 'SCRIPT') { Invoke-Script $app $process.Id }
     Stop-Process -Id @(Get-Family $process.Id) -Force -ErrorAction Ignore
   }
 }
 
-$app = $null; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
+$app = $null; $portable = $mismatch = $false; $report = [Collections.Generic.List[string]]::new(); $problems = [Collections.Generic.List[string]]::new()
 $results = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }) "portwright-smoke-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $null = New-Item -ItemType Directory $results
 Output 'results' $results
@@ -248,15 +350,20 @@ try {
   if ($found.Count -ne 1) { Stop-Test "Expected one file or folder at '$path', and found $($found.Count). Check the path, and that the build ran first." }
   $target = $found[0]
   Say "Testing: $($target.Name)"
-  $kind = if ($target.PSIsContainer -or $target.Extension -eq '.zip') { '' } else { Get-Kind $target }
+  for ($layer = 0; $layer -lt 3; $layer++) {
+    if ($target.Extension -in '.zip', '.7z' -and !$target.PSIsContainer) { $target = Expand-Download $target }
+    if (!$target.PSIsContainer -or !($inside = Find-Download $target.FullName)) { break }
+    $target = $inside; Say "Found inside: $($target.Name)"
+  }
+  $kind = if (!$target.PSIsContainer) { Get-Kind $target }
   $app = if ($target.PSIsContainer) { Find-App $target.FullName }
-  elseif ($target.Extension -eq '.zip') { $unpacked = Join-Path $env:RUNNER_TEMP "portwright-app-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; Expand-Archive -LiteralPath $target.FullName $unpacked; Find-App $unpacked }
-  elseif ($kind -or (Setting 'INSTALL_ARGUMENTS') -or $target.BaseName -match '(?i)set-?up|install') { Install-App $target $kind }
+  elseif ($kind -eq 'nsis' -and !(Setting 'INSTALL_ARGUMENTS') -and $target.Name -match '(?i)portable' -and $target.Name -notmatch '(?i)\.paf\.') { $portable = $true; $target.FullName }
+  elseif ($kind -or (Setting 'INSTALL_ARGUMENTS') -or $target.BaseName -match $setup_name) { Install-App $target $kind }
   elseif ($target.Extension -eq '.exe') { $target.FullName }
-  else { Stop-Test 'Pass an installer (EXE or MSI), a ZIP, an app folder or one EXE.' }
+  else { Stop-Test 'Pass an installer (EXE or MSI), a ZIP or 7z file, an app folder or one EXE.' }
   Say "App: $app"
   Output 'app' $app
-  Test-Files $app
+  if (!$portable) { Test-Files $app }
   Start-App $app
 } catch { $problems.Add($_.Exception.Message) }
 Write-Host "`n::${token}::"

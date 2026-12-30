@@ -6,26 +6,36 @@ This GitHub action installs the app you built on GitHub's own Windows Arm64 mach
 
 ## Use it
 
+Does your workflow already build and upload an Arm64 app? Copy this job into it and change the two marked lines:
+
 ```yaml
-jobs:
   start-test:
+    needs: build                  # yours: the name of your build job
     runs-on: windows-11-arm
     permissions:
       contents: read
     steps:
-      # Build your app here, or get it with actions/download-artifact.
-      - uses: kim-fung/portwright/smoke@v0.9.0
+      - uses: actions/download-artifact@v8
         with:
-          path: dist/*arm64*.exe
+          name: MyApp-win-arm64   # yours: the name in your upload step
+          path: app
+      - uses: kim-fung/portwright/smoke@788cf9b913c661f53eb6705b9bd90a9369e7c4be
+        with:
+          path: app
 ```
 
-The pictures and a report are saved with the run, and the result appears on its summary page.
+[See it in a complete workflow](../examples/start-test.yml). The upload can be an app folder, an installer, a ZIP or a 7z file. For a command-line app, add `window: 'false'` and `arguments: --version`.
+
+If your job already builds on `windows-11-arm`, you only need the last step, with `path` set to your build folder.
+
+The pictures and a report are saved with the run, and the result appears on its summary page. The version is a fixed commit, because these changes aren't in a release yet.
 
 ## What it checks
 
 1. The installer finishes without an error, and **the app is really there**. Some installers report success and leave it out.
 2. The app is Arm64, and so are the DLLs that it needs to start.
-3. The app keeps running for 30 seconds and shows a window. A slow app gets one more minute for that. It also looks for crashes and error messages.
+3. The app keeps running for 30 seconds and shows a window. A slow app gets one more minute for that. It also looks for crashes and error messages, and shows what the message says.
+4. The program behind the window really runs as Arm64. An Arm64 launcher can open an x64 app.
 
 A DLL for another processor that the app may never load is only a note here. To fail on those too, use the [main check](inspect.md#use-it-in-github-actions).
 
@@ -33,8 +43,8 @@ A DLL for another processor that the app may never load is only a note here. To 
 
 | Setting | What it does |
 | --- | --- |
-| `path` | An installer (EXE or MSI), a ZIP, an app folder or one EXE. A wildcard has to match exactly one. |
-| `main` | The file name of the app's EXE. Needed only when it can't be found by itself. |
+| `path` | An installer (EXE or MSI), a portable app, a ZIP or 7z file, an app folder or one EXE. A folder may also hold one of these. A wildcard has to match exactly one. |
+| `main` | The file name of the app's EXE. Needed only when the test asks for it. |
 | `install-arguments` | Options that make your installer run without questions. Already known for MSI, NSIS (most Electron and Tauri apps) and Inno Setup. |
 | `arguments` | Options for starting the app. |
 | `seconds` | How long the app has to keep running. 30 by default. |
@@ -47,17 +57,23 @@ Your next steps can use its outputs `passed`, `app` (the path of the EXE) and `r
 
 ## How we tested it
 
-We ran it on published downloads of 18 apps, made with Electron, Qt, C++ and Rust, and compared the result with what we knew. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52640805307).
+**On published downloads.** All 46 runs, with 25 apps, matched what we know about each file. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52737953726).
 
-- **15 working downloads passed.** We ran seven of them three times, with the same result each time.
-- **3 installers that leave out the app failed,** and so did an x64 app and two apps with a DLL removed.
-- **It found a problem we didn't know about.** One published Arm64 download shows an error instead of starting.
+- Working installers, archives and portable apps passed. We ran seven of them three times, with the same result each time.
+- Installers that leave out the app failed, and so did x64 apps and apps with a DLL removed.
+- It found a problem we didn't know about: one app installs, but shows an error when it starts.
 
-The action's own checks also cover an app that stops with an error, an incomplete app and a script that fails.
+**On builds that other projects uploaded.** We used the job above on 38 projects and changed only the name of the upload. Five command-line apps also got `window` and `arguments`. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52737953410).
+
+- **33 passed.** We improved the test along the way. On the 18 projects that we added last, 12 passed at the first try.
+- **5 did not.** Two apps and one installer stopped with an error code, one is a command-line app that needs `window: 'false'`, and one showed no window. We didn't look for the causes.
+
+The action's own checks also cover an error message, an incomplete app, an Arm64 launcher that opens an x64 app and a script that fails.
 
 ## Limits
 
-- A portable EXE that unpacks itself looks like an installer and does not work here. Pass the unpacked folder or a ZIP.
+- It recognizes portable apps made with electron-builder. For other kinds that unpack themselves, pass the unpacked folder.
+- When a folder holds an installer and a ZIP, only the installer is tested.
 - Starting is not the same as working. Try the main features too.
 - The machine is new and virtual, so an app can behave differently there than on a real PC.
 - It needs Python 3.11 or newer, which GitHub's machines have.

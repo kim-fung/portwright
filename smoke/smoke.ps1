@@ -290,7 +290,8 @@ function Start-App($app) {
   do {
     Start-Sleep 1
     $family = @(Get-Family $process.Id)
-    if (!$family -and $process.HasExited) { break }
+    # A launcher can open the app and leave while the list is made, so look once more.
+    if (!$family -and $process.HasExited -and !($family = @(Get-Family $process.Id))) { break }
     $now = Get-Date
     $windows = @(if ($wanted -and $now -ge $end) { [PortwrightWindows]::List([int[]]$family) })
   } while ($now -lt $end -or (!$windows -and $now -lt $last))

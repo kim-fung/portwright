@@ -1,0 +1,55 @@
+name: Apps
+
+# Checks which popular apps have an Arm64 version. The website is built again when this is done.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: apps
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Read the latest releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if git fetch --depth 1 origin app-status; then git show FETCH_HEAD:status.json > apps/status.json; fi
+          python scripts/app_status.py status.json --before apps/status.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: status
+          path: status.json
+  save:
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: status
+          path: new
+      - name: Save the answers in their own branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch origin app-status; then git switch --detach FETCH_HEAD; else git switch --orphan app-status; fi
+          cp new/status.json status.json
+          git add status.json
+          git diff --cached --quiet || git commit -m "Update the app answers"
+          git push origin HEAD:refs/heads/app-status

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- [Which popular apps have an Arm64 version?](https://kim-fung.github.io/portwright/apps/) A page that is updated every week.
+- `check` looks inside Tauri installers that are labelled Arm64.
+
 ## 0.10.0
 
 The install and start test is easier to add and explains more:

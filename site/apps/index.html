@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Which Windows apps run natively on Arm64? {{TOTAL}} open source apps checked</title>
+    <meta
+      name="description"
+      content="See which popular open source Windows apps have a native Arm64 version for Snapdragon and other Windows on Arm PCs. {{NATIVE}} of {{TOTAL}} do. Checked weekly by opening the downloads."
+    />
+    <link rel="canonical" href="https://kim-fung.github.io/portwright/apps/" />
+    <link rel="icon" href="../brand/portwright.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../brand/icon.png" />
+    <meta property="og:title" content="Which Windows apps run natively on Arm64?" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kim-fung.github.io/portwright/apps/" />
+    <meta property="og:description" content="{{NATIVE}} of {{TOTAL}} popular open source apps have an Arm64 version. Checked weekly by opening the downloads." />
+    <meta property="og:image" content="https://kim-fung.github.io/portwright/brand/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="../style.css" />
+    <script src="apps.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <a class="wordmark" href="../"
+        ><img src="../brand/portwright.svg" alt="" width="38" height="38" />Portwright</a
+      >
+      <nav aria-label="Primary">
+        <a href="../#install">Install</a>
+        <a class="github" href="https://github.com/kim-fung/portwright"
+          >GitHub <span aria-hidden="true">↗</span></a
+        >
+      </nav>
+    </header>
+    <main class="apps">
+      <h1>Which Windows apps run natively on <em>Arm64?</em></h1>
+      <p class="lead">
+        {{NATIVE}} of these {{TOTAL}} popular open source apps have an Arm64 version. We open
+        the downloads whenever we can, and check again every week. Last checked {{DATE}}.
+      </p>
+      <div class="tools" id="tools" hidden>
+        <input id="search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" />
+        <div role="group" aria-label="Show">
+          <button type="button" data-show="" aria-pressed="true">All <span>{{TOTAL}}</span></button>{{FILTERS}}
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th scope="col">App</th><th scope="col">Status</th><th scope="col">How we know</th></tr>
+        </thead>
+        <tbody>
+{{ROWS}}
+        </tbody>
+      </table>
+      <p id="nothing" role="status" hidden>No app matches.</p>
+      <section class="notes" aria-labelledby="meaning">
+        <h2 id="meaning">What the answers mean</h2>
+        <dl>
+          <dt>Arm64</dt>
+          <dd>The latest release has an app made for Arm64 processors. It doesn't mean that we tested every feature.</dd>
+          <dt>No Arm64 download</dt>
+          <dd>We found none in the project's latest GitHub release. Windows can often run the x64 version through emulation. The project may offer an Arm64 version somewhere else.</dd>
+          <dt>Problem reported</dt>
+          <dd>We found a problem in the Arm64 version, and told the project.</dd>
+          <dt>Not sure</dt>
+          <dd>The downloads didn't give a clear answer.</dd>
+        </dl>
+        <p>
+          Something wrong or missing?
+          <a href="https://github.com/kim-fung/portwright/issues/new?title=App%20status%3A%20">Tell us</a>.
+          The list and the code behind it are
+          <a href="https://github.com/kim-fung/portwright/tree/main/apps">open source</a>.
+        </p>
+      </section>
+      <aside>
+        <h2>Is your app missing an Arm64 version?</h2>
+        <p>Portwright finds the smallest change that gets it there. It's free, and runs in your browser.</p>
+        <a href="../">Check your project <span aria-hidden="true">→</span></a>
+      </aside>
+    </main>
+    <footer>
+      <span
+        >Portwright ·
+        <a href="https://github.com/kim-fung/portwright/blob/main/LICENSE">MIT license</a></span
+      ><span>App names belong to their owners. Not connected to these projects.</span>
+    </footer>
+  </body>
+</html>

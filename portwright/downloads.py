@@ -9,7 +9,7 @@ import zipfile
 import zlib
 
 from .frameworks.common import HELPER, INSTALLER, X64_WORD, likeness, simple
-from .installers import apps_in
+from .installers import NSIS, apps_in
 from .pe import MACHINES, read_binary
 from .sources import ARM64, OPENER, receive
 
@@ -184,6 +184,42 @@ def _in_inno_setup(stream, name):
     return "arm64" if "arm64" in programs else "x64" if "x64" in programs and (seen or decoder.eof and b"zlb\x1a" not in decoder.unused_data[:64]) else None
 
 
+def _in_nsis(stream):
+    """The processor of the app in an NSIS installer that is one LZMA stream, as Tauri makes them. Every file in it follows its size."""
+    start = stream.read(1 << 20)
+    offset = start.find(NSIS) + len(NSIS) + 8
+    settings = start[offset:offset + 5]
+    # Other NSIS installers have the size of a separate block here.
+    if offset < len(NSIS) + 8 or len(settings) < 5 or settings[0] != 0x5D or not 0 < (dictionary := int.from_bytes(settings[1:], "little")) <= MAX_DICTIONARY:
+        return None
+    stream.seek(offset + 5)
+    decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA1, "lc": 3, "lp": 0, "pb": 2, "dict_size": dictionary}])
+    pending, skip, unpacked, programs = b"", 0, 0, []
+    while unpacked < MAX_UNPACKED and stream.downloaded <= MAX_INSTALLER:
+        data = stream.read(BLOCK * 8) if decoder.needs_input else b""
+        if decoder.eof or decoder.needs_input and not data:
+            # An x64 helper can come before the app, so x64 is certain only after the last file.
+            return "x64" if "x64" in programs else None
+        output = decoder.decompress(data, 8 << 20)
+        unpacked += len(output)
+        pending += output
+        while True:
+            passed = min(skip, len(pending))
+            pending, skip = pending[passed:], skip - passed
+            size = int.from_bytes(pending[:4], "little")
+            if skip or len(pending) < 4 + min(size, 4096):
+                break
+            file = pending[4:4 + min(size, 4096)]
+            header = int.from_bytes(file[60:64], "little")
+            if file[:2] == b"MZ" and file[header:header + 4] == b"PE\0\0" and len(file) >= header + 24:
+                machine, flags = struct.unpack_from("<H16xH", file, header + 4)
+                if not flags & 0x2000:
+                    programs.append(MACHINES.get(machine, "another processor"))
+                    if programs[-1] == "arm64":
+                        return "arm64"
+            skip = 4 + size
+    return None
+
 def _uses_electron_builder(source):
     places = sorted((path for path in source.files if path.rsplit("/", 1)[-1] == "package.json"), key=lambda path: (path.count("/"), path))[:5]
     try:
@@ -248,7 +284,7 @@ def look_inside(source, state):
                 if arch != "x86" and not re.search(r"set-?up|install", name, re.I) and not binary.installer:
                     found = name, arch, True, None, True
                 # Unpacking takes a few seconds, so only do it to check a label.
-                elif state["arm64"] and (arch := _in_inno_setup(stream, source.repository.rsplit("/", 1)[-1])):
+                elif state["arm64"] and (arch := _in_inno_setup(stream, source.repository.rsplit("/", 1)[-1]) or _in_nsis(RangeFile(url, size))):
                     found = "", arch, True, None, False
         except FAILURES:
             continue

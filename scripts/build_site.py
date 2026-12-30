@@ -14,6 +14,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import app_page
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '314.0.8'
 URL = f'https://github.com/pyodide/pyodide/releases/download/{VERSION}/pyodide-core-{VERSION}.tar.bz2'
@@ -50,6 +52,7 @@ def main():
     if args.output.exists():
         shutil.rmtree(args.output)
     shutil.copytree(ROOT / 'site', args.output)
+    app_page.write(args.output)
     target = args.output / 'engine' / 'pyodide'
     target.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(runtime(args.cache)), mode='r:bz2') as archive:

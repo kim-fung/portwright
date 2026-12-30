@@ -470,6 +470,121 @@ aside a {
 footer {
   padding: 36px 0;
 }
+.apps h1 {
+  max-width: 17ch;
+}
+.apps .lead {
+  font-size: 19px;
+  margin: 24px 0 32px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.tools[hidden] {
+  display: none;
+}
+.tools input {
+  flex: 0 1 280px;
+  min-width: 0;
+  background: white;
+  border: 1px solid #b9c7d6;
+  border-radius: 14px;
+  color: inherit;
+  font: inherit;
+  padding: 9px 16px;
+}
+.tools > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tools button {
+  background: #eaf6f4;
+  color: var(--green);
+  border-radius: 20px;
+  padding: 8px 15px;
+}
+.tools button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.apps table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.apps th,
+.apps td {
+  text-align: left;
+  vertical-align: top;
+  padding: 15px 22px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.apps thead th {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.apps tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.apps tbody th {
+  width: 27%;
+}
+.apps tbody th > span,
+.apps .why > span {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.apps .why {
+  font-size: 15px;
+}
+.apps .why a {
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.status {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 20px;
+  padding: 3px 12px;
+  color: var(--muted);
+  background: #eef2f7;
+}
+.status.native {
+  color: #005c50;
+  background: #d3f5ec;
+}
+.status.problem {
+  color: #8a4200;
+  background: #ffeeda;
+}
+.notes {
+  padding: 64px 0;
+}
+.notes dt {
+  font-weight: 600;
+  margin-top: 18px;
+}
+.notes dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+  max-width: 68ch;
+}
 @media (max-width: 930px) {
   .hero,
   .row {
@@ -552,5 +667,30 @@ footer {
   #copy {
     position: static;
     margin: 0 0 12px;
+  }
+}
+@media (max-width: 760px) {
+  .apps table,
+  .apps tbody,
+  .apps tr:not([hidden]),
+  .apps tbody th,
+  .apps td {
+    display: block;
+    width: auto;
+  }
+  .apps thead {
+    display: none;
+  }
+  .apps tr {
+    border-bottom: 1px solid var(--line);
+    padding: 14px 18px;
+  }
+  .apps tbody tr:last-child {
+    border: 0;
+  }
+  .apps tbody th,
+  .apps td {
+    border: 0;
+    padding: 3px 0;
   }
 }

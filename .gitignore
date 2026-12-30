@@ -5,7 +5,6 @@ __pycache__/
 tests/.tmp/
 
 # Generated target checkouts and run evidence.
-apps/
 runs/
 
 # Generated run recipes.

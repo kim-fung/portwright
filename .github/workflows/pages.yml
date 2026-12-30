@@ -3,9 +3,13 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'portwright/**', 'scripts/build_site.py', '.github/workflows/pages.yml']
+    paths: ['site/**', 'apps/**', 'portwright/**', 'scripts/build_site.py', 'scripts/app_page.py', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['site/**', 'portwright/**', 'scripts/build_site.py', '.github/workflows/pages.yml']
+    paths: ['site/**', 'apps/**', 'portwright/**', 'scripts/build_site.py', 'scripts/app_page.py', '.github/workflows/pages.yml']
+  workflow_run:
+    workflows: [Apps]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +17,7 @@ permissions:
 
 jobs:
   package:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -21,13 +26,17 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Use the newest app answers
+        run: |
+          if git fetch --depth 1 origin app-status; then git show FETCH_HEAD:status.json > apps/status.json; fi
       - name: Build the site and the browser checker
         run: python scripts/build_site.py _site
       - name: Check the result
         run: |
           node --check _site/page.js
+          node --check _site/apps/apps.js
           node --check _site/engine/worker.js
-          for file in index.html style.css brand/portwright.svg brand/social.png brand/wave.svg engine/portwright.zip engine/pyodide/pyodide.asm.wasm; do
+          for file in index.html apps/index.html style.css brand/portwright.svg brand/social.png brand/wave.svg engine/portwright.zip engine/pyodide/pyodide.asm.wasm; do
             test -s "_site/$file"
           done
       - uses: actions/upload-pages-artifact@v5

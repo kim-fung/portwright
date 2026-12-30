@@ -134,7 +134,7 @@ function Find-Download($folder) {
   if ($named -and ($all | Where-Object Name -EQ (Split-Path $named -Leaf))) { return }
   # An installer often lies beside the unpacked app, so the top folder decides when it has anything to choose from.
   $top = @(Get-ChildItem -LiteralPath $folder -File)
-  $files = if ($top | Where-Object Extension -In '.exe', '.msi', '.zip', '.7z') { $top } else { $all }
+  $files = if ($top | Where-Object Extension -In '.exe', '.msi') { $top } else { $all }
   if ($files | Where-Object Extension -In '.dll', '.asar') { return }
   $programs = @($files | Where-Object { $_.Extension -eq '.exe' -and $_.Name -notmatch '(?i)^unins' })
   $setups = @($programs | Where-Object { $_.BaseName -match $setup_name -or (Get-Kind $_) })

@@ -19,7 +19,7 @@ Does your workflow already build and upload an Arm64 app? Copy this job into it 
         with:
           name: MyApp-win-arm64   # yours: the name in your upload step
           path: app
-      - uses: kim-fung/portwright/smoke@de71df2ff7fa2bd40d5e69115d9c900cb4aad365
+      - uses: kim-fung/portwright/smoke@v0.10.0
         with:
           path: app
 ```
@@ -28,7 +28,7 @@ Does your workflow already build and upload an Arm64 app? Copy this job into it 
 
 If your job already builds on `windows-11-arm`, you only need the last step, with `path` set to your build folder.
 
-The pictures and a report are saved with the run, and the result appears on its summary page. The version is a fixed commit, because these changes aren't in a release yet.
+The pictures and a report are saved with the run, and the result appears on its summary page.
 
 ## What it checks
 
@@ -57,16 +57,16 @@ Your next steps can use its outputs `passed`, `app` (the path of the EXE) and `r
 
 ## How we tested it
 
-**On published downloads.** All 46 runs, with 25 apps, matched what we know about each file. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52737953726).
+**On published downloads.** All 47 runs, with 25 apps, matched what we know about each file. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52739968315).
 
 - Working installers, archives and portable apps passed. We ran seven of them three times, with the same result each time.
 - Installers that leave out the app failed, and so did x64 apps and apps with a DLL removed.
 - It found a problem we didn't know about: one portable app shows an error when it starts.
 
-**On builds that other projects uploaded.** We used the job above on 38 projects and changed only the name of the upload. Five command-line apps also got `window` and `arguments`. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52737953410).
+**On builds that other projects uploaded.** We used the job above on 38 projects and changed only the name of the upload. Five command-line apps also got `window` and `arguments`. [See the runs](https://github.com/kim-fung/portwright-builds/actions/runs/52739968211).
 
 - **33 passed.** We improved the test along the way. On the 18 projects that we added last, 12 passed at the first try.
-- **5 did not.** Two apps and one installer stopped with an error code, one is a command-line app that needs `window: 'false'`, and one showed no window. We didn't look for the causes.
+- **5 did not.** Two apps and one installer stopped with an error code, one is a command-line app that needs `window: 'false'`, and one closed by itself without an error. We didn't look for the causes.
 
 The action's own checks also cover an error message, an incomplete app, an Arm64 launcher that opens an x64 app and a script that fails.
 

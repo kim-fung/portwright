@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.10.0
 
 The install and start test is easier to add and explains more:
 

@@ -18,7 +18,7 @@ Windows on Arm PCs run x64 apps through emulation. Many apps are only a build ta
 | Project | What happened |
 | --- | --- |
 | [grepWin](https://github.com/stefankueng/grepWin/pull/634), a C++ search tool | Merged a native Arm64 build that needed no changes to the app's code. It isn't in a release yet. |
-| [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) for its next release. |
+| [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) in version 1.2.1. |
 | [GitHub Stars Manager](case-studies/github-stars-manager), an Electron app | [Adopted two settings](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now releases separate x64 and Arm64 installers. |
 
 ## Check the app you built
@@ -40,7 +40,7 @@ MyApp.exe is x64, so Windows on Arm runs it with emulation
 Add this step after your Windows build. The job stops when the app isn't Arm64, or comes with DLLs that it can't load:
 
 ```yaml
-- uses: kim-fung/portwright@v0.9.0
+- uses: kim-fung/portwright@v0.10.0
   with:
     path: dist/win-arm64
 ```

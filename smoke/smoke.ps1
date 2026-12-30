@@ -46,11 +46,10 @@ function Close-Setup { Get-Process StartMenuExperienceHost, WWAHost, UserOOBEBro
 
 # The program that a portable app unpacked and started, if there is one.
 function Get-Unpacked($id, $open) {
-  $temp = (Get-Item ([IO.Path]::GetTempPath())).FullName.TrimEnd('\') + '\'
   foreach ($window in $open | Sort-Object { $_[2] * $_[3] } -Descending) {
     if ($window[5] -eq $id) { continue }
     $path = try { (Get-Process -Id $window[5]).Path } catch { }
-    if ($path -like '*.exe' -and $path.StartsWith($temp, 'OrdinalIgnoreCase') -and (Split-Path $path -Leaf) -notmatch $helper) { return $path }
+    if ($path -like '*.exe' -and $path -match '(?i)\\Te?mp\\' -and (Split-Path $path -Leaf) -notmatch $helper) { return $path }
   }
 }
 
@@ -105,6 +104,26 @@ function Install-App($file, $kind) {
   if (!$app) { foreach ($root in $roots) { if ($app = Find-App $root $true) { break } } }
   if (!$app) { Stop-Test "The installer reported success, but no app was found$(if ($named) { " with the name $named" })$(if ($roots) { " in $($roots -join ', ')" }). Set main to the file name of the app's EXE." }
   $app
+}
+
+function Expand-Download($file) {
+  $folder = Join-Path $env:RUNNER_TEMP "portwright-app-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+  if ($file.Extension -eq '.zip') { Expand-Archive -LiteralPath $file.FullName $folder }
+  else {
+    if (!(Get-Command 7z -ErrorAction Ignore)) { Stop-Test "7-Zip is needed to unpack $($file.Name)." }
+    $null = 7z x $file.FullName "-o$folder" -y
+    if ($LASTEXITCODE) { Stop-Test "$($file.Name) could not be unpacked." }
+  }
+  Get-Item -LiteralPath $folder
+}
+
+# A folder that was uploaded by a build often holds one installer or archive, and not the app itself.
+function Find-Download($folder) {
+  $files = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
+  if ($files | Where-Object Extension -In '.dll', '.asar') { return }
+  $found = @($files | Where-Object { $_.Extension -in '.msi', '.zip', '.7z' -or $_.Extension -eq '.exe' -and (Get-Kind $_) })
+  if ($found.Count -gt 1) { Stop-Test "The folder holds several downloads: $(($found | Select-Object -First 5 | ForEach-Object Name) -join ', '). Set path to one of them, for example $((Resolve-Path -Relative -LiteralPath $found[0].FullName) -replace '\\', '/')." }
+  $found
 }
 
 function Find-App($folder, $quiet) {
@@ -301,13 +320,17 @@ try {
   if ($found.Count -ne 1) { Stop-Test "Expected one file or folder at '$path', and found $($found.Count). Check the path, and that the build ran first." }
   $target = $found[0]
   Say "Testing: $($target.Name)"
-  $kind = if ($target.PSIsContainer -or $target.Extension -eq '.zip') { '' } else { Get-Kind $target }
+  for ($layer = 0; $layer -lt 3; $layer++) {
+    if ($target.Extension -in '.zip', '.7z' -and !$target.PSIsContainer) { $target = Expand-Download $target }
+    if (!$target.PSIsContainer -or !($inside = Find-Download $target.FullName)) { break }
+    $target = $inside; Say "Found inside: $($target.Name)"
+  }
+  $kind = if (!$target.PSIsContainer) { Get-Kind $target }
   $app = if ($target.PSIsContainer) { Find-App $target.FullName }
-  elseif ($target.Extension -eq '.zip') { $unpacked = Join-Path $env:RUNNER_TEMP "portwright-app-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; Expand-Archive -LiteralPath $target.FullName $unpacked; Find-App $unpacked }
   elseif ($kind -eq 'nsis' -and !(Setting 'INSTALL_ARGUMENTS') -and $target.Name -match '(?i)portable' -and $target.Name -notmatch '(?i)\.paf\.') { $portable = $true; $target.FullName }
   elseif ($kind -or (Setting 'INSTALL_ARGUMENTS') -or $target.BaseName -match '(?i)set-?up|install') { Install-App $target $kind }
   elseif ($target.Extension -eq '.exe') { $target.FullName }
-  else { Stop-Test 'Pass an installer (EXE or MSI), a ZIP, an app folder or one EXE.' }
+  else { Stop-Test 'Pass an installer (EXE or MSI), a ZIP or 7z file, an app folder or one EXE.' }
   Say "App: $app"
   Output 'app' $app
   if (!$portable) { Test-Files $app }

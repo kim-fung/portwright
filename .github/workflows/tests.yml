@@ -114,6 +114,8 @@ jobs:
           Copy-Item ../apps/good ../apps/no-code -Recurse
           Remove-Item ../apps/no-code/Demo.dll
           Compress-Archive ../apps/good/* ../apps/good.zip
+          Set-Content ../data.txt 'Files of the app'
+          Compress-Archive ../data.txt ../apps/good/data.zip
       - name: Works
         id: good
         uses: ./smoke

@@ -46,13 +46,14 @@ $setup_name = '(?i)(?<![a-z])(set-?up|install(er)?)(?![a-z])'
 function Close-Setup { Get-Process StartMenuExperienceHost, WWAHost, UserOOBEBroker, WebExperienceHostApp, CloudExperienceHost* -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore }
 
 # The program that a portable app unpacked and started, if there is one.
-function Get-Unpacked($id, $open) {
-  foreach ($window in $open | Sort-Object { $_[2] * $_[3] } -Descending) {
-    if ($window[5] -eq $id) { continue }
-    $path = try { (Get-Process -Id $window[5]).Path } catch { }
+function Get-Unpacked($id, $processes) {
+  foreach ($process in $processes) {
+    if ($process -eq $id) { continue }
+    $path = try { (Get-Process -Id $process).Path } catch { }
     if ($path -like '*.exe' -and $path -match '(?i)\\Te?mp\\' -and (Split-Path $path -Leaf) -notmatch $helper) { return $path }
   }
 }
+function Get-Owners($windows) { @($windows | Where-Object { $_ } | Sort-Object { $_[2] * $_[3] } -Descending | ForEach-Object { $_[5] }) }
 
 function Install-App($file, $kind, $try = 0) {
   $given = Setting 'INSTALL_ARGUMENTS'
@@ -73,7 +74,7 @@ function Install-App($file, $kind, $try = 0) {
   while (!$setup.WaitForExit(5000)) {
     $family = @(Get-Family $setup.Id); $open = [PortwrightWindows]::List([int[]]$family)
     # A portable app unpacks itself and shows its own window. An installer that was told to be quiet doesn't.
-    $inner = if (!$given -and $kind -eq 'nsis') { Get-Unpacked $setup.Id $open }
+    $inner = if (!$given -and $kind -eq 'nsis') { Get-Unpacked $setup.Id (Get-Owners $open) }
     $seen = if ($inner) { $seen + 1 } else { 0 }
     if ($seen -ge 3) { Stop-Process -Id $family -Force -ErrorAction Ignore; Start-Sleep 3; Say 'Portable: this file starts the app without installing it.'; $script:portable = $true; return $file.FullName }
     if ((Get-Date) -gt $end) {
@@ -128,9 +129,18 @@ function Expand-Download($file) {
 
 # A folder that was uploaded by a build often holds one installer or archive, and not the app itself.
 function Find-Download($folder) {
-  $files = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
+  $named = Setting 'MAIN'
+  $all = @(Get-ChildItem -LiteralPath $folder -Recurse -File)
+  if ($named -and ($all | Where-Object Name -EQ (Split-Path $named -Leaf))) { return }
+  # An installer often lies beside the unpacked app, so the top folder decides when it has anything to choose from.
+  $top = @(Get-ChildItem -LiteralPath $folder -File)
+  $files = if ($top | Where-Object Extension -In '.exe', '.msi', '.zip', '.7z') { $top } else { $all }
   if ($files | Where-Object Extension -In '.dll', '.asar') { return }
-  $found = @($files | Where-Object { $_.Extension -in '.msi', '.zip', '.7z' -or ($_.Extension -eq '.exe' -and ((Get-Kind $_) -or $_.BaseName -match $setup_name)) })
+  $programs = @($files | Where-Object { $_.Extension -eq '.exe' -and $_.Name -notmatch '(?i)^unins' })
+  $setups = @($programs | Where-Object { $_.BaseName -match $setup_name -or (Get-Kind $_) })
+  # A program that is no installer is the app, and the other files belong to it.
+  if ($programs | Where-Object { $_ -notin $setups -and $_.Name -notmatch $helper }) { return }
+  $found = @($setups) + @($files | Where-Object Extension -In '.msi', '.zip', '.7z')
   $installers = @($found | Where-Object Extension -NotIn '.zip', '.7z')
   # The same app is often there as an installer and as an archive. The installer has more that can go wrong.
   if ($found.Count -gt 1 -and $installers.Count -eq 1) { Say "Note: only the installer is tested. Also there: $(($found | Where-Object FullName -NE $installers[0].FullName | Select-Object -First 5 | ForEach-Object Name) -join ', ')."; $found = $installers }
@@ -142,6 +152,7 @@ function Find-App($folder, $quiet) {
   $named = Setting 'MAIN'
   $all = @(Get-ChildItem -LiteralPath $folder -Filter *.exe -Recurse -File -ErrorAction Ignore)
   if ($named) { $all = @($all | Where-Object { $_.Name -eq $named -or $_.FullName -like "*\$($named -replace '/', '\')" }) } else { $all = @($all | Where-Object Name -notmatch $helper) }
+  if (!$named) { $apps = @($all | Where-Object { $_.BaseName -notmatch $setup_name }); if ($apps) { $all = $apps } }
   if (!$all) { if ($quiet) { return }; Stop-Test "No app was found in $folder$(if ($named) { " with the name $named" })." }
   $depth = ($all | ForEach-Object { $_.FullName.Split('\').Count } | Measure-Object -Minimum).Minimum
   $top = @($all | Where-Object { $_.FullName.Split('\').Count -eq $depth })
@@ -306,13 +317,14 @@ function Start-App($app) {
       if (!$script:mismatch -and $main -and $window[0] -eq $main[0] -and $kind -and $wrong[(Setting 'EXPECT')] -contains $kind) { $script:problems.Add("The window belongs to $owner, which runs as $kind and not as $(Setting 'EXPECT').") }
       if ($window[4] -eq '#32770') {
         $text = Read-Window $window
-        if ("$($window[1])" -match '(?i)error|exception|failed|unhandled' -or $text -match '(?i)(uncaught|unhandled) exception|fatal error') { $script:problems.Add("$name shows an error message$(if ($text) { ": $(Limit $text)" } else { '. See the pictures' }).") }
+        if ($text) { Say "Message: $(Limit $text)" }
+        if ("$($window[1])" -match '(?i)error|exception|failed|unhandled' -or $text -match '(?i)(uncaught|unhandled) exception|fatal error|failed to (load|start|open|create|initiali[sz]e)|cannot find|unable to start|0xc0000|not a valid win32') { $script:problems.Add("$name shows an error message$(if ($text) { ": $(Limit $text)" } else { '. See the pictures' }).") }
       }
     }
     if ($wanted -and !$windows) { $script:problems.Add("$name is running, but shows no window. Set window to false if that is right.") }
     if (!$script:mismatch -and !$wanted -and !$script:portable -and $machine -and $wrong[(Setting 'EXPECT')] -contains $machine) { $script:problems.Add("$name runs as $machine and not as $(Setting 'EXPECT').") }
     if ($script:portable) {
-      $inner = Get-Unpacked $process.Id $windows
+      $inner = Get-Unpacked $process.Id (@(Get-Owners $windows) + $family)
       if ($inner) { Say "Unpacked: $(Split-Path $inner -Leaf)"; Test-Files $inner } else { $script:problems.Add("$name is running, but the app that it unpacks was not found.") }
     }
     if ($crashes) { $script:problems.Add("Windows recorded a crash of $name. See crash.txt.") }

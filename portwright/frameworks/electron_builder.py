@@ -270,10 +270,16 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
         raise ValueError('Expected plain YAML win and nsis mappings without aliases or inheritance.')
     if re.search(r'^nsis:', text, re.M) and not re.search(r'^nsis: *\n  \S', text, re.M):
         raise ValueError('Expected a two-space indented nsis mapping.')
-    if sum(bool(re.fullmatch(r'  target: *', line)) for _, line in block) != 1:
-        raise ValueError('Expected a simple Windows target list.')
     lines = text.split("\n")
     changed, before = False, ""
+    options = [line for _, line in block[1:] if line.strip() and not line.lstrip().startswith('#')]
+    if (re.fullmatch(r'win: *(#.*)?', block[0][1]) and options and min(len(line) - len(line.lstrip()) for line in options) == 2
+            and not any(re.match(r"""\s*["']?target["']?\s*:""", line) for line in options)):
+        # electron-builder makes an NSIS installer when nothing else is asked for.
+        lines[block[0][0] - 1] += "\n  target:\n    - target: nsis\n      arch: [x64, arm64]"
+        block, changed = [], True
+    elif sum(bool(re.fullmatch(r'  target: *', line)) for _, line in block) != 1:
+        raise ValueError('Expected a simple Windows target list.')
     for position, (number, line) in enumerate(block):
         match = re.match(r"(\s*)-\s*(?:target:\s*)?[\"']?nsis[\"']?\s*$", line)
         if not match:
@@ -599,6 +605,19 @@ def _ignored(commands, candidates, chosen) -> str | None:
     return None
 
 
+def _other_kinds(commands, candidates, chosen) -> str | None:
+    """The command, when every one for these settings names other kinds of packages than the default installer."""
+    found = []
+    for path, options in commands or ():
+        folder = re.search(r"\s--dir\b", options)
+        # A command that only tries out the app says nothing about the release.
+        if folder and not re.search(r"\s--win(dows)?\b", options) or not (_used([(path, options)], candidates) or set()) & {chosen, "" if chosen in _default(list(candidates)) else chosen}:
+            continue
+        named = re.search(r"""\s(?:--win(?:dows)?|-[mlo]*w[mlo]*)[= ]+["']?((?:[a-z][\w:]*(?:\s+|(?=["'])|$))+)""", options, re.I)
+        found.append(f"electron-builder{options.rstrip()[:70]}" if folder or named and not re.search(r"\bnsis\b", named[1]) else None)
+    return next((line for line in found if "arm64" in line), found[0]) if found and all(found) else None
+
+
 def _shared_native(before, report) -> str | None:
     """With npmRebuild off, one build gives both processors the same copy of a native package."""
     native = [name for item in report["technologies"] if item["id"] == "electron" for name in item["native"] if name in KNOWN_NATIVE]
@@ -644,6 +663,10 @@ def suggest(source, files, report) -> dict:
         before, name = candidates[path], path.rsplit("/", 1)[-1]
         is_script = re.search(r"\.([cm]?js|ts)$", name)
         try:
+            other = _other_kinds(commands, candidates, path)
+            if other and not re.search(r"""\btarget["']?\s*:""", "\n".join(line for _, line in windows_block(path, before))):
+                raise ValueError(f"The file names no kind of package, and `{other}` doesn't make an NSIS installer. "
+                                 + ("That command already builds for Arm64. Run it for the release too." if "arm64" in other else "Run that command for the release with `--arm64` too."))
             if 'buildUniversalInstaller' in before:
                 raise ValueError('Existing buildUniversalInstaller policy; review installer names and updates manually.')
             after, reason = (_package_json(before, versions) if name == "package.json"

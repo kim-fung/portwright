@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. A lock file that can't be read is named in the report.
+- `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer. It stops when the build commands ask for something else.
 
 ## 0.11.0
 

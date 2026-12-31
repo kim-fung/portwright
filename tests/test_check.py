@@ -120,7 +120,8 @@ class CheckTests(unittest.TestCase):
 
     def test_ambiguous_yaml_refused(self):
         self.write('package.json', manifest())
-        for value in ('win:\n  files:\n    - nsis', 'win:\n  target:\n    - target: nsis\n      arch: *arches',
+        for value in ('win:\n  files:\n    - nsis\n  target: portable', 'win:\n  target:\n    - target: nsis\n      arch: *arches',
+                      'win: {icon: a.ico}', 'win:\n    icon: a.ico', 'win:\n  "target": [nsis]\n  icon: a.ico',
                       'win:\n  target:\n    - nsis\nnsis: {oneClick: true}',
                       'win:\n  target:\n    - target: nsis\n      # keep\n      arch: [arm64]'):
             self.write('electron-builder.yml', value)
@@ -367,6 +368,20 @@ class CheckTests(unittest.TestCase):
                 self.assertIn("+    buildUniversalInstaller: false,", result["diff"])
                 self.assertIn(" module.exports", result["diff"])
 
+    def test_suggest_adds_the_default_installer_to_yaml(self):
+        self.write("electron-builder.yml", "win: # Windows\n  # the name of the exe\n  executableName: sample\n  files:\n    - nsis\nnsis:\n  artifactName: ${name}-${version}-setup.${ext}\n")
+        for command in ("electron-builder --win", "electron-builder --win --publish always", "electron-builder --win nsis", "electron-builder --dir"):
+            with self.subTest(command=command):
+                self.write("package.json", manifest(scripts={"dist": command}))
+                self.assertEqual(self.applied("electron-builder.yml", keep=False).split("  # the name")[0], "win: # Windows\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")
+        self.assertIn("no ${arch}", suggest(str(self.root))["combined_reason"])
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win portable", "try": "electron-builder --win --dir"}))
+        with self.assertRaisesRegex(ValueError, "doesn't make an NSIS installer. Run that command"):
+            suggest(str(self.root))
+        self.write("package.json", manifest(scripts={"x64": "electron-builder --win --x64 --dir", "arm64": "electron-builder --win --arm64 --dir"}))
+        with self.assertRaisesRegex(ValueError, "already builds for Arm64"):
+            suggest(str(self.root))
+
     def test_suggest_keeps_an_existing_combined_installer(self):
         target = [{"target": "nsis", "arch": ["x64", "ia32"]}]
         cases = {
@@ -383,11 +398,14 @@ class CheckTests(unittest.TestCase):
                 self.assertNotIn("buildUniversalInstaller", result["diff"])
                 (self.root / name).unlink()
 
-    def applied(self, name: str) -> str:
+    def applied(self, name: str, keep: bool = True) -> str:
         """The file after `suggest`, applied with Git."""
-        diff = suggest(str(self.root))["diff"]
+        diff, before = suggest(str(self.root))["diff"], (self.root / name).read_bytes()
         subprocess.run(["git", "apply", "-"], cwd=self.root, input=diff.encode("utf-8"), check=True, capture_output=True)
-        return (self.root / name).read_text(encoding="utf-8")
+        after = (self.root / name).read_text(encoding="utf-8")
+        if not keep:
+            (self.root / name).write_bytes(before)
+        return after
 
     def test_suggest_json_keeps_layout_and_comments(self):
         self.write("package.json", manifest())

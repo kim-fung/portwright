@@ -9,6 +9,9 @@ from .electron import BUILDER_CONFIG, KNOWN_NATIVE, UPDATERS, custom_updaters, w
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
 EXECUTABLE = re.compile(r"""(?<![\w./@-])electron-builder(?:@[\w.^~-]+)?(?![\w./@:-])(?!["']\s*:)((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)""")
+# Documentation, tests, the app itself and files that hold no text can't start a build.
+NO_BUILD_FILE = re.compile(r"(^|/)(src|tests?|__tests__|docs?|node_modules|vendor|locales?|i18n)/|(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|changelog|license|readme)$"
+                           r"|\.(md|mdx|rst|txt|html?|s?css|less|vue|svelte|[jt]sx|(test|spec|d)\.[cm]?[jt]s|map|svg|png|jpe?g|gif|webp|ico|icns|bmp|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|zip|7z|gz|exe|dll|node|wasm|pdf|db|sqlite|bin|so|dylib)$", re.I)
 BUILD_SERVICE = re.compile(r"^\.github/.+\.ya?ml$|(^|/)(\.?appveyor\.ya?ml|\.gitlab-ci\.yml|azure-pipelines[\w.-]*\.ya?ml|makefile|justfile|taskfile\.ya?ml)$|^\.circleci/", re.I)
 # A settings file for another edition than the one that most people download.
 VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
@@ -506,8 +509,17 @@ def _build_files(source, files, several) -> dict[str, str]:
     return texts
 
 
-def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | None, str]:
-    """What build commands for Windows pass to electron-builder, as (file, options), and all other text of the build files.
+def _mentions(source, files, read, rest, names) -> bool:
+    """True when something that isn't read as a command names another settings file, or puts such a name together."""
+    search = re.compile(rf"(?<![\w-])({'|'.join(map(re.escape, names))})|electron-builder[.-](\$|%|[\"'`]\s*\+)")
+    if search.search(rest):
+        return True
+    return any(search.search("\n".join(line for line in source.read(path).splitlines() if not re.match(r"\s*(#|//|\*|/\*)", line))) for path in files
+               if path not in read and not BUILDER_CONFIG.search(path) and not NO_BUILD_FILE.search(path) and source.sizes.get(path, 0) < 500_000)
+
+
+def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | None, str, set[str]]:
+    """What build commands for Windows pass to electron-builder, as (file, options), all other text of the build files, and which files those are.
 
     The commands are None when a script of the project starts electron-builder by itself."""
     texts, scripts, found, rest = _build_files(source, files, several), {}, [], []
@@ -539,7 +551,7 @@ def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | Non
         if re.search(r"\s(--(mac(os)?|linux)|-[mlo]+)\b", options) and not re.search(r"\s(--win(dows)?|-[mlo]*w[mlo]*)\b", options):
             continue
         result.append((path, options))
-    return result if clear else None, "\n".join(rest)
+    return result if clear else None, "\n".join(rest), set(texts)
 
 
 def _used(commands, candidates) -> set[str] | None:
@@ -559,7 +571,7 @@ def _used(commands, candidates) -> set[str] | None:
     return found if commands is not None else None
 
 
-def _choose(commands, rest, candidates: dict[str, str]) -> list[str]:
+def _choose(commands, candidates: dict[str, str]) -> list[str]:
     """Leave out files that can't be the one that builds the installer for the release."""
     paths = [path for path, text in candidates.items() if not _other_kind(path, text)] or list(candidates)
     if len({path.rpartition("/")[0] for path in paths}) > 1:
@@ -574,11 +586,7 @@ def _choose(commands, rest, candidates: dict[str, str]) -> list[str]:
     variants = all(VARIANT.search(path.rsplit("/", 1)[-1]) for path in paths if path not in default)
     if used and "" in used and len(default) == 1 and variants and used <= {"", *candidates}:
         return default
-    if len(chosen) == 1 and len(used) == 1:
-        # Something that isn't read as a command can still use another file, such as a script or an action.
-        names = [path.rsplit("/", 1)[-1] for path in paths if path not in chosen and not path.endswith("package.json")]
-        return paths if any(re.search(rf"(?<![\w-]){re.escape(name)}", rest) for name in names) else chosen
-    return paths
+    return chosen if len(chosen) == 1 and len(used) == 1 else paths
 
 
 def _default(paths) -> list[str]:
@@ -631,8 +639,13 @@ def suggest(source, files, report) -> dict:
         elif not windows_block(path, before):
             continue
         candidates[path] = before
-    commands, rest = _commands(source, files, len(candidates) > 1) if candidates else (None, "")
-    chosen = _choose(commands, rest, candidates) if len(candidates) > 1 else list(candidates)
+    commands, rest, read = _commands(source, files, len(candidates) > 1) if candidates else (None, "", set())
+    chosen = list(candidates)
+    if len(candidates) > 1:
+        chosen = _choose(commands, candidates)
+        others = [path.rsplit("/", 1)[-1] for path in candidates if path not in chosen and not path.endswith("package.json")]
+        if len(chosen) == 1 and others and _mentions(source, files, read, rest, others):
+            chosen = list(candidates)
     if len(chosen) > 1:
         raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(chosen))
     for path in chosen:

@@ -160,6 +160,19 @@ class ForgeTests(unittest.TestCase):
                 self.assertEqual(result["path"], ".github/workflows/release.yml")
                 self.assertIn("publishes the release", steps)
 
+    def test_a_test_or_a_library_is_no_release(self):
+        self.package(**{"make": "electron-forge make", "publish": "electron-forge publish", "test:e2e": "npm run make && playwright test"})
+        self.write(".github/workflows/a.yml", JOB.replace("  windows:", "  e2e:").replace("npm run release", "npm run test:e2e").replace("name: windows", "name: traces"))
+        self.assertEqual(self.result(JOB.replace("npm run release", "npm run publish"))[0]["path"], ".github/workflows/release.yml")
+        (self.root / ".github/workflows/a.yml").unlink()
+        for command in ("npm publish", "yarn publish", "pnpm publish --access public"):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, "found no GitHub Actions job"):
+                self.result(JOB.replace("npm run release", command).replace("out/make/squirrel.windows/x64/*", "library.tgz"))
+
+    def test_odd_package_settings(self):
+        self.write("package.json", json.dumps({"devDependencies": {"electron": "45.0.0", "@electron-forge/cli": "7.11.0"}, "config": ["x"], "scripts": {"release": "electron-forge make"}}))
+        self.assertIn("windows-11-arm", self.result(JOB)[0]["diff"])
+
     def test_a_build_for_both_processors_is_left_alone(self):
         self.write(".github/workflows/release.yml", MATRIX.replace("--arch=${{ matrix.arch }}", "--arch=x64,arm64"))
         with self.assertRaisesRegex(ValueError, "already asks for x64 and Arm64"):

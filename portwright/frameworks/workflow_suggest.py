@@ -591,10 +591,10 @@ def _candidates(source, files, builds=None, publishes=None):
                 reasons.append(f"The job {name} in {path} only builds and runs tests, so a copy wouldn't give you an Arm64 app.")
                 continue
             if saves or MAKES.search(title) and not TRIES.search(title):
-                found.append(((saves, not TRIES.search(title), "plugin" not in title.lower(), bool(re.search(r"release|publish|deploy|package|dist|installer", title, re.I)), how == "job", len(block)), path, lines, name, first, last, how))
+                found.append(((bool(publishes and publishes.search(text)), saves, not TRIES.search(title), "plugin" not in title.lower(), bool(re.search(r"release|publish|deploy|package|dist|installer", title, re.I)), how == "job", len(block)), path, lines, name, first, last, how))
     # A job that waits for another Windows job packs what that one built.
     first = [item for item in found if not any(_waits(item[2][item[4]:item[5]], other[3]) for other in found if other[1] == item[1] and other[3] != item[3])]
-    return [item[1:] for item in sorted(found, key=lambda item: (item[0][0], item in first, *item[0][1:]), reverse=True)], reasons
+    return [item[1:] for item in sorted(found, key=lambda item: (*item[0][:2], item in first, *item[0][2:]), reverse=True)], reasons
 
 
 def _only_packs(block, text):

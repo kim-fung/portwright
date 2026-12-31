@@ -464,7 +464,10 @@ class CheckTests(unittest.TestCase):
                            (step, "jobs:\n  a:\n    steps:\n      - uses: samuelmeuli/action-electron-builder@v1\n        with:\n          args: --config electron-builder.release.yml\n"),
                            (".github/actions/build/action.yml", "runs:\n  steps:\n    - run: npx electron-builder --config electron-builder.release.yml\n"),
                            ("appveyor.yml", "build_script:\n  - npx electron-builder --config electron-builder.release.yml\n"), ("Makefile", "dist:\n\tnpx electron-builder -c electron-builder.release.yml\n"),
-                           ("scripts/anything.js", "execSync('npx electron-builder --win --config electron-builder.release.yml');\n")):
+                           ("scripts/anything.js", "execSync('npx electron-builder --win --config electron-builder.release.yml');\n"),
+                           ("scripts/release.js", "execSync(`npx electron-builder --win --config electron-builder.${channel}.yml`);\n"),
+                           *((path, "npx electron-builder --win --config electron-builder.release.yml\n") for path in
+                             (".travis.yml", "Jenkinsfile", "bitbucket-pipelines.yml", "gulpfile.js", "project.json", ".releaserc.json", "build/release.js", "installer/make.js"))):
             with self.subTest(path=path, text=text):
                 (self.root / step).unlink(missing_ok=True)
                 self.write(path, text)
@@ -484,6 +487,18 @@ class CheckTests(unittest.TestCase):
             suggest(str(self.root))
         self.write("package.json", manifest(scripts={"dist": "electron-builder --win --config electron-builder.win7.yml"}))
         self.assertEqual(suggest(str(self.root))["path"], "electron-builder.win7.yml")
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win"}))
+        for other, text in (("electron-builder.win7.yml", "win:\n  target:\n    - msi\n"), ("electron-builder.beta.yml", "win:\n  target:\n    - nsis\n")):
+            with self.subTest(other=other):
+                (self.root / "electron-builder.win7.yml").unlink(missing_ok=True)
+                self.write("electron-builder.yml", "win:\n  target:\n    - nsis\n")
+                self.write(other, text)
+                self.write("package.json", manifest(scripts={"dist": "electron-builder --win", "other": f"electron-builder --win --config {other}"}))
+                self.assertEqual(suggest(str(self.root))["path"], "electron-builder.yml")
+                self.write("scripts/release.js", f"run('electron-builder --config {other}');\n")
+                with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+                    suggest(str(self.root))
+                (self.root / "scripts/release.js").unlink()
 
     def test_suggest_warns_when_a_command_names_the_installer(self):
         self.write("electron-builder.yml", "win:\n  target:\n    - nsis\n")

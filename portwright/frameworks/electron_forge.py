@@ -46,7 +46,8 @@ def _settings(source, files) -> tuple[dict[str, str], dict[str, str]]:
                 manifest = json.loads(source.read(path))
             except json.JSONDecodeError:
                 continue
-            forge = ((manifest.get("config") if isinstance(manifest, dict) else None) or {}).get("forge")
+            settings = manifest.get("config") if isinstance(manifest, dict) else None
+            forge = settings.get("forge") if isinstance(settings, dict) else None
             if isinstance(forge, dict):
                 found[path] = json.dumps(forge, indent=2)
     for path, text in found.items():
@@ -75,8 +76,12 @@ def _runs(scripts, verbs) -> re.Pattern:
     pattern = rf"\belectron-forge ({verbs})\b"
     names = set()
     while True:
-        search = re.compile(pattern + (rf"|\b(?:npm|yarn|pnpm|bun)\b[^\n&|;]*?\s(?:{'|'.join(map(re.escape, sorted(names)))})(?![\w:.-])" if names else ""))
-        more = {name for name, (_, command) in scripts.items() if search.search(command)} - names
+        every = "|".join(map(re.escape, sorted(names)))
+        # Without `run`, `publish` sends a package to npm.
+        short = "|".join(map(re.escape, sorted(names - {"publish"})))
+        search = re.compile(pattern + (rf"|(?:\b(?:npm|yarn|pnpm|bun)\b[^\n&|;]{{0,80}}?\s)?\brun(?:-script)?\s+(?:-\S+\s+)*(?:{every})(?![\w:.-])" if every else "")
+                            + (rf"|\b(?:yarn|pnpm|bun)\s+(?:workspace\s+\S+\s+|-\S+\s+(?:[\w@/.-]+\s+)?){{0,4}}(?:{short})(?![\w:.-])" if short else ""))
+        more = {name for name, (_, command) in scripts.items() if search.search(command) and not workflow_suggest.TRIES.search(name)} - names
         if not more:
             return search
         names |= more

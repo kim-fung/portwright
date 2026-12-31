@@ -1047,8 +1047,8 @@
    "about": "Uninstaller",
    "group": "Files and system",
    "stars": 23817,
-   "status": "none",
-   "reason": "No download is labelled Arm64. We opened BCUninstaller_6.3.0_net8.0-windows10.0.18362.0.zip, and the program in it is x64. We could not look inside BCUninstaller_6.3.0_setup.exe.",
+   "status": "unclear",
+   "reason": "BCUninstaller_6.3.0_net8.0-windows10.0.18362.0.zip does not say which processors it is for, and we could not look inside it.",
    "version": "v6.3",
    "link": "https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/releases/tag/v6.3",
    "date": "2026-09-07",
@@ -1640,6 +1640,11 @@
    "about": "Video downloader",
    "group": "Photo, video and audio",
    "stars": 10947,
+   "answer": {
+    "version": "v4.3.0",
+    "status": "none",
+    "reason": "Version 4.0.0 had an Arm64 download, but the newer versions don't."
+   },
    "status": "none",
    "reason": "No download is labelled Arm64. We opened YTDownloader_Win.zip, and the program in it is x64. We could not look inside YTDownloader_Win.msi.",
    "version": "v4.3.0",
@@ -1863,7 +1868,7 @@
    "stars": 7433,
    "report": "https://github.com/dbgate/dbgate/issues/1688",
    "status": "problem",
-   "reason": "The Arm64 installer finishes without installing the app.",
+   "reason": "The Arm64 installer finishes without installing the app. The Arm64 ZIP does contain the app.",
    "version": "v7.4.0",
    "link": "https://github.com/dbgate/dbgate/releases/tag/v7.4.0",
    "date": "2026-12-17",
@@ -2174,6 +2179,11 @@
    "about": "File manager",
    "group": "Files and system",
    "stars": 3378,
+   "answer": {
+    "version": "version-1.4.0",
+    "status": "none",
+    "reason": "Version 1.4.0 has none, but the development build on its website does: explorerplusplus.com/download"
+   },
    "status": "none",
    "reason": "No download is labelled Arm64. We opened explorerpp_x64.zip, and the program in it is x64.",
    "version": "version-1.4.0",
@@ -2318,10 +2328,10 @@
    "group": "Games",
    "stars": 2272,
    "status": "none",
-   "reason": "No download is labelled Arm64. We opened sameboy_winsdl_v0.15.8.zip, and the program in it is x86.",
-   "version": "v0.15.8",
-   "link": "https://github.com/LIJI32/SameBoy/releases/tag/v0.15.8",
-   "date": "2022-11-06",
+   "reason": "No download is labelled Arm64. We opened sameboy_winsdl_v1.0.5.zip, and the program in it is x64.",
+   "version": "v1.0.5",
+   "link": "https://github.com/LIJI32/SameBoy/releases/tag/v1.0.5",
+   "date": "2026-11-02",
    "checked": "2026-12-31"
   },
   {

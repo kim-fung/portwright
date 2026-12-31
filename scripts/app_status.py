@@ -51,7 +51,8 @@ def judge(source, report):
     release = report['release']
     inside, installers = release['inside'], release['installers'] or []
     if any(item['state'] == 'leaves-out-app' for item in installers):
-        return 'problem', 'The Arm64 installer finishes without installing the app.'
+        other = ' The Arm64 ZIP does contain the app.' if inside and inside['certain'] and inside['arch'] in NATIVE and inside['file'].lower().endswith('.zip') else ''
+        return 'problem', f'The Arm64 installer finishes without installing the app.{other}'
     side = bool(inside and SIDE.search(inside['file']))
     if inside and inside['certain'] and inside['arch'] in NATIVE and not (side and any(not SIDE.search(name) for name in release['arm64'])):
         return 'native', f'We opened {inside["file"]}. The program in it is Arm64.'

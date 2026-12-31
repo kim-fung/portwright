@@ -35,11 +35,16 @@ def render(data, template):
     return template
 
 
+def answer(app, listed):
+    """What a person found out wins over the automatic answer, but only for the version it was about."""
+    given = listed.get('answer', {})
+    return given if given.get('version', app['version']) == app['version'] else {}
+
+
 def write(output, folder=ROOT / 'apps'):
     page = output / 'apps' / 'index.html'
     data, listed = (json.loads((folder / name).read_text(encoding='utf-8')) for name in ('status.json', 'list.json'))
     # The list can be newer. An app that was taken off it goes away at once.
     listed = {app['repo']: app for app in listed}
-    # An answer that a person gave wins over the automatic one.
-    data['apps'] = [{**app, **listed[app['repo']], **listed[app['repo']].get('answer', {})} for app in data['apps'] if app['repo'] in listed]
+    data['apps'] = [{**app, **listed[app['repo']], **answer(app, listed[app['repo']])} for app in data['apps'] if app['repo'] in listed]
     page.write_text(render(data, page.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')

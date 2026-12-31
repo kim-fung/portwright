@@ -16,11 +16,21 @@ A wrong answer is unfair to a project, so these rules apply:
 - **We tell the project first.** A problem with an Arm64 version is shown only when there is a public report about it.
 - **"Not sure" is a normal answer.** If an Arm64 download disappears, the page says this until a person has looked.
 
-To correct an automatic answer, add `"answer": {"status": "native", "reason": "..."}` to the app in `list.json`. It wins until it is removed.
+To correct an automatic answer, add `answer` to the app in `list.json`. With a `version`, it stops counting when a newer version is out:
+
+```json
+"answer": {"version": "v1.2.0", "status": "none", "reason": "Why, in one or two sentences."}
+```
 
 ## Add an app or fix an answer
 
-[Open an issue](https://github.com/kim-fung/portwright/issues/new?title=App%20status%3A%20), or add a line to `list.json`. An app needs a public GitHub repository with Windows downloads in its releases, and at least 1,000 stars. Is it your project, and do you want it off the list? Tell us, and we remove it.
+[Open an issue](https://github.com/kim-fung/portwright/issues/new?title=App%20status%3A%20), or add a line to `list.json`, with all five values:
+
+```json
+{"repo": "owner/name", "name": "My App", "about": "Notes", "group": "Writing and notes", "stars": 1200}
+```
+
+An app needs a public GitHub repository with Windows downloads in its releases, and at least 1,000 stars. Is it your project, and do you want it off the list? Tell us, and we remove it.
 
 To try it:
 

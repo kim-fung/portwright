@@ -189,11 +189,20 @@ class Page(unittest.TestCase):
         self.assertNotIn('<script>', page)
         self.assertNotIn('"><b>', page)
 
+    def test_answer_from_a_person_is_for_one_version(self):
+        given = {'version': 'v1', 'status': 'none', 'reason': 'r'}
+        self.assertEqual(given, app_page.answer({'version': 'v1'}, {'answer': given}))
+        self.assertEqual({}, app_page.answer({'version': 'v2'}, {'answer': given}))
+        self.assertEqual({'status': 'native'}, app_page.answer({'version': 'v2'}, {'answer': {'status': 'native'}}))
+        self.assertEqual({}, app_page.answer({'version': 'v2'}, {}))
+
     def test_published_answers(self):
         apps = json.loads((ROOT / 'apps' / 'list.json').read_text(encoding='utf-8'))
         data = json.loads((ROOT / 'apps' / 'status.json').read_text(encoding='utf-8'))
         self.assertEqual(len(apps), len({app['repo'].lower() for app in apps}))
         self.assertLessEqual({app['repo'] for app in data['apps']}, {app['repo'] for app in apps})
+        for app in apps:
+            self.assertLessEqual({'repo', 'name', 'about', 'group', 'stars'}, set(app), app['repo'])
         listed = {app['repo']: app for app in apps}
         data['apps'] = [{**app, **listed[app['repo']]} for app in data['apps']]
         for app in data['apps']:

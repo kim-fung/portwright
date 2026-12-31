@@ -17,6 +17,9 @@ Windows on Arm PCs run x64 apps through emulation. Many apps are only a build ta
 
 | Project | What happened |
 | --- | --- |
+| [Tai](https://github.com/woijfwefw/Tai/pull/462), a Tauri screen time app | Merged Arm64 builds, and released an Arm64 installer and portable ZIP the same day, in [version 2.13.0](https://github.com/woijfwefw/Tai/releases/tag/v2.13.0). |
+| [DISMTools](https://github.com/CodingWonders/DISMTools/pull/425), a .NET tool for Windows images | Merged one line that lets the same app run natively on Arm64 with Windows 11 24H2 or later. It isn't in a release yet. |
+| [WindowTabs](https://github.com/leafOfTree/WindowTabs/pull/279), a .NET app that adds tabs to windows | Merged one line that lets the same app run natively on Arm64 with Windows 11 24H2 or later. It isn't in a release yet. |
 | [OmniGet](https://github.com/tonhowtf/omniget/pull/588), a Tauri media downloader | Merged Arm64 builds of its Windows downloads. They come with its next release. |
 | [grepWin](https://github.com/stefankueng/grepWin/pull/634), a C++ search tool | Merged a native Arm64 build that needed no changes to the app's code. It isn't in a release yet. |
 | [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) in version 1.2.1. |

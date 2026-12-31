@@ -675,6 +675,12 @@ article :not(pre) > code {
   .results .steps {
     grid-template-columns: repeat(2, 1fr);
   }
+  .results .wide {
+    grid-column: 1 / -1;
+  }
+  .results .wide p {
+    max-width: none;
+  }
 }
 @media (max-width: 930px) {
   .hero,

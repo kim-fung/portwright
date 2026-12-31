@@ -34,6 +34,9 @@
       </p>
       <div class="tools" id="tools" hidden>
         <input id="search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off" />
+        <select id="group" aria-label="Kind of app">
+          <option value="">All kinds</option>{{GROUPS}}
+        </select>
         <div role="group" aria-label="Show">
           <button type="button" data-show="" aria-pressed="true">All <span>{{TOTAL}}</span></button>{{FILTERS}}
         </div>

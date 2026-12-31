@@ -19,15 +19,16 @@ def row(app):
     more = f' <a href="{text["report"]}">Read the report</a>' if app['status'] == 'problem' and app.get('report') else ''
     if started := app.get('started'):
         more += f' <a href="{html.escape(started["run"])}">Version {html.escape(started["version"])} started on an Arm64 machine</a>.'
-    return (f'<tr data-status="{app["status"]}"><th scope="row"><a href="https://github.com/{text["repo"]}">{text["name"]}</a><span>{text["about"]}</span></th>'
+    return (f'<tr data-status="{app["status"]}" data-group="{text["group"]}"><th scope="row"><a href="https://github.com/{text["repo"]}">{text["name"]}</a><span>{text["about"]}</span></th>'
             f'<td><span class="status {app["status"]}">{KINDS[app["status"]]}</span></td>'
             f'<td class="why">{text["reason"]}{more}<span><a href="{text["link"]}">{text["version"]}</a>, checked {day(app["checked"])}</span></td></tr>')
 
 
 def render(data, template):
-    apps = sorted(data['apps'], key=lambda app: app['name'].casefold())
+    apps = sorted(data['apps'], key=lambda app: (-app['stars'], app['name'].casefold()))
+    groups = sorted({app['group'] for app in apps})
     count = {kind: sum(app['status'] == kind for app in apps) for kind in KINDS}
-    values = {'TOTAL': len(apps), 'NATIVE': count['native'], 'DATE': day(data['checked']), 'ROWS': '\n'.join(map(row, apps)),
+    values = {'TOTAL': len(apps), 'NATIVE': count['native'], 'DATE': day(data['checked']), 'GROUPS': ''.join(f'<option>{html.escape(group)}</option>' for group in groups), 'ROWS': '\n'.join(map(row, apps)),
               'FILTERS': ''.join(f'<button type="button" data-show="{kind}" aria-pressed="false">{KINDS[kind]} <span>{count[kind]}</span></button>' for kind in KINDS if count[kind])}
     for name, value in values.items():
         template = template.replace('{{' + name + '}}', str(value))

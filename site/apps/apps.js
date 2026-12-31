@@ -1,13 +1,14 @@
 const rows = [...document.querySelectorAll('tbody tr')]
 const buttons = [...document.querySelectorAll('[data-show]')]
 const search = document.querySelector('#search')
+const group = document.querySelector('#group')
 let shown = ''
 
 function update() {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
   for (const row of rows) {
     const text = row.querySelector('th').textContent.toLowerCase()
-    row.hidden = (shown && row.dataset.status !== shown) || !words.every((word) => text.includes(word))
+    row.hidden = (shown && row.dataset.status !== shown) || (group.value && row.dataset.group !== group.value) || !words.every((word) => text.includes(word))
   }
   document.querySelector('#nothing').hidden = rows.some((row) => !row.hidden)
 }
@@ -20,5 +21,6 @@ for (const button of buttons) {
   })
 }
 search.addEventListener('input', update)
+group.addEventListener('change', update)
 document.querySelector('#tools').hidden = false
 update()

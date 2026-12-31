@@ -487,7 +487,8 @@ footer {
 .tools[hidden] {
   display: none;
 }
-.tools input {
+.tools input,
+.tools select {
   flex: 0 1 280px;
   min-width: 0;
   background: white;
@@ -496,6 +497,9 @@ footer {
   color: inherit;
   font: inherit;
   padding: 9px 16px;
+}
+.tools select {
+  flex: none;
 }
 .tools > div {
   display: flex;

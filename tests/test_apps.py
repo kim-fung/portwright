@@ -179,7 +179,7 @@ class Updates(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_text_from_a_release_is_escaped(self):
-        app = {'repo': 'a/b', 'name': 'b', 'about': 'x', **ANSWER, 'reason': '<script>.exe', 'version': '"><b>', 'checked': '2026-12-30'}
+        app = {'repo': 'a/b', 'name': 'b', 'about': 'x', 'group': 'AI', 'stars': 5, **ANSWER, 'reason': '<script>.exe', 'version': '"><b>', 'checked': '2026-12-30'}
         page = app_page.render({'checked': '2026-12-30', 'apps': [app]}, '{{TOTAL}} {{NATIVE}} {{DATE}} {{FILTERS}} {{ROWS}}')
         self.assertIn('30 December 2026', page)
         self.assertNotIn('<script>', page)
@@ -190,6 +190,8 @@ class Page(unittest.TestCase):
         data = json.loads((ROOT / 'apps' / 'status.json').read_text(encoding='utf-8'))
         self.assertEqual(len(apps), len({app['repo'].lower() for app in apps}))
         self.assertLessEqual({app['repo'] for app in data['apps']}, {app['repo'] for app in apps})
+        listed = {app['repo']: app for app in apps}
+        data['apps'] = [{**app, **listed[app['repo']]} for app in data['apps']]
         for app in data['apps']:
             self.assertTrue(app['status'] != 'problem' or app.get('report'), app['repo'])
             self.assertTrue(app['link'].startswith('https://github.com/'), app['link'])

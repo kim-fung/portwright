@@ -151,6 +151,9 @@ def _electron_packages(source, files: list[str]) -> tuple[list[str], set[str], l
         dependencies = {**(manifest.get("dependencies") or {}), **(manifest.get("devDependencies") or {})}
         if "electron" not in dependencies and not {"electron-builder", "@electron-forge/cli"} & set(dependencies):
             continue
+        if "electron" not in dependencies and re.search(r"(^|/)(scripts?|ci|packaging)/", path):
+            # A build script that uses a tool from Electron, without an app.
+            continue
         packages.append(path)
         tools.update(label for package, label in (
             ("electron-builder", "electron-builder"), ("@electron-forge/cli", "Electron Forge"),

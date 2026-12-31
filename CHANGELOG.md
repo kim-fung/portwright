@@ -7,6 +7,9 @@
 - `suggest` changes `electron-builder` files in JavaScript and TypeScript that also hold comments, functions or computed values, or that take settings from another file of the project. It never runs them. When the Windows settings themselves are worked out by code, it stops and names that code.
 - `suggest` says when a workflow takes the first `.exe` that it finds, because that can now be the Arm64 one.
 - Scripts with the same name in two packages are no longer mixed up when `suggest` looks for the settings file of the release.
+- When `suggest` finds nothing to change, it says what it found and what to do: a job that takes its machines from a list elsewhere, an action or another service that builds the app, a build on Linux, Electron Packager, or settings that make no installer.
+- With several electron-builder settings, `--app` chooses the ones in that folder. A file that only extends another one no longer counts as a choice.
+- `suggest` stops when a build command also asks for 32-bit PCs with `--ia32`. A list of processors in the settings would have dropped that version.
 
 ## 0.11.0
 

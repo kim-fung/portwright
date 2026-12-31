@@ -592,6 +592,36 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'already builds'):
             suggest(str(self.root))
 
+    def test_says_what_to_do_when_there_is_nothing_to_copy(self):
+        linux = 'jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: '
+        for files, expected in (
+            ({}, 'No workflow builds the app for Windows'),
+            ({'a.yml': linux + 'make\n'}, 'No workflow here builds the app for Windows. Add a job on `windows-11-arm`'),
+            ({'a.yml': linux + 'make\n', 'tools/deploy-win.bat': 'nmake\n', 'tools/test-windows.ps1': 'x\n'}, 'tools/deploy-win.bat may show the steps'),
+            ({'a.yml': linux + 'make\n', '.appveyor.yml': 'build_script: make\n'}, '.appveyor.yml builds the Windows app, on another service'),
+            ({'a.yml': linux + 'make\n', '.gitlab-ci.yml': 'script: make\n'}, 'No workflow here'),
+            ({'a.yml': linux + 'garden pynsist\n'}, 'The job build in .github/workflows/a.yml builds the Windows app on another system, with `pynsist`'),
+            ({'a.yml': linux + 'x86_64-w64-mingw32-gcc main.c\n'}, 'llvm-mingw can build for it'),
+            ({'a.yml': linux.replace('ubuntu-latest', '${{ matrix.os }}\n    strategy:\n      matrix: ${{ fromJSON(needs.pick.outputs.list) }}') + 'cmake --build . # windows\n      - if: runner.os == \'Windows\'\n        run: ./sign.ps1\n',
+              'scripts/pick.py': '# windows-latest\nLIST = {"x64": "windows-latest"}\n'}, 'The job build in .github/workflows/a.yml takes its machines from `fromJSON\\(needs.pick.outputs.list\\)`. Add `windows-11-arm` next to the Windows machine in scripts/pick.py, line 2'),
+            ({'a.yml': 'jobs:\n  build:\n    uses: some/where/.github/workflows/ci.yml@main\n    with:\n      test_matrix: |\n        { "os": ["windows-2022"] }\n', '.github/actions/publish/action.yml': 'runs:\n  steps:\n    - run: cmake --build .\n'},
+             '.github/actions/publish/action.yml builds the app, on machines that a workflow chooses. Add `windows-11-arm` next to the Windows machine in .github/workflows/a.yml, line 6'),
+        ):
+            with self.subTest(expected=expected):
+                paths = [name if '/' in name or name.startswith('.') else f'.github/workflows/{name}' for name in files]
+                for path, text in zip(paths, files.values()):
+                    self.write(path, text)
+                with self.assertRaisesRegex(ValueError, expected):
+                    suggest(str(self.root))
+                for path in paths:
+                    (self.root / path).unlink()
+
+    def test_a_job_for_one_part_is_no_model_for_the_app(self):
+        self.write('.github/workflows/helper.yml', JOB)
+        self.write('.github/workflows/release.yml', 'jobs:\n  app:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix: ${{ fromJSON(inputs.machines) }}\n    steps:\n      - run: cmake --build .\n      - if: runner.os == \'Windows\'\n        run: ./sign.ps1\n')
+        with self.assertRaisesRegex(ValueError, 'The job app in .github/workflows/release.yml takes its machines from'):
+            suggest(str(self.root))
+
     def test_command(self):
         self.write('.github/workflows/build.yml', JOB)
         output = io.StringIO()

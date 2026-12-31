@@ -563,6 +563,53 @@ class CheckTests(unittest.TestCase):
                 self.write("electron-builder.yml", f"{setting}\nwin:\n  target:\n    - nsis\n")
                 self.assertEqual("`npmRebuild` is off" in " ".join(suggest(str(self.root))["steps"]), warns)
 
+    def test_suggest_says_what_to_do_without_an_installer(self):
+        self.write("package.json", manifest(build={"win": {"target": ["dir"]}}))
+        self.write("setup.nsi", "OutFile setup.exe\n")
+        with self.assertRaisesRegex(ValueError, "package.json asks for `dir`. .* setup.nsi seems to make the present one"):
+            suggest(str(self.root))
+        self.write("package.json", manifest(build={"win": {"target": ["msi", "zip"]}}))
+        with self.assertRaisesRegex(ValueError, "package.json asks for `msi` and `zip`. Add arm64 to that target by hand"):
+            suggest(str(self.root))
+        self.write("package.json", {"name": "app", "devDependencies": {"electron": "45.0.0", "electron-packager": "17.1.2"}})
+        self.write("tools/build-windows.ts", "import packager from 'electron-packager';\nawait packager({ platform: 'win32' });\n")
+        with self.assertRaisesRegex(ValueError, "uses Electron Packager, in tools/build-windows.ts"):
+            suggest(str(self.root))
+
+    def test_suggest_lets_people_choose_the_settings(self):
+        for folder in ("", "app/"):
+            self.write(f"{folder}package.json", manifest(build={"win": {"target": "nsis"}}))
+        with self.assertRaisesRegex(ValueError, "Multiple candidate.*package.json, app/package.json. .*`--app`"):
+            suggest(str(self.root))
+        for path in ("package.json", "app/package.json"):
+            self.assertEqual(suggest(str(self.root), app=path)["path"], path)
+
+    def test_suggest_changes_the_file_that_others_inherit_from(self):
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win", "try": "electron-builder --win --config electron-builder.unsigned.json"}))
+        self.write("electron-builder.json", '{ "win": { "target": "nsis" } }\n')
+        self.write("electron-builder.unsigned.json", '{\n  "extends": "./electron-builder.json",\n  "win": { "forceCodeSigning": false }\n}\n')
+        self.assertEqual(suggest(str(self.root))["path"], "electron-builder.json")
+        self.write("electron-builder.unsigned.json", '{\n  "extends": "./electron-builder.json",\n  "win": { "target": "nsis" }\n}\n')
+        with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+            suggest(str(self.root))
+
+    def test_suggest_never_drops_the_32_bit_version(self):
+        for command, target, stops in (("electron-builder --win --x64 --ia32", "nsis", True), ("./node_modules/.bin/build --windows --ia32", "nsis", True), ("electron-builder --linux --ia32", "nsis", False),
+                                       ("electron-builder --win --x64 --ia32", [{"target": "nsis", "arch": ["x64", "ia32"]}], False)):
+            with self.subTest(command=command, target=target):
+                self.write("package.json", manifest(scripts={"dist": command}, build={"win": {"target": target}}))
+                if stops:
+                    with self.assertRaisesRegex(ValueError, "also builds for 32-bit PCs"):
+                        suggest(str(self.root))
+                else:
+                    self.assertIn("arm64", suggest(str(self.root))["diff"])
+
+    def test_a_build_script_with_a_tool_from_electron_is_no_app(self):
+        self.write("scripts/upgrade/package.json", {"name": "app", "devDependencies": {"electron-builder": "26.0.0"}})
+        self.assertIsNone(check(str(self.root))["app"])
+        self.write("scripts/upgrade/package.json", manifest())
+        self.assertEqual(check(str(self.root))["app"]["app"], "scripts/upgrade/package.json")
+
     def test_suggest_never_changes_only_the_store_file(self):
         self.write("package.json", manifest())
         self.write("electron-builder.yml", "win:\n  target:\n    - portable\n")

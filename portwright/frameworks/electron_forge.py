@@ -104,7 +104,7 @@ def suggest(source, files, report) -> dict:
     except ValueError as error:
         if "found no GitHub Actions job" not in str(error):
             raise
-        raise ValueError("Portwright found no GitHub Actions job for Windows that it can copy. Electron Forge needs no setting for Arm64: "
+        raise ValueError(f"{error} Electron Forge needs no setting for Arm64: "
                          "run `npx electron-forge make --platform=win32 --arch=arm64`, then check the result with `portwright inspect`.") from error
     workflow = _code(source.read(change["path"]))
     config = settings + "\n" + "\n".join(source.read(path) for path in files if path.rsplit("/", 1)[-1] == "package.json")

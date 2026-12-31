@@ -405,6 +405,54 @@ def _other_kind(path: str, text: str) -> bool:
             and bool(re.search(r"""(?<![\w-])(appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|dir)(?![\w-])""", block)))
 
 
+def _inherits(path, candidates) -> bool:
+    """True when a file takes its Windows targets from another one, so that a change there counts for both."""
+    text = candidates[path]
+    base = re.search(r"""^\s*["']?extends["']?\s*:\s*["']?(?:\./)?([\w.-]+)["']?\s*,?\s*$""", text, re.M)
+    if not base or re.search(r"\b(target|artifactName)\b|\bnsis\b", text):
+        return False
+    return f"{path.rpartition('/')[0]}/{base[1]}".lstrip("/") in candidates
+
+
+def _asks_for_32_bit(source, files) -> str | None:
+    """A command that builds for 32-bit PCs too. A list of processors in the settings file replaces that choice."""
+    for path, text in _build_files(source, files, False).items():
+        for match in re.finditer(r"(?:electron-builder(?:/[\w./-]+)?|\.bin/build)(?=\s)([^\n&|;]*\s--ia32\b[^\n&|;]*)", text):
+            if not re.search(r"\s(--(mac(os)?|linux)|-[ml]+)\b", match[1]) or re.search(r"\s--win(dows)?\b", match[1]):
+                return f"`{match[0].strip()[:90]}` in {path}"
+    return None
+
+
+def _several(source, chosen, candidates) -> str:
+    """What to do when the build files don't say which settings make the installer."""
+    message = "Multiple candidate configurations. The build commands don't settle which one makes your installer: " + ", ".join(chosen) + ". "
+    if len({path.rpartition("/")[0] for path in chosen}) == len(chosen):
+        return message + "Find the folder that your release is built in, and run `suggest` again with `--app` and the package.json in that folder."
+    return message + "Find the one that your release command uses, and add arm64 to the NSIS target in it by hand."
+
+
+def _no_installer(files, candidates) -> str:
+    """What to do when electron-builder makes something else than an installer."""
+    kinds = {path: sorted(set(re.findall(r"(?<![\w-])(appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|dir)(?![\w-])", "\n".join(line for _, line in windows_block(path, text))))) for path, text in candidates.items()}
+    message = "electron-builder doesn't make an NSIS installer here: " + ", ".join(f"{path} asks for {' and '.join(f'`{kind}`' for kind in found)}" for path, found in kinds.items()) + ". "
+    if all(found == ["dir"] for found in kinds.values()):
+        script = next((path for path in files if re.search(r"\.(nsi|iss|wxs)$", path, re.I)), None)
+        return (message + "That gives a folder with the app. Run it with `--win --arm64` to get one for Arm64"
+                + (f", and make a second installer from it. {script} seems to make the present one, and needs another name for the new file." if script else ", and pack it under a name of its own."))
+    return message + "Add arm64 to that target by hand, and give the new file a name of its own."
+
+
+def _without_settings(source, files, report) -> str:
+    """What to do when there are no electron-builder settings for Windows."""
+    script = next((path for path in files if re.search(r"\.([cm]?js|ts)$", path) and not IGNORED.search(path) and source.sizes.get(path, 0) < 500_000
+                   and re.search(r"""^(?!\s*(//|\*)).*(\bfrom\s*|\brequire\(\s*)["'](electron-packager|@electron/packager)["']""", source.read(path), re.M)
+                   and re.search(r"win32|windows", source.read(path), re.I)), None)
+    if script or any("Electron Packager" in item["name"] for item in report["technologies"]):
+        return (f"No electron-builder configuration was found. The project uses Electron Packager{f', in {script}' if script else ''}, and Portwright can't change that. Give it `arch: 'arm64'` (`--arch=arm64` in a command) for a second Windows build, "
+                "and make an installer from that folder under a name of its own. Update files such as `RELEASES` have the same name for both processors, so keep them apart.")
+    return "No electron-builder configuration with a `win` part was found. If a script makes the Windows app, let it build for arm64 too, and check the result with `portwright inspect`."
+
+
 def _build_files(source, files, several) -> dict[str, str]:
     """What can start electron-builder: package.json and the workflows, and with several settings files also other build scripts."""
     texts = {}
@@ -569,6 +617,10 @@ def suggest(source, files, report) -> dict:
         elif not windows_block(path, before):
             continue
         candidates[path] = before
+    inheriting = [path for path in candidates if _inherits(path, candidates)]
+    candidates = {path: text for path, text in candidates.items() if path not in inheriting}
+    if candidates and all(_other_kind(path, text) for path, text in candidates.items()):
+        raise ValueError(_no_installer(files, candidates))
     commands, rest, read = _commands(source, files, len(candidates) > 1) if candidates else (None, "", set())
     chosen = list(candidates)
     if len(candidates) > 1:
@@ -576,8 +628,11 @@ def suggest(source, files, report) -> dict:
         others = [path.rsplit("/", 1)[-1] for path in candidates if path not in chosen and not path.endswith("package.json")]
         if len(chosen) == 1 and others and _mentions(source, files, read, rest, others):
             chosen = list(candidates)
+    if len(chosen) > 1 and getattr(source, "chosen", None):
+        own = [path for path in chosen if path.rpartition("/")[0] == source.chosen.rpartition("/")[0]]
+        chosen = own if len(own) == 1 else chosen
     if len(chosen) > 1:
-        raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(chosen))
+        raise ValueError(_several(source, chosen, candidates))
     for path in chosen:
         before, name = candidates[path], path.rsplit("/", 1)[-1]
         is_script = re.search(r"\.([cm]?js|ts)$", name)
@@ -591,6 +646,9 @@ def suggest(source, files, report) -> dict:
             after, reason = (_package_json(before, versions) if name == "package.json"
                              else _json(before, versions) if name.endswith((".json", ".json5"))
                              else _script(before, versions, javascript.loader(source, path)) if is_script else _yaml(path, before, versions))
+            lost = None if re.search(r"\bia32\b", "\n".join(line for _, line in windows_block(path, after))) else _asks_for_32_bit(source, files)
+            if lost:
+                raise ValueError(f"{lost} also builds for 32-bit PCs, and a list of processors in this file would replace that choice. Write x64, ia32 and arm64 for the NSIS target by hand.")
         except ValueError as error:
             problems.append(f"{path}: {error}")
             continue
@@ -612,4 +670,4 @@ def suggest(source, files, report) -> dict:
             result["steps"].append(f"This doesn't change {', '.join(others[:3])}. Decide if {'that build needs' if len(others) == 1 else 'those builds need'} Arm64 too.")
     if result is not None:
         return result
-    raise ValueError(" ".join(problems) or "No electron-builder configuration was found.")
+    raise ValueError(" ".join(problems) or _without_settings(source, files, report))

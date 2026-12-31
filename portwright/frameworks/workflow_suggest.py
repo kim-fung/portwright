@@ -7,7 +7,7 @@ understood stops the suggestion.
 import itertools
 import re
 
-from .common import ARM64, X64_WORD, count, first_steps
+from .common import ARM64, IGNORED, THIRD_PARTY, X64_WORD, count, first_steps
 from ..sources import OTHER_SYSTEM, WINDOWS_WORD
 
 JOB = re.compile(r"^( +)([\"']?)([\w-]+)\2:[ \t]*(#.*)?$")
@@ -73,6 +73,10 @@ TOOLSET = re.compile(r"<PlatformToolset>\s*(v14[0-4]\w*)\s*<", re.I)
 # The commit of v0.5.1. A tag can move, and a copied job may hold secrets.
 CHECK = "kim-fung/portwright@25b80d48aa161cf9927598d4afe0d87666c3c9ed # v0.5.1"
 SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\bpdbs?\b|packages?$|\blogs?\b|\bmsi\b|nuget", re.I)
+# Tools that make a Windows app on another system.
+CROSS = re.compile(r"\bpynsist\b|mingw|\bmakensis\b|\bwine(64)?\b|pc-windows-|--platform[= ]win32|\belectron-builder\b[^\n]*\s(--win(dows)?|-w)\b|\bpackaging/win[\w./-]*", re.I)
+OTHER_SERVICE = re.compile(r"^(\.?appveyor\.ya?ml|\.gitlab-ci\.ya?ml|azure-pipelines[\w.-]*\.ya?ml|\.cirrus\.ya?ml|\.circleci/config\.ya?ml|Jenkinsfile)$", re.I)
+WINDOWS_SCRIPT = re.compile(r"^(?!.*(test|setup|install|dep(s|end)|upload|sign))(.*/)?([^/]*(?<![a-z])win(dows|32|64)?(?![a-z])[^/]*\.(bat|cmd|ps1|sh)|Dockerfile[.-]win(dows|32|64)?)$", re.I)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
 
 
@@ -597,6 +601,66 @@ def _candidates(source, files, builds=None, publishes=None):
     return [item[1:] for item in sorted(found, key=lambda item: (*item[0][:2], item in first, *item[0][2:]), reverse=True)], reasons
 
 
+def _listed(source, files, builds=None):
+    """Jobs that build for Windows on machines from a list that is made somewhere else, as (path, job name, expression)."""
+    found = []
+    for path in files:
+        if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path):
+            lines = source.read(path).splitlines()
+            try:
+                blocks = _blocks(lines)
+            except ValueError:
+                continue
+            for name, first, last in blocks:
+                text = "\n".join(_code(lines[first + 1:last]))
+                given = re.search(r"^\s*(?:matrix|include):\s*[\"']?\$\{\{\s*(.*?)\s*\}\}", text, re.M)
+                if given and "matrix." in _value(lines[first + 1:last], "runs-on") and WINDOWS_WORD.search(text) and (BUILD.search(text) or builds and builds.search(text)) \
+                        and not OTHER.search(name) and not TRIES.search(f"{path.rsplit('/', 1)[-1]} {name}"):
+                    found.append((path, name, given[1]))
+    return found
+
+
+def _machine_list(source, files):
+    """Where a file other than the job itself names GitHub's Windows machine, as (path, line number)."""
+    paths = [path for path in files if re.search(r"^\.github/workflows/[^/]+\.ya?ml$", path)]
+    paths += [path for path in files if path not in paths and not IGNORED.search(path) and re.search(r"\.(py|[cm]?js|ts|json|ya?ml|sh|ps1)$", path)
+              and re.search(r"^\.github/(actions|scripts)/|^(?!\.github/)(.*/)?(scripts?|ci|build|tools?)/", path) and source.sizes.get(path, 0) < 200_000]
+    return next(((path, number) for path in paths for number, line in enumerate(source.read(path).splitlines(), 1)
+                 if RUNNER.search(line) and not _comment(line) and not re.search(r"\b(runs-on|if|name|key):|==", line)), None)
+
+
+def _nothing(source, files, builds=None) -> str:
+    """Why there is no job to copy, and what to do instead."""
+    message = "Portwright found no GitHub Actions job that it can copy for Windows Arm64. "
+    listed, place = _listed(source, files, builds), _machine_list(source, files)
+    where = f"next to the Windows machine in {place[0]}, line {place[1]}" if place else "where that list is made"
+    if listed:
+        path, name, expression = listed[0]
+        return f"{message}The job {name} in {path} takes its machines from `{expression[:60]}`. Add `{ARM_RUNNER}` {where}, with names of its own for the files."
+    action = next((path for path in files if re.fullmatch(r"\.github/actions/.+\.ya?ml", path) and place and (builds or BUILD).search("\n".join(_code(source.read(path).splitlines())))), None)
+    if action:
+        return f"{message}{action} builds the app, on machines that a workflow chooses. Add `{ARM_RUNNER}` {where}, with names of its own for the files."
+    paths = [path for path in files if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path)]
+    for path in paths:
+        lines = source.read(path).splitlines()
+        try:
+            blocks = _blocks(lines)
+        except ValueError:
+            continue
+        for name, first, last in blocks:
+            tool = next((match for line in _code(lines[first + 1:last]) if not re.match(r"\s*(-\s+)?name:", line) and (match := CROSS.search(line))), None)
+            if tool and not RUNNER.search(_value(lines[first + 1:last], "runs-on")):
+                return (f"{message}The job {name} in {path} builds the Windows app on another system, with `{tool[0].strip()}`. A copy on an Arm64 machine wouldn't change what it makes. "
+                        f"Find out if its tools can build for Arm64, or add a job on `{ARM_RUNNER}` that builds the app there."
+                        + (" GCC has no stable version for Windows Arm64, but llvm-mingw can build for it." if re.search("mingw", "\n".join(_code(lines[first + 1:last])), re.I) else ""))
+    service = next((path for path in files if OTHER_SERVICE.match(path) and (re.search("appveyor", path, re.I) or re.search(r"\bwindows|msbuild|win(32|64)\b", source.read(path), re.I))), None)
+    if service:
+        return f"{message}{service} builds the Windows app, on another service. Add a GitHub Actions job on `{ARM_RUNNER}` that takes the same steps, with the Arm64 version of each tool and library."
+    script = next((path for path in sorted(files, key=lambda path: "dockerfile" in path.lower()) if WINDOWS_SCRIPT.match(path) and not THIRD_PARTY.search(path) and not IGNORED.search(path)), None)
+    return (f"{message}No workflow {'here ' if paths else ''}builds the app for Windows. Add a job on `{ARM_RUNNER}` that builds it and saves the result"
+            + (f". {script} may show the steps." if script else ", with the commands that you use on your own PC."))
+
+
 def _only_packs(block, text):
     """Whether the job makes NuGet packages and no app."""
     text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(-\s+)?name:", line))
@@ -622,7 +686,11 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
         raise ValueError("A GitHub Actions workflow already builds for Windows Arm64. Run it and check the findings.")
     candidates, reasons = _candidates(source, files, builds, publishes)
     if not candidates:
-        raise ValueError(reasons[0] if reasons else "Portwright found no GitHub Actions job that it can copy for Windows Arm64. `portwright check` lists the steps.")
+        raise ValueError(reasons[0] if reasons else _nothing(source, files, builds))
+    listed = {path for path, *_ in _listed(source, files, builds)}
+    if listed and not listed & {item[0] for item in candidates}:
+        # The app itself is built there. What is left may only be one of its parts.
+        raise ValueError(_nothing(source, files, builds))
     path, lines, name, first, last, how = candidates[0]
     try:
         before = source.read_bytes(path).decode("utf-8")

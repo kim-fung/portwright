@@ -93,7 +93,7 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 | **C++ with Visual Studio** | `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | Copies x64 settings to ARM64 in projects, `.sln` and `.slnx` files |
 | **.NET** | Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files, x64 and x86 DLLs that the code loads | Adds `win-arm64` to the project's runtime identifiers |
 | **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | Turns on the native Arm64 setting, or edits the app's manifest |
-| **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, YAML and simple JavaScript files. No Forge changes. |
+| **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, JSON5, YAML and simple JavaScript files. For Electron Forge, adds an Arm64 build in GitHub Actions |
 | **Flutter** (preview) | Build jobs, the Flutter version, and whether each Windows plugin has Arm64 files | Copies the build job in GitHub Actions, and sets up a Flutter version that builds for Arm64 |
 | **Rust and Tauri** (preview) | Cargo files, release targets, a few crates known to matter | Copies the build job in GitHub Actions |
 | **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | Copies the build job in GitHub Actions |

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `suggest` works for apps made with **Electron Forge**. It adds an Arm64 build to GitHub Actions, and says which files would get the same name for x64 and Arm64.
+- `suggest` changes `electron-builder.json` and `electron-builder.json5`, also when they have comments. The rest of the file stays as it is.
+- When an app has several electron-builder files, such as one for the Microsoft Store, `suggest` finds the one that builds the installer. It still stops when that isn't clear.
+- In Electron build lists, `win32` no longer counts as 32-bit.
+
 ## 0.10.1
 
 - [Which popular apps have an Arm64 version?](https://kim-fung.github.io/portwright/apps/) A page that is updated every week.

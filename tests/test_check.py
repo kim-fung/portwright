@@ -373,6 +373,92 @@ class CheckTests(unittest.TestCase):
                 self.assertNotIn("buildUniversalInstaller", result["diff"])
                 (self.root / name).unlink()
 
+    def applied(self, name: str) -> str:
+        """The file after `suggest`, applied with Git."""
+        diff = suggest(str(self.root))["diff"]
+        subprocess.run(["git", "apply", "-"], cwd=self.root, input=diff.encode("utf-8"), check=True, capture_output=True)
+        return (self.root / name).read_text(encoding="utf-8")
+
+    def test_suggest_json_keeps_layout_and_comments(self):
+        self.write("package.json", manifest())
+        for target, expected in (
+            ('"target": "nsis"', '"target": [{ "target": "nsis", "arch": ["x64", "arm64"] }]'),
+            ('"target": ["nsis", "zip"]', '"target": [{ "target": "nsis", "arch": ["x64", "arm64"] }, "zip"]'),
+            ('"target": [{ "target": "nsis" }]', '"target": [{ "target": "nsis", "arch": ["x64", "arm64"] }]'),
+            ('"target": [{ "target": "nsis", "arch": "x64" }]', '"arch": ["x64", "arm64"]'),
+            ('"target": [{ "target": "nsis", "arch": ["x64"] }]', '"arch": ["x64", "arm64"]'),
+            ('"target": [\n      {\n        "target": "nsis",\n        "arch": [\n          "x64"\n        ]\n      }\n    ]', '          "x64",\n          "arm64"\n'),
+            ('"icon": "a.ico"', '"target": [{ "target": "nsis", "arch": ["x64", "arm64"] }],\n    "icon"'),
+        ):
+            with self.subTest(target=target):
+                self.write("electron-builder.json", '{\n  "files": ["dist/**/*", "!**/*.map"],\n  "win": {\n    ' + target + '\n  },\n  "nsis": { "oneClick": false }\n}\n')
+                after = self.applied("electron-builder.json")
+                self.assertIn(expected, after)
+                self.assertIn('"files": ["dist/**/*", "!**/*.map"],', after)
+                self.assertFalse(json.loads(after)["nsis"]["buildUniversalInstaller"])
+
+    def test_suggest_json5(self):
+        self.write("package.json", manifest())
+        self.write("electron-builder.json5", "// See https://www.electron.build\n{\n  appId: 'it\\'s.app', /* the id */\n  win: {\n    target: [\n      {\n        target: 'nsis',\n"
+                   "        arch: ['x64',],\n      },\n    ],\n    artifactName: '${name}_${version}_${arch}.${ext}', // \"quoted\"\n  },\n}\n")
+        after = self.applied("electron-builder.json5")
+        self.assertIn("        arch: ['x64', 'arm64',],\n", after)
+        self.assertIn("\n  nsis: { buildUniversalInstaller: false },\n  win: {", after)
+        self.assertIn("// See https://www.electron.build\n{\n  appId: 'it\\'s.app', /* the id */\n", after)
+
+    def test_suggest_refuses_unclear_json(self):
+        self.write("package.json", manifest())
+        for text in ('{ "win": { "target": getTargets() } }', '{ "win": { "target": "nsis" }, "win": { "target": "zip" } }', '{ "win": { "target": "nsis" }',
+                     '{ "extends": "./base.json", "win": { "target": "nsis" } }', '{ "win": { "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }] } }'):
+            with self.subTest(text=text):
+                self.write("electron-builder.json", text)
+                with self.assertRaises(ValueError):
+                    suggest(str(self.root))
+
+    def test_suggest_package_json_with_its_own_layout(self):
+        self.write("package.json", '{\n  "devDependencies": { "electron": "45.0.0", "electron-builder": "26.0.0" },\n  "build": { "win": { "target": ["nsis"] } }\n}\n')
+        after = self.applied("package.json")
+        self.assertIn('"devDependencies": { "electron": "45.0.0", "electron-builder": "26.0.0" },', after)
+        self.assertEqual(json.loads(after)["build"]["win"]["target"], [{"target": "nsis", "arch": ["x64", "arm64"]}])
+
+    def test_suggest_finds_the_file_for_the_installer(self):
+        installer = "win:\n  target:\n    - nsis\n"
+        store = "extends: ./electron-builder.yml\nwin:\n  target:\n    - target: appx\n      arch: [x64]\n"
+        self.write("package.json", manifest())
+        self.write("electron-builder.yml", installer)
+        self.write("electron-builder.store.yml", store)
+        result = suggest(str(self.root))
+        self.assertEqual(result["path"], "electron-builder.yml")
+        self.assertIn("electron-builder.store.yml", result["steps"][-1])
+        # Two files that both make installers: the release command decides.
+        self.write("electron-builder.store.yml", installer)
+        for command, expected in (("electron-builder --win", "electron-builder.yml"), ("electron-builder --win --config electron-builder.store.yml", "electron-builder.store.yml"),
+                                  ("electron-builder -c ./electron-builder.store.yml", "electron-builder.store.yml")):
+            with self.subTest(command=command):
+                self.write("package.json", manifest(scripts={"dist": command, "mac": "electron-builder --mac --config other.yml", "postinstall": "electron-builder install-app-deps"}))
+                self.assertEqual(suggest(str(self.root))["path"], expected)
+        self.write("package.json", manifest(scripts={"a": "electron-builder --win", "b": "electron-builder --win --config electron-builder.store.yml"}))
+        self.assertEqual(suggest(str(self.root))["path"], "electron-builder.yml")
+        (self.root / "electron-builder.store.yml").rename(self.root / "electron-builder.release.yml")
+        for scripts in ({}, {"a": "electron-builder --win", "b": "electron-builder --win --config electron-builder.release.yml"}, {"a": "electron-builder --config $CONFIG"}):
+            with self.subTest(scripts=scripts):
+                self.write("package.json", manifest(scripts=scripts))
+                with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+                    suggest(str(self.root))
+
+    def test_suggest_never_changes_only_the_store_file(self):
+        self.write("package.json", manifest())
+        self.write("electron-builder.yml", "win:\n  target:\n    - portable\n")
+        self.write("electron-builder.store.yml", "win:\n  target:\n    - nsis\n")
+        with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+            suggest(str(self.root))
+
+    def test_suggest_says_when_the_build_rewrites_the_file(self):
+        self.write("package.json", manifest())
+        self.write("electron-builder.json", '{ "win": { "target": "nsis" } }\n')
+        self.write(".github/workflows/build.yml", "jobs:\n  a:\n    steps:\n      - run: node -e \"fs.writeFileSync('electron-builder.json', text)\"\n")
+        self.assertIn(".github/workflows/build.yml rewrites electron-builder.json", suggest(str(self.root))["steps"][0])
+
     def test_suggest_refuses_computed_javascript(self):
         self.write("package.json", manifest())
         for body in ("target: getTargets()", "target: ['nsis'], artifactName: makeName()",

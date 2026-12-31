@@ -1,0 +1,101 @@
+"""Propose the change that builds an Electron Forge app for Windows Arm64. Forge builds for the processor it runs on, so the build job is what has to change."""
+
+import json
+import re
+
+from . import workflow_suggest
+from .electron import BUILDER_CONFIG, FORGE_CONFIG, LOCKFILES, windows_block
+
+NODE = 20  # the first Node.js for Windows Arm64
+# The first node-gyp that finds Visual Studio 2026: https://github.com/nodejs/node-gyp/releases/tag/v12.1.0
+GYP = (12, 1)
+GYP_VERSION = re.compile(r"""node-gyp@(?:npm:)?[\^~]?(\d+)\.(\d+)|node-gyp"\s*:\s*\{\s*"version"\s*:\s*"(\d+)\.(\d+)""")
+
+
+def uses_forge(source, files) -> bool:
+    """True when Electron Forge makes the Windows app. A project can also have electron-builder settings, and then those come first."""
+    if any(BUILDER_CONFIG.search(path) and windows_block(path, source.read(path)) for path in files):
+        return False
+    forge = any(FORGE_CONFIG.search(path) for path in files)
+    for path in files:
+        if path.rsplit("/", 1)[-1] != "package.json":
+            continue
+        try:
+            manifest = json.loads(source.read(path))
+        except (json.JSONDecodeError, LookupError):
+            continue
+        if isinstance(manifest, dict):
+            if isinstance(manifest.get("build"), dict):
+                return False
+            forge = forge or "@electron-forge/cli" in {**(manifest.get("devDependencies") or {}), **(manifest.get("dependencies") or {})}
+    return forge
+
+
+def _code(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not re.match(r"\s*(//|#|\*|/\*)", line))
+
+
+def suggest(source, files, report) -> dict:
+    folder = report["app"]["app"].rpartition("/")[0]
+    settings = _code("\n".join(source.read(path) for path in files if FORGE_CONFIG.search(path)))
+
+    def packed(job):
+        """Where Forge leaves the app before it makes installers from it. Empty when the project chose another place."""
+        if re.search(r"\boutDir\b", settings):
+            return ""
+        text = re.sub(r"(?i)(\$env:GITHUB_WORKSPACE|\$\{?GITHUB_WORKSPACE\}?|\$\{\{\s*github\.workspace\s*\}\})/", "", _code("\n".join(job)).replace("\\", "/"))
+        named = [match[1] for match in re.finditer(r"(?<![\w./$}-])(?:\./)?((?:[\w.-]+/)+)out/make\b", text)]
+        config = next((path.rpartition("/")[0] for path in files if FORGE_CONFIG.search(path)), folder)
+        return f"{named[0] if named else f'{config}/' if config else ''}out/*-win32-arm64"
+
+    try:
+        change = workflow_suggest.suggest(source, files, report, packed=packed)
+    except ValueError as error:
+        if "found no GitHub Actions job" not in str(error):
+            raise
+        raise ValueError("Portwright found no GitHub Actions job for Windows that it can copy. Electron Forge needs no setting for Arm64: "
+                         "run `npx electron-forge make --platform=win32 --arch=arm64`, then check the result with `portwright inspect`.") from error
+    workflow = _code(source.read(change["path"]))
+    scripts = {}
+    for path in files:
+        if path.rsplit("/", 1)[-1] == "package.json":
+            try:
+                scripts.update({name: (path, command) for name, command in (json.loads(source.read(path)).get("scripts") or {}).items() if isinstance(command, str)})
+            except (json.JSONDecodeError, AttributeError):
+                continue
+    config = settings + "\n" + "\n".join(source.read(path) for path in files if path.rsplit("/", 1)[-1] == "package.json")
+    both = next((line.strip() for line in workflow.splitlines() if not re.search(r"--platform[= ][\"']?(darwin|mas|linux)", line) and re.search(r"--arch[= ][\"']?(x64,\s*arm64|arm64,\s*x64)\b", line)), None)
+    if both:
+        raise ValueError(f"The build already asks for x64 and Arm64, in `{both[:80]}`. If that runs on Windows too, you have an Arm64 app. Check it with `portwright inspect`.")
+    steps = []
+    publishing = next((name for name, (_, command) in scripts.items() if re.search(r"\belectron-forge publish\b", command)
+                       and re.search(rf"\b(npm|yarn|pnpm|bun)\b[^\n]*\s{re.escape(name)}(?![\w:.-])", workflow)), None)
+    if publishing or re.search(r"\belectron-forge publish\b", workflow):
+        steps.append(f"{f'The script `{publishing}`' if publishing else 'The job'} publishes the release with `electron-forge publish`. While you try the Arm64 build, use `electron-forge make` instead.")
+    fixed = next(((path, name) for name, (path, command) in scripts.items() if "electron-forge" in command and re.search(r"--arch[= ][\"']?(x64|ia32)\b", command)
+                  and not re.search(r"--platform[= ][\"']?(darwin|mas|linux)", command)), None)
+    if fixed:
+        steps.append(f"The script `{fixed[1]}` in {fixed[0]} asks for x64 with `--arch`. The Arm64 build must not use it, or it makes an x64 app.")
+    node = re.search(r"node-version:\s*[\"']?v?(\d+)(?![\w-])", workflow)
+    if node and int(node[1]) < NODE:
+        steps.append(f"The job uses Node.js {node[1]}. Node.js for Windows Arm64 starts at version {NODE}, so update it first.")
+    native = next((item["native"] for item in report["technologies"] if item["id"] == "electron"), [])
+    locks = "\n".join(source.read(path) for path in files if path.rsplit("/", 1)[-1] in LOCKFILES)
+    old = [f"{major}.{minor}" for major, minor in ((match[1] or match[3], match[2] or match[4]) for match in GYP_VERSION.finditer(locks)) if (int(major), int(minor)) < GYP]
+    if native and old:
+        steps.append(f"The app has packages with native code, such as {native[0]}. One without a ready-made Arm64 file is compiled, and GitHub's Windows Arm64 machine only has Visual Studio 2026. "
+                     f"node-gyp finds that from version {GYP[0]}.{GYP[1]}, and the project has {old[0]}. If the installation fails there, update `@electron/rebuild` to 4.0.4 or later, or skip the script of a package that you don't need.")
+    if re.search(r"maker-squirrel|MakerSquirrel", config):
+        given = re.search(r"\bsetupExe[\"']?\s*:\s*([^\n]+)", settings)
+        fixed = given and re.search(r"x64|win64|amd64", given[1], re.I)
+        # Some jobs or hooks give the installer its name later.
+        named = given and re.search(r"arch", given[1], re.I) or re.search(r"\.arch\b", settings) or re.search(r"(?:^|[/\\\s\"'])[^/\\\s\"']*(?:x64|win64|arm64)[^/\\\s\"']*\.exe\b", re.sub(r"\$\{\{.*?\}\}", "x", workflow), re.M)
+        steps.append((f"The Squirrel maker always calls the installer `{given[1].strip().rstrip(',')[:70]}`. Put the real processor in `setupExe`. " if fixed
+                      else "" if named else "Set `setupExe` in the Squirrel maker to a name with the processor in it. Without that, both installers get the same name. ")
+                     + "Squirrel also writes an update list, `RELEASES`, that has the same name for both processors. Keep the two apart, or people can get an update for the wrong one.")
+    feed = next((match[0] for text in (workflow, config) if (match := re.search(r"\blatest\.yml\b", text))), None)
+    if feed:
+        steps.append("The build writes `latest.yml`, which apps that are already installed read to update themselves. Give the Arm64 build its own file, "
+                     "and check that x64 users can never get the Arm64 installer: older versions take the first `.exe` in the list.")
+    change["steps"] = [*steps, *change["steps"]]
+    return change

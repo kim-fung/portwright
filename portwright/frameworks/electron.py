@@ -205,7 +205,8 @@ def assess(source, files, repository_name=""):
     limits = ["Programs that the build downloads, such as ffmpeg or Pandoc, are not detected."]
     configured, workflow, blockers, compiled = scripts, [], [], []
     delivery = []
-    configs = [p for p in files if BUILDER_CONFIG.search(p) or FORGE_CONFIG.search(p)]
+    # electron-builder reads the file without an extra word in its name, unless a command names another one.
+    configs = sorted((p for p in files if BUILDER_CONFIG.search(p) or FORGE_CONFIG.search(p)), key=lambda p: not re.search(r"(^|/)electron-builder\.\w+$", p))
     for path in configs + packages:
         text = source.read(path)
         if FORGE_CONFIG.search(path):
@@ -257,8 +258,10 @@ def assess(source, files, repository_name=""):
     if not targets:
         config = next(((path, block[0]) for path in configs + packages if (block := windows_block(path, source.read(path)))), None)
         where = [_evidence(config[0], *config[1])] if config else [{"path": packages[0], "line": None, "excerpt": ""}]
-        findings.append(finding("add-electron-target", "action", "No Windows Arm64 target was found",
-                                "Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.", where, "target"))
+        forge = tools == {"Electron Forge"}
+        findings.append(finding("add-electron-target", "action", "No Windows Arm64 build was found" if forge else "No Windows Arm64 target was found",
+                                "Electron Forge builds for the processor it runs on. Run the build job on a Windows Arm64 machine too. `portwright suggest` can often write that change." if forge
+                                else "Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.", where, "target"))
     for item in blockers:
         confirmed = item["runtime_confirmed"]
         findings.append(finding("x64-only-package", "blocker" if confirmed else "review", f"{item['package']} has no Arm64 version locked",

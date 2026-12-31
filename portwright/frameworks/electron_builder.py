@@ -8,6 +8,8 @@ from .common import IGNORED
 from .electron import BUILDER_CONFIG, UPDATERS, custom_updaters, windows_block
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
+# A settings file for another edition than the one that most people download.
+VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
 ARCH_AWARE_UPDATER = (6, 6, 8)  # an earlier electron-updater installs the first .exe listed
 
 
@@ -110,9 +112,143 @@ def _package_json(text: str, versions) -> tuple[str, str | None]:
         return body + ("\n" if text.endswith("\n") else "")
 
     if dump(manifest) != text:
-        raise ValueError("package.json uses custom formatting, so a clean diff cannot be generated.")
+        return _json(text, versions, "build")
     reason = _change(manifest['build'], versions)
     return dump(manifest), reason
+
+
+JSON5 = re.compile(r"""[\s\ufeff]+|//[^\n]*|/\*[\s\S]*?\*/|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|([A-Za-z_$][\w$]*)|([+-]?\d+(?:\.\d+)?(?![\w.]))|([{}\[\]:,])""")
+
+
+class _Node:
+    """A value in a JSON or JSON5 file, and where it stands. `members` holds (key, start of the key or value, node)."""
+
+    def __init__(self, value, start, end, members=()):
+        self.value, self.start, self.end, self.members = value, start, end, list(members)
+
+    def get(self, name):
+        return next(((first, node) for key, first, node in self.members if key == name), None)
+
+
+def _read(text: str) -> _Node:
+    """Read JSON, or JSON5 with comments, single quotes and bare names. Never evaluates anything."""
+    error = ValueError("Portwright can't read this file safely. Add arm64 to the NSIS target by hand.")
+    tokens, position = [], 0
+    while position < len(text):
+        match = JSON5.match(text, position)
+        if not match:
+            raise error
+        if match.lastindex:
+            tokens.append((match.lastindex, match[0], match.start(), match.end()))
+        position = match.end()
+    tokens.append((0, "", len(text), len(text)))
+
+    def plain(token):
+        if token[0] != "'":
+            return json.loads(token)
+        return json.loads('"' + token[1:-1].replace("\\'", "'").replace('"', '\\"') + '"')
+
+    def value(number):
+        kind, token, start, end = tokens[number]
+        if kind in (1, 3):
+            return _Node(plain(token), start, end), number + 1
+        if kind == 2 and token in ("true", "false", "null"):
+            return _Node(json.loads(token), start, end), number + 1
+        if token not in ("{", "["):
+            raise error
+        members, number, close = [], number + 1, "}" if token == "{" else "]"
+        while tokens[number][1] != close or tokens[number][0] != 4:
+            key, first = None, tokens[number][2]
+            if token == "{":
+                if tokens[number][0] not in (1, 2) or tokens[number + 1][1] != ":":
+                    raise error
+                key = plain(tokens[number][1]) if tokens[number][0] == 1 else tokens[number][1]
+                number += 2
+            node, number = value(number)
+            members.append((key, first, node))
+            if tokens[number][1] == ",":
+                number += 1
+            elif tokens[number][1] != close:
+                raise error
+        items = {key: node.value for key, _, node in members} if token == "{" else [node.value for *_, node in members]
+        if len(items) != len(members):
+            raise ValueError("The file uses a setting twice.")
+        return _Node(items, start, tokens[number][3], members), number + 1
+
+    try:
+        node, number = value(0)
+    except (IndexError, json.JSONDecodeError) as problem:
+        raise error from problem
+    if tokens[number][0] or not isinstance(node.value, dict):
+        raise error
+    return node
+
+
+def _json(text: str, versions, inside: str | None = None) -> tuple[str, str | None]:
+    """Edit only the lines that change, so the file keeps its comments and layout."""
+    root, expected = _read(text), _read(text).value
+    reason = _change(expected[inside] if inside else expected, versions)
+    root = root.get(inside)[1] if inside else root
+    if not root.get("win"):
+        raise ValueError("The file has no `win` settings. Add an NSIS target for x64 and arm64 by hand.")
+    place, windows = root.get("win")
+    mark, edits = text[place] if text[place] in "\"'" else "", []
+
+    def pair(name, value):
+        return f"{mark}{name}{mark}: {value}"
+
+    def gap(start):
+        """The line break and indent before `start`, or a space when something else is in front of it on the line."""
+        line = text[text.rfind("\n", 0, start) + 1:start]
+        return " " if line.strip() else "\n" + line
+
+    def first(node, value):
+        """Put something first in an object, in the style of what is there."""
+        if node.members:
+            start = node.members[0][1]
+            edits.append((start, start, value + "," + gap(start)))
+        else:
+            edits.append((node.start + 1, node.start + 1, f" {value} "))
+
+    def both(quote):
+        return f"[{quote}x64{quote}, {quote}arm64{quote}]"
+
+    target = windows.get("target")
+    quote = mark or '"'
+    if target is None:
+        first(windows, pair("target", f"[{{ {pair('target', quote + 'nsis' + quote)}, {pair('arch', both(quote))} }}]"))
+    else:
+        target, listed = target[1], isinstance(target[1].value, list)
+        for entry in [node for *_, node in target.members] if listed else [target]:
+            before, after = ("", "") if listed else ("[", "]")
+            if entry.value == "nsis":
+                literal = text[entry.start:entry.end]
+                edits.append((entry.start, entry.end, f"{before}{{ {pair('target', literal)}, {pair('arch', both(literal[0]))} }}{after}"))
+            elif isinstance(entry.value, dict) and entry.value.get("target") == "nsis":
+                start, name = entry.get("target")
+                arch, literal = entry.get("arch"), text[name.start]
+                items = arch[1].members if arch and isinstance(arch[1].value, list) else []
+                if before:
+                    edits.append((entry.start, entry.start, before))
+                if items:
+                    edits.append((items[-1][2].end, items[-1][2].end, "," + gap(items[-1][1]) + f"{literal}arm64{literal}"))
+                elif arch:
+                    edits.append((arch[1].start, arch[1].end, both(literal)))
+                else:
+                    edits.append((name.end, name.end, "," + gap(start) + pair("arch", both(literal))))
+                if after:
+                    edits.append((entry.end, entry.end, after))
+    if reason is None:
+        nsis = root.get("nsis")
+        if nsis:
+            first(nsis[1], pair("buildUniversalInstaller", "false"))
+        else:
+            edits.append((place, place, pair("nsis", "{ " + pair("buildUniversalInstaller", "false") + " },") + gap(place)))
+    for start, end, value in sorted(edits, reverse=True):
+        text = text[:start] + value + text[end:]
+    if _read(text).value != expected:
+        raise ValueError("The change could not be verified.")
+    return text, reason
 
 
 def _yaml_value(text: str, block: str | None, key: str) -> str | None:
@@ -338,15 +474,64 @@ def _steps(updates, script, report):
     return steps
 
 
+def _other_kind(path: str, text: str) -> bool:
+    """True when a file only lists other kinds of Windows packages, such as one for the Microsoft Store."""
+    block = "\n".join(line for _, line in windows_block(path, text) if not re.match(r"\s*(#|//)", line))
+    return (bool(re.search(r"""\btarget["']?\s*:""", block)) and "nsis" not in block and "(" not in block and "..." not in block
+            and bool(re.search(r"""(?<![\w-])(appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|dir)(?![\w-])""", block)))
+
+
+def _used(source, files, folder: str) -> set[str] | None:
+    """The configuration files in `folder` that build commands for Windows use. An empty name is the default one. None when a command isn't clear."""
+    found = set()
+    for path in files:
+        if not re.search(r"(^|/)package\.json$|^\.github/workflows/[^/]+\.ya?ml$", path):
+            continue
+        text = "\n".join(line for line in source.read(path).splitlines() if not re.match(r"\s*(#|(- )?name:)", line)).replace('\\"', "'")
+        for command in re.findall(r"(?<![\w./@-])electron-builder(?![\w./@-])((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)", text):
+            if command.strip() and command[:1] not in (" ", '"', "'") or re.match(r"""["']\s*:|\s+(install-app-deps|node-gyp-rebuild|--version|--help)\b""", command):
+                continue
+            system = re.search(r"\s(--(win(dows)?|mac(os)?|linux)|-[wmlo]+)\b", command)
+            if system and not re.search(r"\s(--win(dows)?|-[mlo]*w[mlo]*)\b", command):
+                continue
+            given = re.search(r"""\s(?:--config|-c)(?:=|\s+)["']?([^\s"',]+)""", command)
+            if given and re.search(r"[$%{]", given[1]):
+                return None
+            found.add(given[1].removeprefix("./") if given else "")
+    return {name.rsplit("/", 1)[-1] if name.startswith(folder) or "/" not in name else name for name in found}
+
+
+def _choose(source, files, candidates: dict[str, str]) -> list[str]:
+    """Leave out files that can't be the one that builds the installer for the release."""
+    paths = [path for path, text in candidates.items() if not _other_kind(path, text)] or list(candidates)
+    if len(paths) == 1 and VARIANT.search(paths[0].rsplit("/", 1)[-1]):
+        # The installer that people download comes from another file.
+        paths = list(candidates)
+    folders = {path.rpartition("/")[0] for path in paths}
+    if len(paths) < 2 or len(folders) > 1:
+        return paths
+    used = _used(source, files, folders.pop())
+    # Without --config, electron-builder reads `build` in package.json, or else electron-builder.yml and its siblings.
+    default = [path for path in paths if path.endswith("package.json")] or [path for path in paths if re.search(r"(^|/)electron-builder\.\w+$", path)]
+    chosen = [path for path in paths if used and (path.rsplit("/", 1)[-1] in used or "" in used and path in default)]
+    if len(chosen) == 1 and len(used) == 1:
+        return chosen
+    # A second command can build a test version next to the real one.
+    if used and "" in used and len(default) == 1 and all(VARIANT.search(path.rsplit("/", 1)[-1]) for path in paths if path not in default):
+        return default
+    return paths
+
+
 def suggest(source, files, report) -> dict:
     problems = []
     versions = _tool_versions(source)
-    candidates, result = [], None
+    candidates, result = {}, None
     for path in files:
         name = path.rsplit("/", 1)[-1]
         is_yaml = BUILDER_CONFIG.search(path) and name.endswith((".yml", ".yaml"))
         is_script = BUILDER_CONFIG.search(path) and re.search(r"\.([cm]?js|ts)$", name)
-        if not is_yaml and not is_script and name != "package.json":
+        is_json = BUILDER_CONFIG.search(path) and name.endswith((".json", ".json5"))
+        if not is_yaml and not is_script and not is_json and name != "package.json":
             if BUILDER_CONFIG.search(path):
                 problems.append(f"{path}: edit this file by hand; this format is not supported.")
             continue
@@ -360,11 +545,18 @@ def suggest(source, files, report) -> dict:
                 continue
         elif not windows_block(path, before):
             continue
-        candidates.append(path)
+        candidates[path] = before
+    chosen = _choose(source, files, candidates) if len(candidates) > 1 else list(candidates)
+    if len(chosen) > 1:
+        raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(chosen))
+    for path in chosen:
+        before, name = candidates[path], path.rsplit("/", 1)[-1]
+        is_script = re.search(r"\.([cm]?js|ts)$", name)
         try:
             if 'buildUniversalInstaller' in before:
                 raise ValueError('Existing buildUniversalInstaller policy; review installer names and updates manually.')
             after, reason = (_package_json(before, versions) if name == "package.json"
+                             else _json(before, versions) if name.endswith((".json", ".json5"))
                              else _script(before, versions) if is_script else _yaml(path, before, versions))
         except ValueError as error:
             problems.append(f"{path}: {error}")
@@ -373,8 +565,13 @@ def suggest(source, files, report) -> dict:
                        for line in difflib.unified_diff(before.splitlines(True), after.splitlines(True), f'a/{path}', f'b/{path}'))
         result = {"path": path, "diff": diff, "combined_reason": reason, "effect": _effect(reason),
                   "steps": _steps(versions[1] is not None, bool(is_script), report)}
-    if len(candidates) > 1:
-        raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(candidates))
+        written = next((other for other in files if re.search(r"^\.github/workflows/|(^|/)scripts?/", other) and source.sizes.get(other, 0) < 500_000
+                        and re.search(rf"(writeFile\w*|set-content|out-file|writeJson\w*|sed -i)\b[^\n]*{re.escape(name)}", source.read(other), re.I)), None)
+        if written:
+            result["steps"].insert(0, f"{written} rewrites {name} during the build. Check that it keeps arm64.")
+        others = [other for other in candidates if other != path]
+        if others:
+            result["steps"].append(f"This doesn't change {', '.join(others[:3])}. Decide if {'that build needs' if len(others) == 1 else 'those builds need'} Arm64 too.")
     if result is not None:
         return result
     raise ValueError(" ".join(problems) or "No electron-builder configuration was found.")

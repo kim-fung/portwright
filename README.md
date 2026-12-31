@@ -108,7 +108,7 @@ None of them runs your code or changes your files. For a public repository, `che
 | --- | --- | --- |
 | C++ with Visual Studio | Yes | Adds ARM64 to projects and solutions |
 | .NET and .NET Framework | Yes | Adds the native setting or `win-arm64` |
-| Electron | Yes | Adds Arm64 to electron-builder |
+| Electron | Yes | Adds Arm64 to electron-builder, or an Electron Forge build job |
 | Flutter, Rust, Tauri, Go, Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
 
 `inspect` works on built apps in any language, once they're installed or unpacked. [See what each check covers](docs/quickstart.md#coverage).

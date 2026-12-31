@@ -6,10 +6,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .check import check_source, choice, render_check, visible
-from .frameworks import cpp_suggest, dotnet_suggest, electron_builder, workflow_suggest
+from .frameworks import cpp_suggest, dotnet_suggest, electron_builder, electron_forge, workflow_suggest
 from .sources import LocalSource
 
-MAKERS = {"electron": electron_builder.suggest, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
+
+def _electron(source, files, report):
+    return (electron_forge if electron_forge.uses_forge(source, files) else electron_builder).suggest(source, files, report)
+
+
+MAKERS = {"electron": _electron, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
 
 
 def _diff(path, before, after):
@@ -33,10 +38,10 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     report = check_source(source)
     if not report["app"]:
         raise ValueError("No supported app was found. Run `portwright check` for details.")
-    if ci and report["app"]["id"] == "electron":
+    if ci and report["app"]["id"] == "electron" and not electron_forge.uses_forge(source, source.checked):
         raise ValueError("Electron apps can build x64 and Arm64 in the same job. Use `suggest` without --ci.")
     maker = MAKERS.get(report["app"]["id"])
-    if ci or not maker:
+    if (ci or not maker) and report["app"]["id"] != "electron":
         # Other apps set the processor in the build command, so their build job is what has to change.
         change = workflow_suggest.suggest(source, source.checked, report, unchanged=bool(maker) and _needs_change(maker, source, report))
     else:

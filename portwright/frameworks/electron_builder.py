@@ -4,8 +4,10 @@ import difflib
 import json
 import re
 
+from . import javascript
 from .common import IGNORED, manifest as _manifest
 from .electron import BUILDER_CONFIG, KNOWN_NATIVE, UPDATERS, custom_updaters, windows_block
+from .javascript import Computed, Node as _Node
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
 EXECUTABLE = re.compile(r"""(?<![\w./@-])electron-builder(?:@[\w.^~-]+)?(?![\w./@:-])(?!["']\s*:)((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)""")
@@ -15,6 +17,7 @@ NO_BUILD_FILE = re.compile(r"(^|/)(src|tests?|__tests__|docs?|node_modules|vendo
 BUILD_SERVICE = re.compile(r"^\.github/.+\.ya?ml$|(^|/)(\.?appveyor\.ya?ml|\.gitlab-ci\.yml|azure-pipelines[\w.-]*\.ya?ml|makefile|justfile|taskfile\.ya?ml)$|^\.circleci/", re.I)
 # A settings file for another edition than the one that most people download.
 VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
+FIRST_EXE = re.compile(r"\*\.exe\b.*(\bhead\s+-(n\s*)?1(?!\d)|-first\s+1(?!\d))", re.I)
 ARCH_AWARE_UPDATER = (6, 6, 8)  # an earlier electron-updater installs the first .exe listed
 
 
@@ -87,8 +90,37 @@ def _combined_reason(patterns, builder, updater, before: str = "") -> str | None
     return None
 
 
-def _change(build: dict, versions) -> str | None:
-    if 'extends' in build or any(not isinstance(build.get(k, {}), dict) for k in ('win', 'nsis')):
+def _written_out(value) -> bool:
+    if isinstance(value, dict):
+        return None not in value and all(map(_written_out, value.values()))
+    return all(map(_written_out, value)) if isinstance(value, list) else not isinstance(value, Computed)
+
+
+def _check_written_out(build: dict, inherited: dict) -> None:
+    """Stop when a setting that decides about the installer is only known when the file runs."""
+    def stop(name, value):
+        code = value[None][0] if isinstance(value, dict) and None in value else value
+        raise ValueError(f"The file works out `{name}` when it runs{f', in `{code.code[:60]}`' if isinstance(code, Computed) else ''}. Add arm64 to the NSIS target by hand.")
+
+    if "win" not in build:
+        raise ValueError("The `win` settings are in another file or object. Add arm64 to the NSIS target there by hand." if "win" in inherited
+                         else "The file has no `win` settings. Add an NSIS target for x64 and arm64 by hand.")
+    windows, nsis = build["win"], build.get("nsis", inherited.get("nsis", {}))
+    for name, value in (("win", windows), ("nsis", nsis)):
+        if isinstance(value, Computed) or isinstance(value, dict) and None in value:
+            stop(name, value)
+    if isinstance(windows, dict) and not _written_out(windows.get("target")):
+        stop("win.target", windows["target"])
+    names = [(f"{block}artifactName", value.get("artifactName")) for block, value in (("nsis.", nsis), ("win.", windows), ("", {**inherited, **build})) if isinstance(value, dict)]
+    name, value = next(((name, value) for name, value in names if value), (None, None))
+    if isinstance(value, Computed):
+        stop(name, value)
+
+
+def _change(build: dict, versions, inherited: dict | None = None) -> str | None:
+    """Add Arm64 to the settings. `inherited` holds settings from another object, which are used where `build` has none."""
+    settings = {**(inherited or {}), **build}
+    if 'extends' in settings or any(not isinstance(settings.get(k, {}), dict) for k in ('win', 'nsis')):
         raise ValueError('Review inherited or non-literal builder options manually.')
     windows = build.setdefault('win', {})
     targets = windows.get('target')
@@ -97,10 +129,14 @@ def _change(build: dict, versions) -> str | None:
     windows['target'], changed = _add_arm64(targets)
     if not changed:
         raise ValueError('No NSIS target without Arm64 was found.')
-    nsis = build.get('nsis', {})
-    names = (nsis.get('artifactName'), windows.get('artifactName'), build.get('artifactName'))
+    nsis = settings.get('nsis', {})
+    if 'buildUniversalInstaller' in nsis:
+        raise ValueError('Existing buildUniversalInstaller policy; review installer names and updates manually.')
+    names = (nsis.get('artifactName'), windows.get('artifactName'), settings.get('artifactName'))
     reason = _combined_reason(names, *versions, before)
     if reason is None:
+        if 'nsis' in settings and 'nsis' not in build:
+            raise ValueError('The `nsis` settings are in another file or object. Add `buildUniversalInstaller: false` there, and arm64 to the NSIS target here, by hand.')
         build.setdefault('nsis', {})['buildUniversalInstaller'] = False
     return reason
 
@@ -121,16 +157,6 @@ def _package_json(text: str, versions) -> tuple[str, str | None]:
 
 
 JSON5 = re.compile(r"""[\s\ufeff]+|//[^\n]*|/\*[\s\S]*?\*/|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|([A-Za-z_$][\w$]*)|([+-]?\d+(?:\.\d+)?(?![\w.]))|([{}\[\]:,])""")
-
-
-class _Node:
-    """A value in a JSON or JSON5 file, and where it stands. `members` holds (key, start of the key or value, node)."""
-
-    def __init__(self, value, start, end, members=()):
-        self.value, self.start, self.end, self.members = value, start, end, list(members)
-
-    def get(self, name):
-        return next(((first, node) for key, first, node in self.members if key == name), None)
 
 
 def _read(text: str) -> _Node:
@@ -188,12 +214,15 @@ def _read(text: str) -> _Node:
 
 
 def _json(text: str, versions, inside: str | None = None) -> tuple[str, str | None]:
+    return _edit(text, versions, lambda text: (_read(text), {}), inside)
+
+
+def _edit(text: str, versions, read, inside: str | None = None) -> tuple[str, str | None]:
     """Edit only the lines that change, so the file keeps its comments and layout."""
-    root, expected = _read(text), _read(text).value
-    reason = _change(expected[inside] if inside else expected, versions)
+    (root, inherited), expected = read(text), read(text)[0].value
+    _check_written_out(expected[inside] if inside else expected, inherited)
+    reason = _change(expected[inside] if inside else expected, versions, inherited)
     root = root.get(inside)[1] if inside else root
-    if not root.get("win"):
-        raise ValueError("The file has no `win` settings. Add an NSIS target for x64 and arm64 by hand.")
     place, windows = root.get("win")
     mark, edits = text[place] if text[place] in "\"'" else "", []
 
@@ -207,9 +236,13 @@ def _json(text: str, versions, inside: str | None = None) -> tuple[str, str | No
 
     def first(node, value):
         """Put something first in an object, in the style of what is there."""
-        if node.members:
-            start = node.members[0][1]
-            edits.append((start, start, value + "," + gap(start)))
+        if node.members or node.spreads:
+            start = min([start for _, start, _ in node.members] + [start for start, *_ in node.spreads])
+            if text[node.start + 1:start].strip():
+                # A comment belongs to the setting below it.
+                edits.append((node.start + 1, node.start + 1, gap(start) + value + ","))
+            else:
+                edits.append((start, start, value + "," + gap(start)))
         else:
             edits.append((node.start + 1, node.start + 1, f" {value} "))
 
@@ -217,7 +250,7 @@ def _json(text: str, versions, inside: str | None = None) -> tuple[str, str | No
         return f"[{quote}x64{quote}, {quote}arm64{quote}]"
 
     target = windows.get("target")
-    quote = mark or '"'
+    quote = mark or max("\"'", key=text.count)
     if target is None:
         first(windows, pair("target", f"[{{ {pair('target', quote + 'nsis' + quote)}, {pair('arch', both(quote))} }}]"))
     else:
@@ -245,11 +278,13 @@ def _json(text: str, versions, inside: str | None = None) -> tuple[str, str | No
         nsis = root.get("nsis")
         if nsis:
             first(nsis[1], pair("buildUniversalInstaller", "false"))
+        elif re.search(r"^[ \t]*(//[^\n]*|(/?\*[^\n]*)?\*/)[ \t]*\n[ \t]*\Z", text[:place], re.M):
+            edits.append((windows.end, windows.end, "," + gap(place) + pair("nsis", "{ " + pair("buildUniversalInstaller", "false") + " }")))
         else:
             edits.append((place, place, pair("nsis", "{ " + pair("buildUniversalInstaller", "false") + " },") + gap(place)))
     for start, end, value in sorted(edits, reverse=True):
         text = text[:start] + value + text[end:]
-    if _read(text).value != expected:
+    if read(text)[0].value != expected:
         raise ValueError("The change could not be verified.")
     return text, reason
 
@@ -338,129 +373,9 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
     return result, reason
 
 
-def _literal_config(text: str) -> dict:
-    """Accept only a single exported data literal. Never evaluate project JavaScript."""
-    wrapper = re.fullmatch(r'\s*(?:module\.exports\s*=|export\s+default)\s*(\{.*\})\s*;?\s*', text, re.S)
-    error = ValueError('Expected one exported literal object. Review computed or commented JavaScript manually.')
-    if not wrapper:
-        raise error
-    # Translate the small supported subset to JSON, rejecting expressions, escapes,
-    # duplicate keys, spreads and comments. Compare the parsed edit with the intended change.
-    parts = []
-    for token in re.findall(r'''"[^"\\\r\n]*"|'[^'\\\r\n]*'|[A-Za-z_$][\w$]*|\d+|\S''', wrapper[1]):
-        if token[0] in "\"'":
-            if len(token) < 2:
-                raise error
-            if any(c in token[1:-1] for c in '{}[]') and '${' not in token:
-                raise error
-            parts.append(json.dumps(token[1:-1]))
-        elif token in ('true', 'false', 'null') or token.isdecimal() or token in '{}[]:,':
-            parts.append(token)
-        elif token.isidentifier() and parts and parts[-1] in ('{', ','):
-            # Bare identifiers must be keys, never values in arrays.
-            parts.append(json.dumps(token) + ' ')
-        else:
-            raise error
-    if any(p.endswith(' ') and parts[i+1:i+2] != [':'] for i, p in enumerate(parts)):
-        raise error
-
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise error
-        return dict(pairs)
-
-    try:
-        return json.loads(''.join(parts), object_pairs_hook=unique)
-    except json.JSONDecodeError as exc:
-        raise error from exc
-
-
-def _depth(text: str, offset: int) -> int:
-    return text.count("{", 0, offset) - text.count("}", 0, offset)
-
-
-def _script_section(text: str, key: str, depth: int) -> tuple[int, int] | None:
-    """Return the offsets inside `key: { ... }` at the given brace depth."""
-    for match in re.finditer(rf"""(?<![\w.])["']?{key}["']?\s*:\s*\{{""", text):
-        if _depth(text, match.start()) == depth:
-            level = 0
-            for offset in range(match.end() - 1, len(text)):
-                level += {"{": 1, "}": -1}.get(text[offset], 0)
-                if level == 0:
-                    return match.end(), offset
-    return None
-
-
-def _script_target(body: str) -> str:
-    """Add Arm64 to a literal NSIS target. Anything computed is left for a person."""
-    unsupported = ValueError("No simple NSIS target without Arm64 was found.")
-    if re.search(r"^\s*//.*\btarget\b|/\*", body, re.M):
-        raise unsupported
-    match = re.search(r"\btarget\s*:\s*", body)
-    if not match:
-        raise unsupported
-    head, rest = body[:match.end()], body[match.end():]
-    single = re.match(r"""(["'])nsis\1""", rest)
-    if single:
-        quote = single.group(1)
-        return f"{head}[{{ target: {quote}nsis{quote}, arch: [{quote}x64{quote}, {quote}arm64{quote}] }}]{rest[single.end():]}"
-    if not rest.startswith("["):
-        raise unsupported
-    level = 0
-    for end, character in enumerate(rest):
-        level += {"[": 1, "]": -1}.get(character, 0)
-        if level == 0:
-            break
-    items, tail = rest[:end + 1], rest[end + 1:]
-    entry = re.search(r"""\{[^{}]*\btarget\s*:\s*(["'])nsis\1[^{}]*\}""", items)
-    if entry:
-        quote, value = entry.group(1), entry.group()
-        if "arm64" in value:
-            raise unsupported
-        arch = re.search(r"""(\barch\s*:\s*\[[^\]]*["'])(\s*,?\s*\])""", value)
-        if arch:
-            separator = re.search(r"""(\n\s*)["'][^"'\n]*["']$""", arch.group(1))
-            join = "," + (separator.group(1) if separator else " ")
-            changed = value[:arch.end(1)] + join + f"{quote}arm64{quote}" + value[arch.end(1):]
-        elif re.search(r"\barch\b", value):
-            raise unsupported
-        else:
-            changed = re.sub(r"""(\btarget\s*:\s*(["'])nsis\2)""", rf"\1, arch: [{quote}x64{quote}, {quote}arm64{quote}]", value, count=1)
-        return head + items[:entry.start()] + changed + items[entry.end():] + tail
-    bare = re.search(r"""(?<=[\[,\s])(["'])nsis\1(?=\s*[,\]])""", items)
-    if not bare:
-        raise unsupported
-    quote = bare.group(1)
-    changed = f"{{ target: {quote}nsis{quote}, arch: [{quote}x64{quote}, {quote}arm64{quote}] }}"
-    return head + items[:bare.start()] + changed + items[bare.end():] + tail
-
-
-def _script(text: str, versions) -> tuple[str, str | None]:
-    expected = _literal_config(text)
-    reason = _change(expected, versions)
-    match = re.search(r"""^([ \t]*)["']?win["']?\s*:\s*\{""", text, re.M)
-    if not match:
-        raise ValueError("No simple NSIS target without Arm64 was found.")
-    depth = _depth(text, match.start())
-    section = _script_section(text, "win", depth)
-    if not section:
-        raise ValueError('Cannot locate the Windows target.')
-    start, end = section
-    nsis = _script_section(text, "nsis", depth)
-    edits = [(start, end, _script_target(text[start:end]))]
-    if reason is None:
-        pad = match.group(1)
-        if nsis:
-            inner = re.match(r"\n([ \t]*)", text[nsis[0]:nsis[1]])
-            lead = "\n" + inner.group(1) if inner else " "
-            edits.append((nsis[0], nsis[0], f"{lead}buildUniversalInstaller: false,"))
-        else:
-            edits.append((match.start(), match.start(), f"{pad}nsis: {{ buildUniversalInstaller: false }},\n"))
-    for first, last, value in sorted(edits, reverse=True):
-        text = text[:first] + value + text[last:]
-    if _literal_config(text) != expected:
-        raise ValueError('Could not verify the JavaScript edit.')
-    return text, reason
+def _script(text: str, versions, load=None) -> tuple[str, str | None]:
+    """Edit a JavaScript or TypeScript file whose Windows settings are written out in full."""
+    return _edit(text, versions, lambda text: javascript.read(text, load))
 
 
 def _effect(reason):
@@ -521,11 +436,11 @@ def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | Non
     """What build commands for Windows pass to electron-builder, as (file, options), all other text of the build files, and which files those are.
 
     The commands are None when a script of the project starts electron-builder by itself."""
-    texts, scripts, found, rest = _build_files(source, files, several), {}, [], []
+    texts, scripts, found, rest = _build_files(source, files, several), [], [], []
     for path, text in texts.items():
         if path.endswith("package.json"):
             own = _manifest(source, path).get("scripts", {})
-            scripts.update({name: line for name, line in own.items() if isinstance(line, str) and EXECUTABLE.search(line)})
+            scripts += [(path, name, line) for name, line in own.items() if isinstance(line, str) and EXECUTABLE.search(line)]
     clear = True
     for path, text in texts.items():
         text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*|(- )?name:)", line))
@@ -536,9 +451,13 @@ def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | Non
         text = re.sub(r"[\\`^][ \t]*\n\s*", " ", text)
         for match in EXECUTABLE.finditer(text):
             found.append((path, match[1]))
-        for name, line in scripts.items():
+        own = _manifest(source, path).get("scripts", {}) if path.endswith("package.json") else {}
+        for owner, name, line in scripts:
             # Options after the name of a script go to the last command in it.
             for match in re.finditer(rf"\b(?:npm|pnpm|yarn|bun)\b[^\n&|;]*?\s{re.escape(name)}\s+(-[^\n&|;]*)", text):
+                if owner != path and name in own and not re.search(r"\sworkspaces?\s|\s(--(filter|workspaces?|prefix|cwd|dir)|-[wCFr])\b", match[0]):
+                    # A package runs its own script, not one of the same name in another package.
+                    continue
                 found.append((path, [item[1] for item in EXECUTABLE.finditer(line)][-1] + " " + match[1]))
                 text = text.replace(match[1], " " * len(match[1]))
         rest.append(EXECUTABLE.sub(" ", text))
@@ -671,7 +590,7 @@ def suggest(source, files, report) -> dict:
                 raise ValueError('Existing buildUniversalInstaller policy; review installer names and updates manually.')
             after, reason = (_package_json(before, versions) if name == "package.json"
                              else _json(before, versions) if name.endswith((".json", ".json5"))
-                             else _script(before, versions) if is_script else _yaml(path, before, versions))
+                             else _script(before, versions, javascript.loader(source, path)) if is_script else _yaml(path, before, versions))
         except ValueError as error:
             problems.append(f"{path}: {error}")
             continue
@@ -680,6 +599,10 @@ def suggest(source, files, report) -> dict:
         result = {"path": path, "diff": diff, "combined_reason": reason, "effect": _effect(reason),
                   "steps": _steps(versions[1] is not None, bool(is_script), report)}
         result["steps"][:0] = [step for step in (_ignored(commands, candidates, path), _shared_native(before, report)) if step]
+        first = next(((other, number) for other in files if reason is None and re.search(r"^\.github/.+\.ya?ml$", other)
+                      for number, line in enumerate(source.read(other).splitlines(), 1) if FIRST_EXE.search(line) and not line.lstrip().startswith("#")), None)
+        if first:
+            result["steps"].insert(0, f"{first[0]}, line {first[1]}, takes the first `.exe` that it finds. That can now be the Arm64 one, so choose the file by its name there.")
         written = next((other for other in files if re.search(r"^\.github/workflows/|(^|/)scripts?/", other) and source.sizes.get(other, 0) < 500_000
                         and re.search(rf"(writeFile\w*|set-content|out-file|writeJson\w*|sed -i)\b[^\n]*{re.escape(name)}", source.read(other), re.I)), None)
         if written:

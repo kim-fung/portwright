@@ -507,6 +507,21 @@ class CheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Multiple candidate"):
             suggest(str(self.root))
 
+    def test_suggest_keeps_the_scripts_of_packages_apart(self):
+        installer = "win:\n  target:\n    - nsis\n"
+        self.write("package.json", {"name": "root"})
+        self.write("packages/app/electron-builder.release.yml", installer)
+        self.write("packages/app/electron-builder.yml", installer)
+        self.write("packages/app/package.json", manifest(scripts={"build": "electron-builder --config electron-builder.release.yml"}))
+        for command, clear in (("yarn build --minify", True), ("yarn workspace app build --config electron-builder.yml", False)):
+            with self.subTest(command=command):
+                self.write("packages/web/package.json", {"name": "web", "scripts": {"build": "vite build", "prod": command}})
+                if clear:
+                    self.assertEqual(suggest(str(self.root))["path"], "packages/app/electron-builder.release.yml")
+                else:
+                    with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+                        suggest(str(self.root))
+
     def test_suggest_checks_the_command_when_one_file_makes_an_installer(self):
         self.write("electron-builder.yml", "win:\n  target:\n    - msi\n")
         self.write("electron-builder.win7.yml", "win:\n  target:\n    - nsis\n")
@@ -561,6 +576,14 @@ class CheckTests(unittest.TestCase):
         self.write(".github/workflows/build.yml", "jobs:\n  a:\n    steps:\n      - run: node -e \"fs.writeFileSync('electron-builder.json', text)\"\n")
         self.assertIn(".github/workflows/build.yml rewrites electron-builder.json", suggest(str(self.root))["steps"][0])
 
+    def test_suggest_says_when_a_workflow_takes_the_first_installer(self):
+        self.write("package.json", manifest())
+        self.write(".github/workflows/build.yml", "jobs:\n  a:\n    steps:\n      - run: APP=$(find dist -name \"*.exe\" | grep -v setup | head -n 1)\n")
+        for text, warns in (("win:\n  target:\n    - nsis\n", True), ("win:\n  target:\n    - nsis\nnsis:\n  artifactName: setup.${ext}\n", False)):
+            with self.subTest(text=text):
+                self.write("electron-builder.yml", text)
+                self.assertEqual("build.yml, line 4, takes the first" in suggest(str(self.root))["steps"][0], warns)
+
     def test_suggest_refuses_computed_javascript(self):
         self.write("package.json", manifest())
         for body in ("target: getTargets()", "target: ['nsis'], artifactName: makeName()",
@@ -568,6 +591,88 @@ class CheckTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.write("electron-builder.config.js", "module.exports = {\n  win: { " + body + " }\n};\n")
                 with self.assertRaises(ValueError):
+                    suggest(str(self.root))
+
+    def test_suggest_reads_settings_with_computed_parts(self):
+        self.write("package.json", manifest())
+        settings = """{
+  // See https://www.electron.build
+  appId: getId(), files: ['dist/**/*', `!${folder}/**`],
+  fileAssociations: [{ ext: 'txt', role: isMac ? 'Editor' : "Viewer" }],
+  afterPack: async (context) => { if (/win: {/.test(context.name)) { rename(context, { win: { target: 'zip' } }); } },
+  beforeBuild(context) { return true; },
+  // Windows
+  win: {
+    icon: icon(), // target: 'zip'
+    target: [
+      'portable',
+      { target: 'nsis' },
+    ],
+    signtoolOptions: { ...signing, sign: (file) => run(`sign "${file}"`) },
+  },
+}"""
+        for name, before, after in (("electron-builder.js", "module.exports = ", ";\n"), ("electron-builder.config.mjs", "import { signing } from './signing.js';\nexport default ", "\n"),
+                                    ("electron-builder.config.js", "'use strict';\nconst config = ", ";\nif (beta) {\n  config.appId += '.beta';\n  config.win.icon = 'beta.ico';\n}\nmodule.exports = config;\n"),
+                                    ("electron-builder.config.ts", "import type { Configuration } from 'electron-builder';\nconst config: Configuration = ", "\n\nexport default config\n"),
+                                    ("electron-builder.ts", "export default ", " satisfies import_.Configuration;\n")):
+            with self.subTest(name=name, before=before):
+                self.write(name, before + settings + after)
+                self.assertEqual(self.applied(name), before + settings.replace("{ target: 'nsis' }", "{ target: 'nsis', arch: ['x64', 'arm64'] }")
+                                 .replace("},\n}", "},\n  nsis: { buildUniversalInstaller: false },\n}") + after)
+                (self.root / name).unlink()
+
+    def test_suggest_reads_settings_from_a_shared_file(self):
+        self.write("package.json", manifest())
+        own = "{\n  win: { target: [{ target: 'nsis' }] },\n  nsis: { artifactName: 'sample.setup.${version}.${ext}' }\n}"
+        self.write("build/base.js", "const shared = { appId: 'x', win: { target: 'zip' }, artifactName: '${name}-${arch}.${ext}' };\nmodule.exports = shared;\n")
+        for text in (f"const base = require('./base');\nmodule.exports = Object.assign({{}}, base, {own});\n", f"import base from './base.js';\nexport default {own.replace('{', '{ ...base,', 1)};\n"):
+            with self.subTest(text=text):
+                self.write("build/electron-builder.win.js", text)
+                self.assertIn("no ${arch}", suggest(str(self.root))["combined_reason"])
+        # The name in the other file counts when this one has none.
+        self.write("build/electron-builder.win.js", "const base = require('./base');\nmodule.exports = { ...base, win: { target: 'nsis' } };\n")
+        self.assertIn("nsis: { buildUniversalInstaller: false }", suggest(str(self.root))["diff"])
+        for base, message in (("module.exports = { nsis: { oneClick: false } };", "`nsis` settings are in another file"), ("module.exports = { nsis: { buildUniversalInstaller: false } };", "Existing buildUniversalInstaller"),
+                              ("module.exports = { extends: './more.js' };", "inherited"), ("module.exports = { artifactName: name() };", "works out `artifactName`"), ("module.exports = settings();", "works out its settings"),
+                              ("const shared = {};\nshared.nsis = {};\nmodule.exports = shared;", "Line 2 uses `shared` again")):
+            with self.subTest(base=base):
+                self.write("build/base.js", base)
+                with self.assertRaisesRegex(ValueError, message):
+                    suggest(str(self.root))
+        (self.root / "build/base.js").unlink()
+        with self.assertRaisesRegex(ValueError, "can't tell what that holds"):
+            suggest(str(self.root))
+
+    def test_suggest_names_what_javascript_works_out(self):
+        self.write("package.json", manifest())
+        good = "{ win: { target: 'nsis' } }"
+        for text, message in (
+            ("module.exports = { win: { target: getTargets() } };", "`win.target` when it runs, in `getTargets\\(\\)`"),
+            ("module.exports = { win: { target: ['nsis'], ...more } };", "`win` when it runs, in `...more`"),
+            ("module.exports = { win: { target: ['nsis', ...more] } };", "`win.target`"),
+            ("module.exports = { win: { target: [mac ? 'dmg' : 'nsis'] } };", "`win.target`"),
+            ("module.exports = { win: { target: 'nsis' }, nsis: settings };", "`nsis` when it runs, in `settings`"),
+            ("module.exports = { win: { target: 'nsis' }, artifactName: `app-${version}.exe` };", "`artifactName` when it runs"),
+            ("module.exports = { win: { target: 'nsis' }, ...(beta && { win: {} }) };", "`...\\(beta && { win: {} }\\)` can change the Windows settings"),
+            ("module.exports = { win: { target: 'nsis' }, [key]: {} };", "can change the Windows settings"),
+            ("const base = {};\nmodule.exports = { win: { target: 'nsis' }, ...base };", "can change the Windows settings"),
+            (f"const config = {good};\nconfig.win.target = 'zip';\nmodule.exports = config;", "Line 2 uses `config` again"),
+            (f"const config = {good};\nconfig['win'].target = 'zip';\nmodule.exports = config;", "Line 2 uses `config` again"),
+            (f"const config = {good};\nmodule.exports = config;\npatch(config);", "Line 3 uses `config` again"),
+            (f"const config = {good};\nconst {{ win }} = config;\nmodule.exports = config;", "Line 2 uses `config` again"),
+            (f"let config = {good};\nif (beta) config = {{}};\nmodule.exports = config;", "Line 2 uses `config` again"),
+            (f"module.exports = {good};\nmodule.exports.win.target = 'zip';", "doesn't export its settings in one place"),
+            (f"module.exports = {good};\nmodule['exports'].win.target = 'zip';", "doesn't export its settings in one place"),
+            (f"module.exports = defineConfig({good});", "works out its settings in `defineConfig"),
+            (f"module.exports = () => ({good});", "works out its settings"),
+            (f"module.exports = {good} || other;", "works out its settings"),
+            (f"module.exports = Object.assign({{}}, {good}, other);", "win: { target: 'nsis' } }`, which the file works out"),
+            ("module.exports = { win: { target: 'nsis' } ", "can't read this file safely"),
+            (f"const a = (b) / 2; const c = '/';\nmodule.exports = {good};", "can't read this file safely"),
+        ):
+            with self.subTest(text=text):
+                self.write("electron-builder.config.js", text + "\n")
+                with self.assertRaisesRegex(ValueError, message):
                     suggest(str(self.root))
 
     def test_suggest_refuses_when_arm64_is_already_set(self):

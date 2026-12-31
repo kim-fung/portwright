@@ -4,6 +4,9 @@
 
 - A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. A lock file that can't be read is named in the report.
 - `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer. It stops when the build commands ask for something else.
+- `suggest` changes `electron-builder` files in JavaScript and TypeScript that also hold comments, functions or computed values, or that take settings from another file of the project. It never runs them. When the Windows settings themselves are worked out by code, it stops and names that code.
+- `suggest` says when a workflow takes the first `.exe` that it finds, because that can now be the Arm64 one.
+- Scripts with the same name in two packages are no longer mixed up when `suggest` looks for the settings file of the release.
 
 ## 0.11.0
 

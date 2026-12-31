@@ -4,6 +4,8 @@ This GitHub action installs the app you built on GitHub's own Windows Arm64 mach
 
 **It runs your installer and your app.** The other parts of Portwright never do that. Use it only for something you built or trust, on a machine from GitHub.
 
+**Only want to try one download?** [Test any app from a link](https://github.com/kim-fung/test-any-app-on-arm64), without writing a workflow.
+
 ## Use it
 
 Does your workflow already build and upload an Arm64 app? Copy this job into it and change the two marked lines:

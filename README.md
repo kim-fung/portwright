@@ -21,7 +21,7 @@ Windows on Arm PCs run x64 apps through emulation. Many apps are only a build ta
 | [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) in version 1.2.1. |
 | [GitHub Stars Manager](case-studies/github-stars-manager), an Electron app | [Adopted two settings](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now releases separate x64 and Arm64 installers. |
 
-**Looking for apps, not porting one?** [See which popular apps have an Arm64 version](https://kim-fung.github.io/portwright/apps/).
+**Looking for apps, not porting one?** [See which popular apps have an Arm64 version](https://kim-fung.github.io/portwright/apps/). Or [test any download on a real Arm64 machine](https://github.com/kim-fung/test-any-app-on-arm64), without owning one.
 
 ## Check the app you built
 

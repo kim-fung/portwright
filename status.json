@@ -551,10 +551,10 @@
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628543"
    },
    "status": "native",
-   "reason": "We opened TriliumNotes-v0.109.0-windows-arm64.zip. The program in it is Arm64.",
-   "version": "v0.109.0",
-   "link": "https://github.com/TriliumNext/Trilium/releases/tag/v0.109.0",
-   "date": "2026-12-25",
+   "reason": "We opened TriliumNotes-v0.109.1-windows-arm64.zip. The program in it is Arm64.",
+   "version": "v0.109.1",
+   "link": "https://github.com/TriliumNext/Trilium/releases/tag/v0.109.1",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {
@@ -1036,9 +1036,9 @@
    "stars": 25767,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
-   "version": "v1.8.4",
-   "link": "https://github.com/zhouxiaoka/autoclip/releases/tag/v1.8.4",
-   "date": "2026-12-28",
+   "version": "v1.8.5",
+   "link": "https://github.com/zhouxiaoka/autoclip/releases/tag/v1.8.5",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {
@@ -1843,10 +1843,10 @@
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52916289316/job/163825488777"
    },
    "status": "native",
-   "reason": "We opened VNote-4.22.0-win64-arm64.zip. The program in it is Arm64.",
-   "version": "v4.22.0",
-   "link": "https://github.com/vnotex/vnote/releases/tag/v4.22.0",
-   "date": "2026-12-27",
+   "reason": "We opened VNote-5.0.0-win64-arm64.zip. The program in it is Arm64.",
+   "version": "v5.0.0",
+   "link": "https://github.com/vnotex/vnote/releases/tag/v5.0.0",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {
@@ -2222,9 +2222,9 @@
    "stars": 8653,
    "status": "native",
    "reason": "Its Microsoft Store version has an Arm64 package.",
-   "version": "27.01.01",
-   "link": "https://github.com/builtbybel/FluentCleaner/releases/tag/27.01.01",
-   "date": "2026-12-29",
+   "version": "27.01.02",
+   "link": "https://github.com/builtbybel/FluentCleaner/releases/tag/27.01.02",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {
@@ -2691,11 +2691,11 @@
    "about": "Screen time",
    "group": "Files and system",
    "stars": 5167,
-   "status": "none",
-   "reason": "No Windows download is labelled Arm64. We opened Tai_2.12.0_x64_portable.zip, and the program in it is x64.",
-   "version": "v2.12.0",
-   "link": "https://github.com/woijfwefw/Tai/releases/tag/v2.12.0",
-   "date": "2026-12-29",
+   "status": "native",
+   "reason": "We opened Tai_arm64_2.13.0-setup.exe. The program in it is Arm64.",
+   "version": "v2.13.0",
+   "link": "https://github.com/woijfwefw/Tai/releases/tag/v2.13.0",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {
@@ -3063,9 +3063,9 @@
    },
    "status": "native",
    "reason": "We opened PixelFlasher-arm64.exe. The program in it is Arm64.",
-   "version": "v12.5.0.0",
-   "link": "https://github.com/badabing2005/PixelFlasher/releases/tag/v12.5.0.0",
-   "date": "2026-12-27",
+   "version": "v12.6.0.0",
+   "link": "https://github.com/badabing2005/PixelFlasher/releases/tag/v12.6.0.0",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {
@@ -3093,9 +3093,9 @@
    "stars": 2310,
    "status": "native",
    "reason": "Its Microsoft Store version has an Arm64 package.",
-   "version": "v1.3.570.0",
-   "link": "https://github.com/jayfunc/BetterLyrics/releases/tag/v1.3.570.0",
-   "date": "2026-12-30",
+   "version": "v1.3.571.0",
+   "link": "https://github.com/jayfunc/BetterLyrics/releases/tag/v1.3.571.0",
+   "date": "2026-12-31",
    "checked": "2026-12-31"
   },
   {

@@ -4,7 +4,7 @@ import difflib
 import json
 import re
 
-from .common import IGNORED
+from .common import IGNORED, manifest as _manifest
 from .electron import BUILDER_CONFIG, KNOWN_NATIVE, UPDATERS, custom_updaters, windows_block
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
@@ -53,10 +53,8 @@ def _tool_versions(source) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
     for path in source.files:
         if path.rsplit("/", 1)[-1] != "package.json" or IGNORED.search(path):
             continue
-        manifest = json.loads(source.read(path))
-        if not isinstance(manifest, dict):
-            continue
-        packages = {**(manifest.get("devDependencies") or {}), **(manifest.get("dependencies") or {})}
+        manifest = _manifest(source, path)
+        packages = {**manifest.get("devDependencies", {}), **manifest.get("dependencies", {})}
         if "electron-builder" in packages:
             builders.append(_version(packages["electron-builder"]))
         for name in UPDATERS & set(packages):
@@ -491,12 +489,7 @@ def _build_files(source, files, several) -> dict[str, str]:
     texts = {}
     for path in files:
         if re.search(r"(^|/)package\.json$", path):
-            try:
-                manifest = json.loads(source.read(path))
-            except json.JSONDecodeError:
-                continue
-            scripts = (manifest.get("scripts") if isinstance(manifest, dict) else None) or {}
-            texts[path] = "\n".join(line for line in scripts.values() if isinstance(line, str)) if isinstance(scripts, dict) else ""
+            texts[path] = "\n".join(line for line in _manifest(source, path).get("scripts", {}).values() if isinstance(line, str))
         elif re.search(r"^\.github/workflows/[^/]+\.ya?ml$", path) or several and BUILD_SERVICE.search(path):
             texts[path] = source.read(path)
     if several:
@@ -525,7 +518,7 @@ def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | Non
     texts, scripts, found, rest = _build_files(source, files, several), {}, [], []
     for path, text in texts.items():
         if path.endswith("package.json"):
-            own = json.loads(source.read(path)).get("scripts") or {}
+            own = _manifest(source, path).get("scripts", {})
             scripts.update({name: line for name, line in own.items() if isinstance(line, str) and EXECUTABLE.search(line)})
     clear = True
     for path, text in texts.items():
@@ -633,8 +626,7 @@ def suggest(source, files, report) -> dict:
             raise ValueError(f'{path}: expected UTF-8 text.')
         before = text.replace("\r\n", "\n")
         if name == "package.json":
-            manifest = json.loads(before)
-            if not isinstance(manifest, dict) or not isinstance(manifest.get("build"), dict):
+            if not isinstance(_manifest(source, path).get("build"), dict):
                 continue
         elif not windows_block(path, before):
             continue

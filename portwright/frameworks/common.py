@@ -38,6 +38,17 @@ INSTALLER = re.compile(r"[a-z0-9](Installer|Setup|Updater)$")
 HELPER = re.compile(r"helper|updat|crash|handler|launcher|loader|watchdog|service|daemon|agent|(^|[._-])cli$|console|tool|util|proxy|elevat|process$|hook|plugin|extension", re.I)
 
 
+def manifest(source, path) -> dict:
+    """What a package.json says. A file that isn't plain JSON, such as a template, counts as an empty one, so that it can't stop a check of the app."""
+    try:
+        found = json.loads(source.read(path))
+    except ValueError:
+        return {}
+    if not isinstance(found, dict):
+        return {}
+    return {key: {} if key in ("dependencies", "devDependencies", "scripts") and not isinstance(value, dict) else value for key, value in found.items()}
+
+
 class Node:
     """An XML element that remembers its line number."""
 

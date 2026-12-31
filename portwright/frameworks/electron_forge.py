@@ -5,7 +5,7 @@ import posixpath
 import re
 
 from . import workflow_suggest
-from .common import line_of
+from .common import line_of, manifest as _manifest
 from .electron import BUILDER_CONFIG, FORGE_CONFIG, KNOWN_NATIVE, LOCKFILES, windows_block
 
 NODE = 20  # the first Node.js for Windows Arm64
@@ -22,14 +22,10 @@ def uses_forge(source, files) -> bool:
     for path in files:
         if path.rsplit("/", 1)[-1] != "package.json":
             continue
-        try:
-            manifest = json.loads(source.read(path))
-        except (json.JSONDecodeError, LookupError):
-            continue
-        if isinstance(manifest, dict):
-            if isinstance(manifest.get("build"), dict):
-                return False
-            forge = forge or "@electron-forge/cli" in {**(manifest.get("devDependencies") or {}), **(manifest.get("dependencies") or {})}
+        manifest = _manifest(source, path)
+        if isinstance(manifest.get("build"), dict):
+            return False
+        forge = forge or "@electron-forge/cli" in {**manifest.get("devDependencies", {}), **manifest.get("dependencies", {})}
     return forge
 
 
@@ -42,11 +38,7 @@ def _settings(source, files) -> tuple[dict[str, str], dict[str, str]]:
     found, loaded = {path: source.read(path) for path in files if FORGE_CONFIG.search(path)}, {}
     for path in files:
         if path.rsplit("/", 1)[-1] == "package.json":
-            try:
-                manifest = json.loads(source.read(path))
-            except json.JSONDecodeError:
-                continue
-            settings = manifest.get("config") if isinstance(manifest, dict) else None
+            settings = _manifest(source, path).get("config")
             forge = settings.get("forge") if isinstance(settings, dict) else None
             if isinstance(forge, dict):
                 found[path] = json.dumps(forge, indent=2)
@@ -64,10 +56,7 @@ def _scripts(source, files) -> dict[str, tuple[str, str]]:
     scripts = {}
     for path in files:
         if path.rsplit("/", 1)[-1] == "package.json":
-            try:
-                scripts.update({name: (path, command) for name, command in (json.loads(source.read(path)).get("scripts") or {}).items() if isinstance(command, str)})
-            except (json.JSONDecodeError, AttributeError):
-                continue
+            scripts.update({name: (path, command) for name, command in _manifest(source, path).get("scripts", {}).items() if isinstance(command, str)})
     return scripts
 
 

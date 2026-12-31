@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. A lock file that can't be read is named in the report.
+
 ## 0.11.0
 
 - `suggest` works for apps made with **Electron Forge**. It adds an Arm64 build to GitHub Actions, and says which files would get the same name for x64 and Arm64.

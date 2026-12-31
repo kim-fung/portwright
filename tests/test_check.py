@@ -74,6 +74,16 @@ class CheckTests(unittest.TestCase):
                 self.assertIn('Partial dependency coverage', render_check(report))
                 (self.root / name).unlink()
 
+    def test_a_file_that_is_not_plain_json_does_not_stop_the_app(self):
+        self.write("package.json", manifest(build={"win": {"target": "nsis"}}))
+        for text in ('{\n  // Remove these comments first.\n  "scripts": {}\n}', "", "[]", '{"scripts": [], "dependencies": "none", "devDependencies": {"electron": "1.0.0"}}'):
+            with self.subTest(text=text):
+                self.write("resources/skills/template/package.json", text)
+                self.assertEqual(check(str(self.root))["app"]["app"], "package.json")
+                self.assertEqual(suggest(str(self.root))["path"], "package.json")
+        self.write("package-lock.json", "<<<<<<< HEAD\n")
+        self.assertIn("package-lock.json could not be read", render_check(check(str(self.root))))
+
     def test_pnpm_requires_build_is_scoped_to_package(self):
         text = "packages:\n  '@sample/driver@1.2.3':\n    requiresBuild: true\n  next@2.0.0:\n    requiresBuild: false\n"
         _, found = lockfile_findings('pnpm-lock.yaml', text)

@@ -4,7 +4,7 @@ import json
 import re
 
 from ..sources import ARM64
-from .common import choose, count, evidence as _evidence, finding, is_comment as _comment, line_of as _line_of, technology, workflow_targets
+from .common import choose, count, evidence as _evidence, finding, is_comment as _comment, line_of as _line_of, manifest as _manifest, technology, workflow_targets
 
 BUILDER_CONFIG = re.compile(r"(^|/)electron-builder(\.[\w-]+)*\.(ya?ml|json5?|toml|[cm]?js|ts)$", re.I)
 FORGE_CONFIG = re.compile(r"(^|/)forge\.config\.([cm]?js|[cm]?ts)$", re.I)
@@ -145,11 +145,8 @@ def _electron_packages(source, files: list[str]) -> tuple[list[str], set[str], l
         if path.rsplit("/", 1)[-1] != "package.json":
             continue
         try:
-            text = source.read(path)
-            manifest = json.loads(text)
-        except (json.JSONDecodeError, LookupError):
-            continue
-        if not isinstance(manifest, dict):
+            text, manifest = source.read(path), _manifest(source, path)
+        except LookupError:
             continue
         dependencies = {**(manifest.get("dependencies") or {}), **(manifest.get("devDependencies") or {})}
         if "electron" not in dependencies and not {"electron-builder", "@electron-forge/cli"} & set(dependencies):
@@ -219,7 +216,7 @@ def assess(source, files, repository_name=""):
                                  _evidence(path, number, line)))
                 break
         if path in packages:
-            for command in (json.loads(text).get('scripts') or {}).values():
+            for command in _manifest(source, path).get('scripts', {}).values():
                 if (isinstance(command, str) and re.search(r'--win(?:dows)?\b', command)
                         and '--x64' in command and '--arm64' not in command):
                     number = _line_of(text, command)
@@ -237,9 +234,13 @@ def assess(source, files, repository_name=""):
     partial = source.truncated or len(manifests) == 40
     for path in lockfiles:
         text = source.read(path)
-        if not path.endswith('.json') or not json.loads(text).get('packages'):
+        if not path.endswith('.json') or not _manifest(source, path).get('packages'):
             partial = True
-        found, installed = lockfile_findings(path, text)
+        try:
+            found, installed = lockfile_findings(path, text)
+        except (ValueError, AttributeError):
+            limits.append(f"{path} could not be read, so the packages in it were not checked.")
+            continue
         blockers.extend(found)
         compiled.extend(installed)
     listed = {item["package"] for item in compiled}
@@ -270,12 +271,12 @@ def assess(source, files, repository_name=""):
     for path in packages:
         text = source.read(path)
         for package, problem in KNOWN_PROBLEMS.items():
-            if package in (json.loads(text).get("dependencies") or {}):
+            if package in _manifest(source, path).get("dependencies", {}):
                 number = _line_of(text, f'"{package}"')
                 findings.append(finding("refuses-arm64", "blocker", f"{package} {problem.split(';')[0]}",
                                         f"Test features that need it, or replace it. {problem.split('; ')[1]}",
                                         [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
-        for package in sorted(KNOWN_X64 & set(json.loads(text).get("dependencies") or {})):
+        for package in sorted(KNOWN_X64 & set(_manifest(source, path).get("dependencies", {}))):
             number = _line_of(text, f'"{package}"')
             findings.append(finding("x64-only-package", "blocker", f"{package} has no Windows Arm64 version",
                                     "Its newest version was checked on 25 December 2026. Replace it, or leave out the feature that uses it.",

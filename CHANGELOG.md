@@ -10,6 +10,9 @@
 - When `suggest` finds nothing to change, it says what it found and what to do: a job that takes its machines from a list elsewhere, an action or another service that builds the app, a build on Linux, Electron Packager, or settings that make no installer.
 - With several electron-builder settings, `--app` chooses the ones in that folder. A file that only extends another one no longer counts as a choice.
 - `suggest` stops when a build command also asks for 32-bit PCs with `--ia32`. A list of processors in the settings would have dropped that version.
+- A copied build job can hold YAML anchors. The copy gets names of its own for them.
+- A build matrix that says `win32` for Windows and `darwin` for a Mac is no longer taken for a 32-bit build.
+- `suggest` says when the copy of a job that signs can run at the same time as the original.
 
 ## 0.11.0
 

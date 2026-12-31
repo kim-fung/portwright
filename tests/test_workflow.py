@@ -356,8 +356,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_unclear_workflows_stop(self):
         build = self.steps_job('run: cmake .')
-        for text, reason in ((build + '  publish: &p\n    runs-on: ubuntu-latest\n', 'writes a job as'), (build.replace('steps:', 'steps: &steps'), 'anchor'),
-                             (build.replace('- run: cmake .', '- &first\n        run: cmake .'), 'anchor')):
+        for text, reason in ((build + '  publish: &p\n    runs-on: ubuntu-latest\n', 'writes a job as'),
+                             (build.replace('run: cmake .', 'run:\n          &first\n          cmake .'), 'anchor')):
             self.write('.github/workflows/build.yml', text)
             with self.assertRaisesRegex(ValueError, reason):
                 suggest(str(self.root))
@@ -545,7 +545,7 @@ class WorkflowTests(unittest.TestCase):
         for line in ('      PLATFORM: ARM64', '      TITLE: "arm64 build #1"', '          name: artifact-arm64'):
             self.assertIn(line, lines)
         self.stops('x: &e\n  A: b\n' + shared + job.replace('    steps:', '    env: *e\n    steps:'), 'writes `env`')
-        self.stops(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          "path": &p out'), 'anchor')
+        self.assertIn('          "path": &p_arm64 out', self.added(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with:\n          "path": &p out'))[0])
 
     def test_upload_steps_in_other_forms(self):
         self.assertIn('        with: { name: artifact-arm64, path: out }', self.added(self.steps_job('run: cmake .', 'uses: actions/upload-artifact@v7\n        with: { path: out }'))[0])
@@ -590,6 +590,29 @@ class WorkflowTests(unittest.TestCase):
                 suggest(str(self.root))
         self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    runs-on: windows-11-arm\n    steps:\n      - run: cmake .\n')
         with self.assertRaisesRegex(ValueError, 'already builds'):
+            suggest(str(self.root))
+
+    def test_anchors_of_the_job_get_names_of_their_own(self):
+        text = JOB.replace('      - run: cmake -B build -A x64\n', '      - run: cmake -B build -A x64\n        env: &signing # secrets\n          TOKEN: x\n      - run: ./sign.ps1\n        env: *signing\n')
+        text = text.replace('      - run: gh release create v1\n', '      - run: gh release create v1\n        env: *signing\n')
+        lines, _ = self.added(text)
+        self.assertEqual([line.strip() for line in lines if 'env:' in line], ['env: &signing_arm64 # secrets', 'env: *signing_arm64'])
+        for before, after in (('steps:', 'steps: &steps'), ('- run: cmake .', '- &first\n        run: cmake .')):
+            self.assertIn(after.split('\n')[0] + '_arm64', '\n'.join(self.added(self.steps_job('run: cmake .').replace(before, after))[0]))
+        lines, _ = self.added(self.steps_job('run: |\n          cmake .\n          &signtool sign /a app.exe'))
+        self.assertIn('          &signtool sign /a app.exe', lines)
+        self.write('.github/workflows/build.yml', text.replace('TOKEN: x', 'TOKEN: x\n      - run: echo\n        env: &signing_arm64\n          A: b'))
+        with self.assertRaisesRegex(ValueError, 'YAML anchor'):
+            suggest(str(self.root))
+
+    def test_node_names_for_windows_say_nothing_about_the_processor(self):
+        text = ('jobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - os: macos-15\n            node_platform: darwin\n'
+                '          - os: windows-latest\n            node_platform: win32\n            file: desktop-windows\n    steps:\n      - run: cmake --build build\n      - uses: actions/upload-artifact@v7\n        with:\n          name: ${{ matrix.file }}\n')
+        lines, steps = self.added(text)
+        self.assertEqual(lines, ['          - os: windows-11-arm', '            node_platform: win32', '            file: desktop-windows'])
+        self.assertTrue(any('its own name' in step for step in steps), steps)
+        self.write('.github/workflows/build.yml', text.replace('node_platform: darwin', 'node_platform: x64'))
+        with self.assertRaisesRegex(ValueError, 'no entry for 64-bit Windows'):
             suggest(str(self.root))
 
     def test_says_what_to_do_when_there_is_nothing_to_copy(self):

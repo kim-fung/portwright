@@ -169,6 +169,30 @@ def _x86(text, electron=False):
     return any(not electron or match[0] != "win32" for match in X86_WORD.finditer(text.replace("(x86)", "")))
 
 
+def _node_names(block):
+    """True when one key of the matrix says `darwin` for a Mac and `win32` for Windows. Those are the names that Node.js and Python use, whatever the processor."""
+    names = {}
+    for first, last in _matrix(block)[2].values():
+        for line in _code(block[first:last]):
+            for key, value in re.findall(r"([\w-]+)[\"']?:\s*(\[[^\]]*\]|[\"']?[\w-]+)", line):
+                names.setdefault(key, set()).update(re.findall(r"(?<![\w-])(?:win32|darwin)(?![\w-])", value))
+    return {"win32", "darwin"} in names.values()
+
+
+def _own_anchors(lines, new):
+    """The copied job with names of its own for the YAML anchors that it defines. Later parts of the workflow keep using those of the first job."""
+    # In a script, a line can start with `&` too. There it runs a command.
+    place = r"^(\s*(?:-\s+|(?:-\s+)?[\"']?[\w-]+[\"']?:\s+)"
+    anchor = re.compile(place + r")&([\w-]+)(?=\s|$)")
+    names = {match[2] for line in _code(new) if (match := anchor.match(line))}
+    text = "\n".join(lines)
+    if any(re.search(rf"[&*]{re.escape(name)}_arm64(?![\w-])", text) for name in names):
+        return new
+    for name in names:
+        new = [line if _comment(line) else re.sub(rf"{place}[&*]){re.escape(name)}(?=\s|$)", rf"\g<1>{name}_arm64", line) for line in new]
+    return new
+
+
 def _downloads(block):
     """Names of x64 files that the job downloads, with and without their extension."""
     names = set()
@@ -701,12 +725,13 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
         raise ValueError("GoReleaser builds every version in one job, so the job doesn't need a copy. Add arm64 under `goarch` in the GoReleaser settings.")
     if how == "job":
         start, end, new, new_name, steps = _copy_job(source, files, lines, name, first, last, packed(lines[first:last]) if packed else None)
+        new = _own_anchors(lines, new)
         effect = f"This copies the job {name} to {new_name}. The copy runs on GitHub's Windows Arm64 machine and is meant to build for Arm64. The other jobs are not changed."
     else:
         start, end, new, steps = _add_entry(source, files, lines, first, last, how, packed is not None)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
     new, note = _runtime(source, report, new, block, how)
-    if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) for line in new):
+    if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) and not (how == "job" and line not in lines) for line in new):
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
     after = _spliced(before, start, end, new)
     _checked(lines, after.splitlines(), name, how)
@@ -864,6 +889,8 @@ def _copy_job(source, files, lines, name, first, last, packed=None):
         steps.append(f"The copy has the same permissions and secrets as {name}. Remove the ones that it doesn't need.")
     signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
     if signing:
+        if _region(copy, "concurrency")[1]:
+            steps.append(f"The copy has a `concurrency` group of its own, so it can run at the same time as {name}. If two builds must not sign at once, let the copy wait for {name} with `needs`.")
         steps.append(f"The copy also signs, in {', '.join(f'`{title}`' for title in signing[:3])}. Leave that out while you only try the build.")
     if borrowed:
         steps.append("The job uses files that another job made. If they are for x64, build them for Arm64 too.")
@@ -927,6 +954,7 @@ def _add_entry(source, files, lines, first, last, how, electron=False):
     block = lines[first:last]
     matrix = _matrix(block)
     depth, end, keys = matrix
+    electron = electron or _node_names(block)
     vectors = [key for key in keys if key not in ("include", "exclude")]
     wanted, old, number, pairs = RUNNER if how == "runner" else WORD, [], 1, []
     runner = re.fullmatch(r"[\"']?\$\{\{\s*matrix\.([\w-]+)\s*\}\}[\"']?", _value(block, "runs-on"))

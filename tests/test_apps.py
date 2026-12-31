@@ -113,6 +113,10 @@ class Answers(unittest.TestCase):
         self.assertIn('AppSetup.exe', judge(['AppSetup.exe', 'app-win.zip'], x64)[1])
         self.assertEqual('unclear', judge(['AppSetup.exe', 'app-cli-win.zip'], inside('app-cli-win.zip', 'x64'))[0])
 
+    def test_installer_in_an_archive_is_not_the_app(self):
+        # PixiEditor
+        self.assertEqual('unclear', judge(['app-setup64-win.zip'], inside('app-setup64-win.zip', 'x86'))[0])
+
     def test_part_of_the_project_is_not_the_app(self):
         # Zed
         names = ['app-remote-server-windows-arm64.zip', 'App-aarch64.exe']

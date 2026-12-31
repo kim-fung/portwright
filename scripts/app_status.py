@@ -25,6 +25,8 @@ LIST = ROOT / 'apps' / 'list.json'
 ARM = re.compile(r'(?<![a-z])(arm|aarch)(?![a-z])', re.I)
 # A part of the project that is not the app itself.
 SIDE = re.compile(r'(?<![a-z])(cli|console|headless|server|sdk|tools?|remote[-_]server)(?![a-z])', re.I)
+# An x86 installer can hold an app for any processor.
+SETUP = re.compile(r'set-?up|install', re.I)
 # Python's packaging tools carry small launchers for every processor.
 LAUNCHERS = re.compile(r'(^|/)(distlib|setuptools|_vendor)/', re.I)
 NATIVE = ('arm64', 'arm64x', 'arm64ec')
@@ -94,7 +96,7 @@ def judge(source, report):
     unnamed = [name for name in release['windows'] if name not in release['arm64'] and not (re.search(X64_WORD, name, re.I) or X86.search(name))]
     if not unnamed:
         return 'none', 'Every Windows download in this release is labelled x64 or x86.'
-    if inside and inside['certain'] and inside['arch'] in ('x64', 'x86') and not side:
+    if inside and inside['certain'] and inside['arch'] in ('x64', 'x86') and not side and not SETUP.search(inside['file']):
         read = {inside['file'], *(item['file'] for item in installers if item['state'] == 'other')}
         unread = next((name for name in unnamed if name not in read and re.search(r'\.(exe|msi)$', name, re.I)), None)
         more = f' We could not look inside {unread}.' if unread else ''

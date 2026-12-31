@@ -1,10 +1,12 @@
 {
- "checked": "2026-12-30",
+ "checked": "2026-12-31",
  "apps": [
   {
    "repo": "microsoft/PowerToys",
    "name": "PowerToys",
    "about": "Windows utilities",
+   "group": "Files and system",
+   "stars": 143273,
    "started": {
     "version": "v0.103.3622",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543464"
@@ -14,12 +16,14 @@
    "version": "v0.103.3622",
    "link": "https://github.com/microsoft/PowerToys/releases/tag/v0.103.3622",
    "date": "2026-12-29",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "rustdesk/rustdesk",
    "name": "RustDesk",
    "about": "Remote desktop",
+   "group": "Internet and chat",
+   "stars": 138613,
    "started": {
     "version": "1.5.5",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543511"
@@ -29,12 +33,14 @@
    "version": "1.5.5",
    "link": "https://github.com/rustdesk/rustdesk/releases/tag/1.5.5",
    "date": "2026-12-08",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "godotengine/godot",
    "name": "Godot",
    "about": "Game engine",
+   "group": "Games",
+   "stars": 123227,
    "started": {
     "version": "4.8-stable",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543563"
@@ -44,12 +50,14 @@
    "version": "4.8-stable",
    "link": "https://github.com/godotengine/godot/releases/tag/4.8-stable",
    "date": "2026-12-10",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "microsoft/terminal",
    "name": "Windows Terminal",
    "about": "Terminal",
+   "group": "Developer tools",
+   "stars": 105793,
    "started": {
     "version": "v1.25.3551.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628578"
@@ -59,12 +67,14 @@
    "version": "v1.25.3551.0",
    "link": "https://github.com/microsoft/terminal/releases/tag/v1.25.3551.0",
    "date": "2026-12-22",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Stirling-Tools/Stirling-PDF",
    "name": "Stirling PDF",
    "about": "PDF editor",
+   "group": "Writing and notes",
+   "stars": 100302,
    "started": {
     "version": "v3.6.3",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543557"
@@ -74,12 +84,14 @@
    "version": "v3.6.3",
    "link": "https://github.com/Stirling-Tools/Stirling-PDF/releases/tag/v3.6.3",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "zed-industries/zed",
    "name": "Zed",
    "about": "Code editor",
+   "group": "Developer tools",
+   "stars": 97892,
    "started": {
     "version": "v1.33.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543325"
@@ -89,23 +101,27 @@
    "version": "v1.33.0",
    "link": "https://github.com/zed-industries/zed/releases/tag/v1.33.0",
    "date": "2026-12-16",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "ChatGPTNextWeb/NextChat",
    "name": "NextChat",
    "about": "AI chat",
+   "group": "AI",
+   "stars": 88965,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.15.8",
    "link": "https://github.com/ChatGPTNextWeb/NextChat/releases/tag/v2.15.8",
    "date": "2024-11-11",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "toeverything/AFFiNE",
    "name": "AFFiNE",
    "about": "Notes and whiteboards",
+   "group": "Writing and notes",
+   "stars": 83471,
    "started": {
     "version": "v0.27.5",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628566"
@@ -115,45 +131,66 @@
    "version": "v0.27.5",
    "link": "https://github.com/toeverything/AFFiNE/releases/tag/v0.27.5",
    "date": "2026-12-26",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "ventoy/Ventoy",
    "name": "Ventoy",
    "about": "Bootable USB drives",
+   "group": "Files and system",
+   "stars": 82726,
    "status": "unclear",
    "reason": "ventoy-1.1.19-windows.zip also has a program that is named for Arm: Ventoy2Disk_ARM64.exe.",
    "version": "v1.1.19",
    "link": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.19",
    "date": "2026-12-04",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "AppFlowy-IO/AppFlowy",
    "name": "AppFlowy",
    "about": "Notes and projects",
+   "group": "Writing and notes",
+   "stars": 81087,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "0.16.0",
    "link": "https://github.com/AppFlowy-IO/AppFlowy/releases/tag/0.16.0",
    "date": "2026-12-23",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Eugeny/tabby",
+   "name": "Tabby",
+   "about": "Terminal",
+   "group": "Developer tools",
+   "stars": 76018,
+   "status": "native",
+   "reason": "We opened tabby-1.0.238-setup-arm64.exe. The program in it is Arm64.",
+   "version": "v1.0.238",
+   "link": "https://github.com/Eugeny/tabby/releases/tag/v1.0.238",
+   "date": "2026-10-07",
+   "checked": "2026-12-31"
   },
   {
    "repo": "alacritty/alacritty",
    "name": "Alacritty",
    "about": "Terminal",
+   "group": "Developer tools",
+   "stars": 66754,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened Alacritty-v0.17.0-portable.exe, and the program in it is x64. We could not look inside Alacritty-v0.17.0-installer.msi.",
    "version": "v0.17.0",
    "link": "https://github.com/alacritty/alacritty/releases/tag/v0.17.0",
    "date": "2026-04-06",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "marktext/marktext",
    "name": "MarkText",
    "about": "Markdown editor",
+   "group": "Writing and notes",
+   "stars": 65461,
    "started": {
     "version": "v0.24.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543530"
@@ -163,12 +200,14 @@
    "version": "v0.24.0",
    "link": "https://github.com/marktext/marktext/releases/tag/v0.24.0",
    "date": "2026-12-01",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "jgraph/drawio-desktop",
    "name": "draw.io",
    "about": "Diagrams",
+   "group": "Writing and notes",
+   "stars": 64672,
    "started": {
     "version": "v33.0.9",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543338"
@@ -178,12 +217,14 @@
    "version": "v33.0.9",
    "link": "https://github.com/jgraph/drawio-desktop/releases/tag/v33.0.9",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "agalwood/Motrix",
    "name": "Motrix",
    "about": "Download manager",
+   "group": "Internet and chat",
+   "stars": 60281,
    "started": {
     "version": "v2.7.3",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543646"
@@ -193,45 +234,53 @@
    "version": "v2.7.3",
    "link": "https://github.com/agalwood/Motrix/releases/tag/v2.7.3",
    "date": "2026-12-30",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "laurent22/joplin",
    "name": "Joplin",
    "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 57886,
    "status": "unclear",
    "reason": "Joplin-Setup-3.7.27.exe does not say which processors it is for, and we could not look inside it.",
    "version": "v3.7.27",
    "link": "https://github.com/laurent22/joplin/releases/tag/v3.7.27",
    "date": "2026-12-20",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "WerWolv/ImHex",
    "name": "ImHex",
    "about": "Hex editor",
+   "group": "Developer tools",
+   "stars": 56507,
    "status": "native",
    "reason": "We opened imhex-1.38.1-Windows-Portable-arm64.zip. The program in it is Arm64.",
    "version": "v1.38.1",
    "link": "https://github.com/WerWolv/ImHex/releases/tag/v1.38.1",
    "date": "2025-12-21",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "upscayl/upscayl",
    "name": "Upscayl",
    "about": "Image upscaler",
+   "group": "Photo, video and audio",
+   "stars": 55279,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened upscayl-2.15.0-win.zip, and the program in it is x64.",
    "version": "v2.15.0",
    "link": "https://github.com/upscayl/upscayl/releases/tag/v2.15.0",
    "date": "2024-12-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "CherryHQ/cherry-studio",
    "name": "Cherry Studio",
    "about": "AI chat",
+   "group": "AI",
+   "stars": 54979,
    "started": {
     "version": "v2.2.12",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543526"
@@ -241,23 +290,27 @@
    "version": "v2.2.12",
    "link": "https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.12",
    "date": "2026-12-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "x64dbg/x64dbg",
    "name": "x64dbg",
    "about": "Debugger",
+   "group": "Developer tools",
+   "stars": 50744,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened snapshot_2026-05-27_12-11.zip, and the program in it is x64.",
    "version": "2026.05.27",
    "link": "https://github.com/x64dbg/x64dbg/releases/tag/2026.05.27",
    "date": "2026-05-27",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "usebruno/bruno",
    "name": "Bruno",
    "about": "API client",
+   "group": "Developer tools",
+   "stars": 49093,
    "started": {
     "version": "v4.4.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543767"
@@ -267,12 +320,14 @@
    "version": "v4.4.0",
    "link": "https://github.com/usebruno/bruno/releases/tag/v4.4.0",
    "date": "2026-11-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "siyuan-note/siyuan",
    "name": "SiYuan",
    "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 47907,
    "started": {
     "version": "v3.9.1",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543522"
@@ -282,12 +337,14 @@
    "version": "v3.9.1",
    "link": "https://github.com/siyuan-note/siyuan/releases/tag/v3.9.1",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "mifi/lossless-cut",
    "name": "LosslessCut",
    "about": "Video cutter",
+   "group": "Photo, video and audio",
+   "stars": 47794,
    "started": {
     "version": "v3.70.2",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543676"
@@ -297,23 +354,27 @@
    "version": "v3.70.2",
    "link": "https://github.com/mifi/lossless-cut/releases/tag/v3.70.2",
    "date": "2026-10-28",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "oobabooga/textgen",
    "name": "TextGen",
    "about": "Local AI models",
+   "group": "AI",
+   "stars": 47775,
    "status": "unclear",
    "reason": "textgen-portable-4.9-windows-cpu.zip does not say which processors it is for, and we could not look inside it.",
    "version": "v4.9",
    "link": "https://github.com/oobabooga/textgen/releases/tag/v4.9",
    "date": "2026-05-20",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "janhq/jan",
    "name": "Jan",
    "about": "Local AI chat",
+   "group": "AI",
+   "stars": 46959,
    "started": {
     "version": "v0.8.8",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543667"
@@ -323,12 +384,14 @@
    "version": "v0.8.8",
    "link": "https://github.com/janhq/jan/releases/tag/v0.8.8",
    "date": "2026-10-28",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "logseq/logseq",
    "name": "Logseq",
    "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 46105,
    "started": {
     "version": "2.0.4",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543675"
@@ -338,12 +401,14 @@
    "version": "2.0.4",
    "link": "https://github.com/logseq/logseq/releases/tag/2.0.4",
    "date": "2026-12-04",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "SunshineStream/Sunshine",
    "name": "Sunshine",
    "about": "Game streaming host",
+   "group": "Games",
+   "stars": 45681,
    "started": {
     "version": "v2026.914.233613",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628609"
@@ -353,23 +418,27 @@
    "version": "v2026.914.233613",
    "link": "https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613",
    "date": "2026-09-15",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "GyulyVGC/sniffnet",
    "name": "Sniffnet",
    "about": "Network monitor",
+   "group": "Internet and chat",
+   "stars": 44440,
    "status": "native",
    "reason": "Sniffnet_Windows_arm64.msi is labelled Arm64. We could not look inside it.",
    "version": "v1.6.0",
    "link": "https://github.com/GyulyVGC/sniffnet/releases/tag/v1.6.0",
    "date": "2026-11-16",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "cjpais/Handy",
    "name": "Handy",
    "about": "Speech to text",
+   "group": "Writing and notes",
+   "stars": 44349,
    "started": {
     "version": "v0.10.3",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543616"
@@ -379,56 +448,66 @@
    "version": "v0.10.3",
    "link": "https://github.com/cjpais/Handy/releases/tag/v0.10.3",
    "date": "2026-12-07",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "qbittorrent/qBittorrent",
    "name": "qBittorrent",
    "about": "Torrent client",
+   "group": "Internet and chat",
+   "stars": 43281,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "release-5.3.2",
    "link": "https://github.com/qbittorrent/qBittorrent/releases/tag/release-5.3.2",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "ShareX/ShareX",
    "name": "ShareX",
    "about": "Screenshots",
+   "group": "Photo, video and audio",
+   "stars": 42843,
    "status": "native",
    "reason": "Its Microsoft Store version has an Arm64 package.",
    "version": "v22.5.0",
    "link": "https://github.com/ShareX/ShareX/releases/tag/v22.5.0",
    "date": "2026-11-26",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Kong/insomnia",
    "name": "Insomnia",
    "about": "API client",
+   "group": "Developer tools",
+   "stars": 40241,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened insomnia-13.5.0-full.nupkg, and the program in it is x64. We could not look inside Insomnia.Core-13.5.0.exe.",
    "version": "core@13.5.0",
    "link": "https://github.com/Kong/insomnia/releases/tag/core%4013.5.0",
    "date": "2026-11-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "spacedriveapp/spacedrive",
    "name": "Spacedrive",
    "about": "File manager",
+   "group": "Files and system",
+   "stars": 39995,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "0.4.3",
    "link": "https://github.com/spacedriveapp/spacedrive/releases/tag/0.4.3",
    "date": "2025-03-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "TriliumNext/Trilium",
    "name": "Trilium Notes",
    "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 39773,
    "started": {
     "version": "v0.109.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628543"
@@ -438,34 +517,40 @@
    "version": "v0.109.0",
    "link": "https://github.com/TriliumNext/Trilium/releases/tag/v0.109.0",
    "date": "2026-12-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "RSSNext/Folo",
    "name": "Folo",
    "about": "RSS reader",
+   "group": "Internet and chat",
+   "stars": 39597,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "desktop/v1.20.0",
    "link": "https://github.com/RSSNext/Folo/releases/tag/desktop/v1.20.0",
    "date": "2026-12-27",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "lapce/lapce",
    "name": "Lapce",
    "about": "Code editor",
+   "group": "Developer tools",
+   "stars": 39309,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened Lapce-windows-portable.zip, and the program in it is x64. We could not look inside Lapce-windows.msi.",
    "version": "v0.4.6",
    "link": "https://github.com/lapce/lapce/releases/tag/v0.4.6",
    "date": "2026-01-21",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "pbatard/rufus",
    "name": "Rufus",
    "about": "Bootable USB drives",
+   "group": "Files and system",
+   "stars": 38895,
    "started": {
     "version": "v4.16",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341543625"
@@ -475,12 +560,14 @@
    "version": "v4.16",
    "link": "https://github.com/pbatard/rufus/releases/tag/v4.16",
    "date": "2026-11-17",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "DayuanJiang/next-ai-draw-io",
    "name": "Next AI Draw.io",
    "about": "Diagrams with AI",
+   "group": "Writing and notes",
+   "stars": 37766,
    "started": {
     "version": "v0.5.3",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341544002"
@@ -490,12 +577,14 @@
    "version": "v0.5.3",
    "link": "https://github.com/DayuanJiang/next-ai-draw-io/releases/tag/v0.5.3",
    "date": "2026-12-27",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "FreeCAD/FreeCAD",
    "name": "FreeCAD",
    "about": "3D CAD",
+   "group": "3D and design",
+   "stars": 37169,
    "started": {
     "version": "26.3",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628643"
@@ -505,23 +594,27 @@
    "version": "26.3",
    "link": "https://github.com/FreeCAD/FreeCAD/releases/tag/26.3",
    "date": "2026-12-03",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "balena-io/etcher",
    "name": "balenaEtcher",
    "about": "Bootable USB drives",
+   "group": "Files and system",
+   "stars": 35035,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened Etcher-win32-x64-2.1.12.zip, and the program in it is x64. We could not look inside Etcher-2.1.12.Setup.exe.",
    "version": "v2.1.12",
    "link": "https://github.com/balena-io/etcher/releases/tag/v2.1.12",
    "date": "2026-12-07",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "qishibo/AnotherRedisDesktopManager",
    "name": "Another Redis Desktop Manager",
    "about": "Redis client",
+   "group": "Developer tools",
+   "stars": 34883,
    "started": {
     "version": "v1.7.6",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547343"
@@ -531,12 +624,27 @@
    "version": "v1.7.6",
    "link": "https://github.com/qishibo/AnotherRedisDesktopManager/releases/tag/v1.7.6",
    "date": "2026-12-03",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "VSCodium/vscodium",
+   "name": "VSCodium",
+   "about": "Code editor",
+   "group": "Developer tools",
+   "stars": 34656,
+   "status": "native",
+   "reason": "We opened VSCodium-win32-arm64-1.143.17232.zip. The program in it is Arm64.",
+   "version": "1.143.17232",
+   "link": "https://github.com/VSCodium/vscodium/releases/tag/1.143.17232",
+   "date": "2026-10-28",
+   "checked": "2026-12-31"
   },
   {
    "repo": "telegramdesktop/tdesktop",
    "name": "Telegram Desktop",
    "about": "Messaging",
+   "group": "Internet and chat",
+   "stars": 34081,
    "started": {
     "version": "v7.6.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547248"
@@ -546,56 +654,66 @@
    "version": "v7.6.0",
    "link": "https://github.com/telegramdesktop/tdesktop/releases/tag/v7.6.0",
    "date": "2026-12-29",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Zackriya-Solutions/meetily",
    "name": "Meetily",
    "about": "Meeting notes",
+   "group": "Writing and notes",
+   "stars": 33860,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v0.5.1",
    "link": "https://github.com/Zackriya-Solutions/meetily/releases/tag/v0.5.1",
    "date": "2026-12-17",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "barry-ran/QtScrcpy",
    "name": "QtScrcpy",
    "about": "Android screen control",
+   "group": "Internet and chat",
+   "stars": 33461,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v4.2.1",
    "link": "https://github.com/barry-ran/QtScrcpy/releases/tag/v4.2.1",
    "date": "2026-09-19",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "DevToys-app/DevToys",
    "name": "DevToys",
    "about": "Developer tools",
+   "group": "Developer tools",
+   "stars": 32451,
    "status": "native",
    "reason": "We opened 64360VelerSoftware.DevToys_1.0.13.0_neutral_._j80j2txgjg9dj.msixbundle. The program in it is Arm64.",
    "version": "v1.0.13.0",
    "link": "https://github.com/DevToys-app/DevToys/releases/tag/v1.0.13.0",
    "date": "2023-07-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "flameshot-org/flameshot",
    "name": "Flameshot",
    "about": "Screenshots",
+   "group": "Photo, video and audio",
+   "stars": 32043,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v15.0.0",
    "link": "https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0",
    "date": "2026-11-07",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "keepassxreboot/keepassxc",
    "name": "KeePassXC",
    "about": "Password manager",
+   "group": "Files and system",
+   "stars": 30971,
    "started": {
     "version": "2.8.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547750"
@@ -605,23 +723,27 @@
    "version": "2.8.0",
    "link": "https://github.com/keepassxreboot/keepassxc/releases/tag/2.8.0",
    "date": "2026-10-21",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "4ian/GDevelop",
    "name": "GDevelop",
    "about": "Game engine",
+   "group": "Games",
+   "stars": 30778,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened GDevelop-5-5.7.290-win.zip, and the program in it is x64. We could not look inside GDevelop-5-Setup-5.7.290.exe.",
    "version": "v5.7.290",
    "link": "https://github.com/4ian/GDevelop/releases/tag/v5.7.290",
    "date": "2026-12-21",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "GopeedLab/gopeed",
    "name": "Gopeed",
    "about": "Download manager",
+   "group": "Internet and chat",
+   "stars": 30691,
    "started": {
     "version": "v2.0.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547555"
@@ -631,12 +753,14 @@
    "version": "v2.0.0",
    "link": "https://github.com/GopeedLab/gopeed/releases/tag/v2.0.0",
    "date": "2026-11-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "notepad-plus-plus/notepad-plus-plus",
    "name": "Notepad++",
    "about": "Text editor",
+   "group": "Writing and notes",
+   "stars": 30316,
    "started": {
     "version": "v8.9.9.1",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547504"
@@ -646,23 +770,27 @@
    "version": "v8.9.9.1",
    "link": "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/tag/v8.9.9.1",
    "date": "2026-11-12",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "wezterm/wezterm",
    "name": "WezTerm",
    "about": "Terminal",
+   "group": "Developer tools",
+   "stars": 30167,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened WezTerm-windows-20240203-110809-5046fc22.zip, and the program in it is x64. We could not look inside WezTerm-20240203-110809-5046fc22-setup.exe.",
    "version": "20240203-110809-5046fc22",
    "link": "https://github.com/wezterm/wezterm/releases/tag/20240203-110809-5046fc22",
    "date": "2024-02-03",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "koodo-reader/koodo-reader",
    "name": "Koodo Reader",
    "about": "Ebook reader",
+   "group": "Writing and notes",
+   "stars": 29335,
    "started": {
     "version": "v2.5.1",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547529"
@@ -672,23 +800,27 @@
    "version": "v2.5.1",
    "link": "https://github.com/koodo-reader/koodo-reader/releases/tag/v2.5.1",
    "date": "2026-12-23",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "OtterMind/Chat2DB",
    "name": "Chat2DB",
    "about": "Database client",
+   "group": "Developer tools",
+   "stars": 28400,
    "status": "unclear",
    "reason": "Chat2DB-Community-5.3.8.msi does not say which processors it is for, and we could not look inside it.",
    "version": "v5.3.8",
    "link": "https://github.com/OtterMind/Chat2DB/releases/tag/v5.3.8",
    "date": "2026-10-09",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Devolutions/UniGetUI",
    "name": "UniGetUI",
    "about": "Package manager",
+   "group": "Files and system",
+   "stars": 28247,
    "started": {
     "version": "v2027.1.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628648"
@@ -698,12 +830,14 @@
    "version": "v2027.1.0",
    "link": "https://github.com/Devolutions/UniGetUI/releases/tag/v2027.1.0",
    "date": "2026-12-09",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "NickeManarin/ScreenToGif",
    "name": "ScreenToGif",
    "about": "Screen recorder",
+   "group": "Photo, video and audio",
+   "stars": 28147,
    "started": {
     "version": "2.43.4",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550482"
@@ -713,38 +847,44 @@
    "version": "2.43.4",
    "link": "https://github.com/NickeManarin/ScreenToGif/releases/tag/2.43.4",
    "date": "2026-12-29",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "readest/readest",
    "name": "Readest",
    "about": "Ebook reader",
+   "group": "Writing and notes",
+   "stars": 27946,
    "started": {
     "version": "v0.12.26",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550585"
    },
    "status": "native",
-   "reason": "We opened Readest_0.12.26_arm64-portable.exe. The program in it is Arm64.",
-   "version": "v0.12.26",
-   "link": "https://github.com/readest/readest/releases/tag/v0.12.26",
-   "date": "2026-11-26",
-   "checked": "2026-12-30"
+   "reason": "We opened Readest_0.12.36_arm64-portable.exe. The program in it is Arm64.",
+   "version": "v0.12.36",
+   "link": "https://github.com/readest/readest/releases/tag/v0.12.36",
+   "date": "2026-12-30",
+   "checked": "2026-12-31"
   },
   {
    "repo": "Wox-launcher/Wox",
    "name": "Wox",
    "about": "Launcher",
+   "group": "Files and system",
+   "stars": 27881,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.5.4",
    "link": "https://github.com/Wox-launcher/Wox/releases/tag/v2.5.4",
    "date": "2026-12-23",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "oldj/SwitchHosts",
    "name": "SwitchHosts",
    "about": "Hosts file editor",
+   "group": "Developer tools",
+   "stars": 27641,
    "started": {
     "version": "v5.0.4",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550563"
@@ -754,12 +894,14 @@
    "version": "v5.0.4",
    "link": "https://github.com/oldj/SwitchHosts/releases/tag/v5.0.4",
    "date": "2026-12-29",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Molunerfinn/PicGo",
    "name": "PicGo",
    "about": "Image uploader",
+   "group": "Photo, video and audio",
+   "stars": 27614,
    "started": {
     "version": "v3.1.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550478"
@@ -769,12 +911,14 @@
    "version": "v3.1.0",
    "link": "https://github.com/Molunerfinn/PicGo/releases/tag/v3.1.0",
    "date": "2026-12-13",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "icsharpcode/ILSpy",
    "name": "ILSpy",
    "about": ".NET decompiler",
+   "group": "Developer tools",
+   "stars": 27443,
    "started": {
     "version": "v11.3",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550637"
@@ -784,12 +928,14 @@
    "version": "v11.3",
    "link": "https://github.com/icsharpcode/ILSpy/releases/tag/v11.3",
    "date": "2026-12-12",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "kovidgoyal/calibre",
    "name": "calibre",
    "about": "Ebook manager",
+   "group": "Writing and notes",
+   "stars": 26913,
    "started": {
     "version": "v9.21.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550951"
@@ -799,49 +945,57 @@
    "version": "v9.21.0",
    "link": "https://github.com/kovidgoyal/calibre/releases/tag/v9.21.0",
    "date": "2026-12-18",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "ayangweb/BongoCat",
    "name": "BongoCat",
    "about": "Desktop pet",
+   "group": "Files and system",
+   "stars": 25414,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.4.2",
    "link": "https://github.com/ayangweb/BongoCat/releases/tag/v2.4.2",
    "date": "2026-12-29",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "nextai-translator/nextai-translator",
    "name": "NextAI Translator",
    "about": "Translation",
+   "group": "Writing and notes",
+   "stars": 25150,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v0.6.87",
    "link": "https://github.com/nextai-translator/nextai-translator/releases/tag/v0.6.87",
    "date": "2026-12-27",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "super-productivity/super-productivity",
    "name": "Super Productivity",
    "about": "To-do list",
+   "group": "Writing and notes",
+   "stars": 25040,
    "started": {
     "version": "v20.4.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550771"
    },
    "status": "native",
    "reason": "We opened Super-Productivity-Setup-arm64.exe. The program in it is Arm64.",
-   "version": "v20.4.0",
-   "link": "https://github.com/super-productivity/super-productivity/releases/tag/v20.4.0",
-   "date": "2026-12-18",
-   "checked": "2026-12-30"
+   "version": "v21.0.0",
+   "link": "https://github.com/super-productivity/super-productivity/releases/tag/v21.0.0",
+   "date": "2026-12-30",
+   "checked": "2026-12-31"
   },
   {
    "repo": "sqlitebrowser/sqlitebrowser",
    "name": "DB Browser for SQLite",
    "about": "Database editor",
+   "group": "Developer tools",
+   "stars": 24957,
    "started": {
     "version": "v3.13.1",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550768"
@@ -851,12 +1005,14 @@
    "version": "v3.13.1",
    "link": "https://github.com/sqlitebrowser/sqlitebrowser/releases/tag/v3.13.1",
    "date": "2024-10-16",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "brave/brave-browser",
    "name": "Brave",
    "about": "Web browser",
+   "group": "Internet and chat",
+   "stars": 24650,
    "started": {
     "version": "v1.101.68",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628620"
@@ -866,12 +1022,14 @@
    "version": "v1.101.68",
    "link": "https://github.com/brave/brave-browser/releases/tag/v1.101.68",
    "date": "2026-12-22",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "beekeeper-studio/beekeeper-studio",
    "name": "Beekeeper Studio",
    "about": "Database client",
+   "group": "Developer tools",
+   "stars": 24024,
    "started": {
     "version": "v6.3.7",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553677"
@@ -881,34 +1039,40 @@
    "version": "v6.3.7",
    "link": "https://github.com/beekeeper-studio/beekeeper-studio/releases/tag/v6.3.7",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "BCUninstaller/Bulk-Crap-Uninstaller",
    "name": "Bulk Crap Uninstaller",
    "about": "Uninstaller",
+   "group": "Files and system",
+   "stars": 23817,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened BCUninstaller_6.3.0_net8.0-windows10.0.18362.0.zip, and the program in it is x64. We could not look inside BCUninstaller_6.3.0_setup.exe.",
    "version": "v6.3",
    "link": "https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/releases/tag/v6.3",
    "date": "2026-09-07",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "wavetermdev/waveterm",
    "name": "Wave Terminal",
    "about": "Terminal",
+   "group": "Developer tools",
+   "stars": 22887,
    "status": "unclear",
    "reason": "Wave-win32-x64-0.14.5.zip also has a program that is named for Arm: wsh-0.14.5-windows.arm64.exe.",
    "version": "v0.14.5",
    "link": "https://github.com/wavetermdev/waveterm/releases/tag/v0.14.5",
    "date": "2026-04-16",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "desktop/desktop",
    "name": "GitHub Desktop",
    "about": "Git client",
+   "group": "Developer tools",
+   "stars": 22317,
    "answer": {
     "status": "native",
     "reason": "The Arm64 installer is on its website, not in its GitHub release: central.github.com/deployments/desktop/desktop/latest/win32-arm64"
@@ -918,12 +1082,14 @@
    "version": "release-4.0.1",
    "link": "https://github.com/desktop/desktop/releases/tag/release-4.0.1",
    "date": "2026-12-17",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "TranslucentTB/TranslucentTB",
    "name": "TranslucentTB",
    "about": "Taskbar styling",
+   "group": "Files and system",
+   "stars": 21329,
    "started": {
     "version": "2026.4",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553750"
@@ -933,23 +1099,27 @@
    "version": "2026.4",
    "link": "https://github.com/TranslucentTB/TranslucentTB/releases/tag/2026.4",
    "date": "2026-11-25",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "lively-community/lively",
    "name": "Lively Wallpaper",
    "about": "Animated wallpapers",
+   "group": "Files and system",
+   "stars": 20654,
    "status": "native",
    "reason": "Its Microsoft Store version has an Arm64 package.",
    "version": "v2.2.1.0",
    "link": "https://github.com/lively-community/lively/releases/tag/v2.2.1.0",
    "date": "2025-09-18",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "moonlight-stream/moonlight-qt",
    "name": "Moonlight",
    "about": "Game streaming client",
+   "group": "Games",
+   "stars": 20612,
    "started": {
     "version": "v6.2.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553628"
@@ -959,12 +1129,14 @@
    "version": "v6.2.0",
    "link": "https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0",
    "date": "2026-10-04",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "ActivityWatch/activitywatch",
    "name": "ActivityWatch",
    "about": "Time tracker",
+   "group": "Files and system",
+   "stars": 20284,
    "started": {
     "version": "v0.14.6",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553700"
@@ -974,12 +1146,14 @@
    "version": "v0.14.6",
    "link": "https://github.com/ActivityWatch/activitywatch/releases/tag/v0.14.6",
    "date": "2026-12-26",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "amir1376/ab-download-manager",
    "name": "AB Download Manager",
    "about": "Download manager",
+   "group": "Internet and chat",
+   "stars": 20147,
    "started": {
     "version": "v1.12.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553760"
@@ -989,23 +1163,27 @@
    "version": "v1.12.0",
    "link": "https://github.com/amir1376/ab-download-manager/releases/tag/v1.12.0",
    "date": "2026-12-11",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "simplex-chat/simplex-chat",
    "name": "SimpleX Chat",
    "about": "Messaging",
+   "group": "Internet and chat",
+   "stars": 19975,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v7.1.10",
    "link": "https://github.com/simplex-chat/simplex-chat/releases/tag/v7.1.10",
    "date": "2026-12-18",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "mountain-loop/yaak",
    "name": "Yaak",
    "about": "API client",
+   "group": "Developer tools",
+   "stars": 19716,
    "started": {
     "version": "v2026.9.1",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553902"
@@ -1015,12 +1193,14 @@
    "version": "v2026.9.1",
    "link": "https://github.com/mountain-loop/yaak/releases/tag/v2026.9.1",
    "date": "2026-11-01",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "audacity/audacity",
    "name": "Audacity",
    "about": "Audio editor",
+   "group": "Photo, video and audio",
+   "stars": 19511,
    "started": {
     "version": "Audacity-4.0.2",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341553947"
@@ -1030,12 +1210,14 @@
    "version": "Audacity-4.0.2",
    "link": "https://github.com/audacity/audacity/releases/tag/Audacity-4.0.2",
    "date": "2026-11-02",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "eythaann/Seelen-UI",
    "name": "Seelen UI",
    "about": "Desktop customization",
+   "group": "Files and system",
+   "stars": 19355,
    "started": {
     "version": "v2.9.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341554244"
@@ -1045,56 +1227,66 @@
    "version": "v2.9.0",
    "link": "https://github.com/eythaann/Seelen-UI/releases/tag/v2.9.0",
    "date": "2026-12-23",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "ruffle-rs/ruffle",
    "name": "Ruffle",
    "about": "Flash player",
+   "group": "Games",
+   "stars": 19284,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v0.8.0",
    "link": "https://github.com/ruffle-rs/ruffle/releases/tag/v0.8.0",
    "date": "2026-11-19",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Foundry376/Mailspring",
    "name": "Mailspring",
    "about": "Email client",
+   "group": "Internet and chat",
+   "stars": 18157,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened Mailspring-2.0.3-full.nupkg, and the program in it is x64. We could not look inside MailspringSetup.exe.",
    "version": "2.0.3",
    "link": "https://github.com/Foundry376/Mailspring/releases/tag/2.0.3",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "OpenRA/OpenRA",
    "name": "OpenRA",
    "about": "Strategy games",
+   "group": "Games",
+   "stars": 18053,
    "status": "none",
    "reason": "This release has none, but the preview playtest-20261026 does.",
    "version": "release-20250330",
    "link": "https://github.com/OpenRA/OpenRA/releases/tag/release-20250330",
    "date": "2025-03-30",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "M2Team/NanaZip",
    "name": "NanaZip",
    "about": "File archiver",
+   "group": "Files and system",
+   "stars": 17222,
    "status": "native",
    "reason": "We opened NanaZipPreview_7.0.1935.0.msixbundle. The program in it is Arm64.",
    "version": "7.0.1935.0",
    "link": "https://github.com/M2Team/NanaZip/releases/tag/7.0.1935.0",
    "date": "2026-12-18",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "OrcaSlicer/OrcaSlicer",
    "name": "OrcaSlicer",
    "about": "3D printing",
+   "group": "3D and design",
+   "stars": 17151,
    "started": {
     "version": "v2.5.5",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341556865"
@@ -1104,12 +1296,14 @@
    "version": "v2.5.5",
    "link": "https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.5",
    "date": "2026-12-27",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Blinue/Magpie",
    "name": "Magpie",
    "about": "Window upscaler",
+   "group": "Files and system",
+   "stars": 17102,
    "started": {
     "version": "v0.13.1",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341556855"
@@ -1119,23 +1313,27 @@
    "version": "v0.13.1",
    "link": "https://github.com/Blinue/Magpie/releases/tag/v0.13.1",
    "date": "2026-12-27",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "winsiderss/systeminformer",
    "name": "System Informer",
    "about": "System monitor",
+   "group": "Files and system",
+   "stars": 16892,
    "status": "native",
    "reason": "We opened systeminformer-4.0.26241.138-bin.zip. The program in it is Arm64.",
    "version": "v4.0.26241.138",
    "link": "https://github.com/winsiderss/systeminformer/releases/tag/v4.0.26241.138",
    "date": "2026-08-29",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "OpenRCT2/OpenRCT2",
    "name": "OpenRCT2",
    "about": "Theme park game",
+   "group": "Games",
+   "stars": 16740,
    "started": {
     "version": "v0.5.8",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628318"
@@ -1145,23 +1343,27 @@
    "version": "v0.5.8",
    "link": "https://github.com/OpenRCT2/OpenRCT2/releases/tag/v0.5.8",
    "date": "2026-12-06",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "Flow-Launcher/Flow.Launcher",
    "name": "Flow Launcher",
    "about": "Launcher",
+   "group": "Files and system",
+   "stars": 16496,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened Flow-Launcher-Portable.zip, and the program in it is x64. We could not look inside Flow-Launcher-Setup.exe.",
    "version": "v2.1.4",
    "link": "https://github.com/Flow-Launcher/Flow.Launcher/releases/tag/v2.1.4",
    "date": "2026-09-20",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "mltframework/shotcut",
    "name": "Shotcut",
    "about": "Video editor",
+   "group": "Photo, video and audio",
+   "stars": 16107,
    "started": {
     "version": "v26.11.15",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341557085"
@@ -1171,12 +1373,14 @@
    "version": "v26.11.15",
    "link": "https://github.com/mltframework/shotcut/releases/tag/v26.11.15",
    "date": "2026-11-16",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "electerm/electerm",
    "name": "electerm",
    "about": "Terminal and SSH client",
+   "group": "Developer tools",
+   "stars": 16014,
    "started": {
     "version": "v7.0.6",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341557168"
@@ -1186,12 +1390,14 @@
    "version": "v7.0.6",
    "link": "https://github.com/electerm/electerm/releases/tag/v7.0.6",
    "date": "2026-12-28",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "xournalpp/xournalpp",
    "name": "Xournal++",
    "about": "Handwritten notes",
+   "group": "Writing and notes",
+   "stars": 15906,
    "started": {
     "version": "v1.3.8",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628758"
@@ -1201,12 +1407,14 @@
    "version": "v1.3.8",
    "link": "https://github.com/xournalpp/xournalpp/releases/tag/v1.3.8",
    "date": "2026-09-26",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "d2phap/ImageGlass",
    "name": "ImageGlass",
    "about": "Image viewer",
+   "group": "Photo, video and audio",
+   "stars": 15537,
    "started": {
     "version": "10.1.0.1221",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341557337"
@@ -1216,12 +1424,14 @@
    "version": "10.1.0.1221",
    "link": "https://github.com/d2phap/ImageGlass/releases/tag/10.1.0.1221",
    "date": "2026-12-18",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "duplicati/duplicati",
    "name": "Duplicati",
    "about": "Backups",
+   "group": "Files and system",
+   "stars": 15382,
    "started": {
     "version": "v2.4.1.2_stable_2026-11-30",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341559430"
@@ -1231,12 +1441,14 @@
    "version": "v2.4.1.2_stable_2026-11-30",
    "link": "https://github.com/duplicati/duplicati/releases/tag/v2.4.1.2_stable_2026-11-30",
    "date": "2026-11-30",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "srwi/EverythingToolbar",
    "name": "EverythingToolbar",
    "about": "File search",
+   "group": "Files and system",
+   "stars": 15327,
    "started": {
     "version": "3.6.0",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341559722"
@@ -1246,46 +1458,54 @@
    "version": "3.6.0",
    "link": "https://github.com/srwi/EverythingToolbar/releases/tag/3.6.0",
    "date": "2026-12-17",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "kopia/kopia",
    "name": "Kopia",
    "about": "Backups",
+   "group": "Files and system",
+   "stars": 15232,
    "status": "none",
    "reason": "No download is labelled Arm64. We opened kopia-0.23.1-windows-x64.zip, and the program in it is x64.",
    "version": "v0.23.1",
    "link": "https://github.com/kopia/kopia/releases/tag/v0.23.1",
    "date": "2026-06-16",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "streetwriters/notesnook",
    "name": "Notesnook",
    "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 15132,
    "report": "https://github.com/streetwriters/notesnook/issues/10745",
    "status": "problem",
    "reason": "The Arm64 installer finishes without installing the app.",
    "version": "v3.4.15",
    "link": "https://github.com/streetwriters/notesnook/releases/tag/v3.4.15",
    "date": "2026-12-12",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "espanso/espanso",
    "name": "Espanso",
    "about": "Text expander",
+   "group": "Writing and notes",
+   "stars": 15036,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v2.4.1",
    "link": "https://github.com/espanso/espanso/releases/tag/v2.4.1",
    "date": "2026-09-02",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "dail8859/NotepadNext",
    "name": "Notepad Next",
    "about": "Text editor",
+   "group": "Writing and notes",
+   "stars": 14937,
    "started": {
     "version": "v0.15",
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628538"
@@ -1295,18 +1515,944 @@
    "version": "v0.15",
    "link": "https://github.com/dail8859/NotepadNext/releases/tag/v0.15",
    "date": "2026-09-22",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
   },
   {
    "repo": "JosefNemec/Playnite",
    "name": "Playnite",
    "about": "Game library",
+   "group": "Games",
+   "stars": 14873,
    "status": "unclear",
    "reason": "10.68.7z does not say which processors it is for, and we could not look inside it.",
    "version": "10.68",
    "link": "https://github.com/JosefNemec/Playnite/releases/tag/10.68",
    "date": "2026-12-24",
-   "checked": "2026-12-30"
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Zettlr/Zettlr",
+   "name": "Zettlr",
+   "about": "Writing",
+   "group": "Writing and notes",
+   "stars": 14084,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v4.11.1",
+   "link": "https://github.com/Zettlr/Zettlr/releases/tag/v4.11.1",
+   "date": "2026-12-11",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "AutoHotkey/AutoHotkey",
+   "name": "AutoHotkey",
+   "about": "Keyboard shortcuts and macros",
+   "group": "Files and system",
+   "stars": 13739,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened AutoHotkey_2.0.36.zip, and the program in it is x64. We could not look inside AutoHotkey_2.0.36_setup.exe.",
+   "version": "v2.0.36",
+   "link": "https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.36",
+   "date": "2026-12-29",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "codexu/note-gen",
+   "name": "NoteGen",
+   "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 13186,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "note-gen-v0.43.0",
+   "link": "https://github.com/codexu/note-gen/releases/tag/note-gen-v0.43.0",
+   "date": "2026-12-27",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "vnotex/vnote",
+   "name": "VNote",
+   "about": "Notes",
+   "group": "Writing and notes",
+   "stars": 13131,
+   "status": "native",
+   "reason": "We opened VNote-4.22.0-win64-arm64.zip. The program in it is Arm64.",
+   "version": "v4.22.0",
+   "link": "https://github.com/vnotex/vnote/releases/tag/v4.22.0",
+   "date": "2026-12-27",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Heroic-Games-Launcher/HeroicGamesLauncher",
+   "name": "Heroic Games Launcher",
+   "about": "Game library",
+   "group": "Games",
+   "stars": 13045,
+   "status": "native",
+   "reason": "We opened Heroic-2.22.4-Setup-arm64.exe. The program in it is Arm64.",
+   "version": "v2.22.4",
+   "link": "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/releases/tag/v2.22.4",
+   "date": "2026-10-15",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "zealdocs/zeal",
+   "name": "Zeal",
+   "about": "Offline documentation",
+   "group": "Developer tools",
+   "stars": 12936,
+   "status": "native",
+   "reason": "We opened zeal-0.9.2-portable-windows-arm64.zip. The program in it is Arm64.",
+   "version": "v0.9.2",
+   "link": "https://github.com/zealdocs/zeal/releases/tag/v0.9.2",
+   "date": "2026-10-31",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "mRemoteNG/mRemoteNG",
+   "name": "mRemoteNG",
+   "about": "Remote desktop",
+   "group": "Internet and chat",
+   "stars": 11300,
+   "status": "none",
+   "reason": "This release has none, but the preview 20261111-v1.78.2-NB-(3782) does.",
+   "version": "v1.76.20",
+   "link": "https://github.com/mRemoteNG/mRemoteNG/releases/tag/v1.76.20",
+   "date": "2019-04-12",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "openscad/openscad",
+   "name": "OpenSCAD",
+   "about": "3D CAD",
+   "group": "3D and design",
+   "stars": 11083,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "openscad-2021.01",
+   "link": "https://github.com/openscad/openscad/releases/tag/openscad-2021.01",
+   "date": "2021-02-07",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "aandrew-me/ytDownloader",
+   "name": "ytDownloader",
+   "about": "Video downloader",
+   "group": "Photo, video and audio",
+   "stars": 10947,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened YTDownloader_Win.zip, and the program in it is x64. We could not look inside YTDownloader_Win.msi.",
+   "version": "v4.3.0",
+   "link": "https://github.com/aandrew-me/ytDownloader/releases/tag/v4.3.0",
+   "date": "2026-12-13",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "0x7c13/Notepads",
+   "name": "Notepads",
+   "about": "Text editor",
+   "group": "Writing and notes",
+   "stars": 10427,
+   "status": "native",
+   "reason": "We opened Notepads_1.5.6.0_x86_x64_arm64.msixbundle. The program in it is Arm64.",
+   "version": "v1.5.6.0",
+   "link": "https://github.com/0x7c13/Notepads/releases/tag/v1.5.6.0",
+   "date": "2025-03-28",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "wealthfolio/wealthfolio",
+   "name": "Wealthfolio",
+   "about": "Personal finance",
+   "group": "Files and system",
+   "stars": 10135,
+   "status": "native",
+   "reason": "We opened Wealthfolio_3.14.1_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v3.14.1",
+   "link": "https://github.com/wealthfolio/wealthfolio/releases/tag/v3.14.1",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "AutoDarkMode/Windows-Auto-Night-Mode",
+   "name": "Auto Dark Mode",
+   "about": "Light and dark theme",
+   "group": "Files and system",
+   "stars": 9986,
+   "status": "native",
+   "reason": "We opened AutoDarkMode_11.1.1.1_ARM64.zip. The program in it is Arm64.",
+   "version": "11.1.1.1",
+   "link": "https://github.com/AutoDarkMode/Windows-Auto-Night-Mode/releases/tag/11.1.1.1",
+   "date": "2026-08-16",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "jely2002/youtube-dl-gui",
+   "name": "Open Video Downloader",
+   "about": "Video downloader",
+   "group": "Photo, video and audio",
+   "stars": 9978,
+   "status": "native",
+   "reason": "We opened Open.Video.Downloader_3.2.1_arm64-setup.exe. The program in it is Arm64.",
+   "version": "app-v3.2.1",
+   "link": "https://github.com/jely2002/youtube-dl-gui/releases/tag/app-v3.2.1",
+   "date": "2026-07-05",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "IridiumIO/CompactGUI",
+   "name": "CompactGUI",
+   "about": "Disk space",
+   "group": "Files and system",
+   "stars": 9808,
+   "status": "native",
+   "reason": "We opened CompactGUI.arm64.exe. The program in it is Arm64.",
+   "version": "v4.0.0-beta.12",
+   "link": "https://github.com/IridiumIO/CompactGUI/releases/tag/v4.0.0-beta.12",
+   "date": "2026-09-21",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Abdenasser/neohtop",
+   "name": "NeoHtop",
+   "about": "System monitor",
+   "group": "Files and system",
+   "stars": 9668,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.3.0",
+   "link": "https://github.com/Abdenasser/neohtop/releases/tag/v1.3.0",
+   "date": "2026-10-29",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "WinMerge/winmerge",
+   "name": "WinMerge",
+   "about": "File comparison",
+   "group": "Developer tools",
+   "stars": 9566,
+   "status": "native",
+   "reason": "We opened winmerge-2.16.60.2-ARM64-exe.zip. The program in it is Arm64.",
+   "version": "v2.16.60.2",
+   "link": "https://github.com/WinMerge/winmerge/releases/tag/v2.16.60.2",
+   "date": "2026-11-27",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "canonical/multipass",
+   "name": "Multipass",
+   "about": "Ubuntu virtual machines",
+   "group": "Developer tools",
+   "stars": 9487,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.17.2",
+   "link": "https://github.com/canonical/multipass/releases/tag/v1.17.2",
+   "date": "2026-11-18",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "STranslate/STranslate",
+   "name": "STranslate",
+   "about": "Translation",
+   "group": "Writing and notes",
+   "stars": 9058,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened STranslate-win-Portable.zip, and the program in it is x64. We could not look inside STranslate-win-Setup.exe.",
+   "version": "v2.0.12",
+   "link": "https://github.com/STranslate/STranslate/releases/tag/v2.0.12",
+   "date": "2026-11-21",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "thewh1teagle/vibe",
+   "name": "Vibe",
+   "about": "Speech to text",
+   "group": "Photo, video and audio",
+   "stars": 8578,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v3.4.0",
+   "link": "https://github.com/thewh1teagle/vibe/releases/tag/v3.4.0",
+   "date": "2026-12-01",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "mumble-voip/mumble",
+   "name": "Mumble",
+   "about": "Voice chat",
+   "group": "Internet and chat",
+   "stars": 8504,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.5.939",
+   "link": "https://github.com/mumble-voip/mumble/releases/tag/v1.5.939",
+   "date": "2026-10-11",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "podman-desktop/podman-desktop",
+   "name": "Podman Desktop",
+   "about": "Containers",
+   "group": "Developer tools",
+   "stars": 8308,
+   "status": "native",
+   "reason": "podman-desktop-1.31.0-arm64.exe is labelled Arm64. We could not look inside it.",
+   "version": "v1.31.0",
+   "link": "https://github.com/podman-desktop/podman-desktop/releases/tag/v1.31.0",
+   "date": "2026-11-18",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "4gray/iptvnator",
+   "name": "IPTVnator",
+   "about": "TV player",
+   "group": "Photo, video and audio",
+   "stars": 8250,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.26.0",
+   "link": "https://github.com/4gray/iptvnator/releases/tag/v0.26.0",
+   "date": "2026-12-10",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "HuLaSpark/HuLa",
+   "name": "HuLa",
+   "about": "Messaging",
+   "group": "Internet and chat",
+   "stars": 7922,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v3.0.9",
+   "link": "https://github.com/HuLaSpark/HuLa/releases/tag/v3.0.9",
+   "date": "2026-01-19",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ayangweb/EcoPaste",
+   "name": "EcoPaste",
+   "about": "Clipboard manager",
+   "group": "Files and system",
+   "stars": 7839,
+   "status": "native",
+   "reason": "We opened ecopaste-2.4.2-windows-arm64.exe. The program in it is Arm64.",
+   "version": "v2.4.2",
+   "link": "https://github.com/ayangweb/EcoPaste/releases/tag/v2.4.2",
+   "date": "2026-12-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "xushengfeng/eSearch",
+   "name": "eSearch",
+   "about": "Screenshots and text recognition",
+   "group": "Photo, video and audio",
+   "stars": 7664,
+   "status": "native",
+   "reason": "We opened eSearch-15.8.0-win32-arm64.zip. The program in it is Arm64.",
+   "version": "15.8.0",
+   "link": "https://github.com/xushengfeng/eSearch/releases/tag/15.8.0",
+   "date": "2026-11-11",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "dbgate/dbgate",
+   "name": "DbGate",
+   "about": "Database client",
+   "group": "Developer tools",
+   "stars": 7433,
+   "report": "https://github.com/dbgate/dbgate/issues/1688",
+   "status": "problem",
+   "reason": "The Arm64 installer finishes without installing the app.",
+   "version": "v7.4.0",
+   "link": "https://github.com/dbgate/dbgate/releases/tag/v7.4.0",
+   "date": "2026-12-17",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Diorser/LiteMonitor",
+   "name": "LiteMonitor",
+   "about": "System monitor",
+   "group": "Files and system",
+   "stars": 7202,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.3.6",
+   "link": "https://github.com/Diorser/LiteMonitor/releases/tag/v1.3.6",
+   "date": "2026-05-15",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "massCodeIO/massCode",
+   "name": "massCode",
+   "about": "Code snippets",
+   "group": "Developer tools",
+   "stars": 7152,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v6.5.1",
+   "link": "https://github.com/massCodeIO/massCode/releases/tag/v6.5.1",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "supercollider/supercollider",
+   "name": "SuperCollider",
+   "about": "Sound programming",
+   "group": "Photo, video and audio",
+   "stars": 6919,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "Version-3.14.1",
+   "link": "https://github.com/supercollider/supercollider/releases/tag/Version-3.14.1",
+   "date": "2025-11-24",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "purocean/yn",
+   "name": "Yank Note",
+   "about": "Markdown editor",
+   "group": "Writing and notes",
+   "stars": 6793,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v3.93.1",
+   "link": "https://github.com/purocean/yn/releases/tag/v3.93.1",
+   "date": "2026-10-17",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Lymphatus/caesium-image-compressor",
+   "name": "Caesium",
+   "about": "Image compressor",
+   "group": "Photo, video and audio",
+   "stars": 6610,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened caesium-image-compressor-2.8.5-win-portable.zip, and the program in it is x64. We could not look inside caesium-image-compressor-2.8.5-win-setup.exe.",
+   "version": "v2.8.5",
+   "link": "https://github.com/Lymphatus/caesium-image-compressor/releases/tag/v2.8.5",
+   "date": "2025-05-17",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "josStorer/RWKV-Runner",
+   "name": "RWKV Runner",
+   "about": "Local AI models",
+   "group": "AI",
+   "stars": 6509,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.9.12",
+   "link": "https://github.com/josStorer/RWKV-Runner/releases/tag/v1.9.12",
+   "date": "2026-07-07",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ThinkInAIXYZ/deepchat",
+   "name": "DeepChat",
+   "about": "AI chat",
+   "group": "AI",
+   "stars": 6468,
+   "status": "native",
+   "reason": "We opened DeepChat-1.2.1-windows-arm64.exe. The program in it is Arm64.",
+   "version": "v1.2.1",
+   "link": "https://github.com/ThinkInAIXYZ/deepchat/releases/tag/v1.2.1",
+   "date": "2026-12-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "JannisX11/blockbench",
+   "name": "Blockbench",
+   "about": "3D model editor",
+   "group": "3D and design",
+   "stars": 6432,
+   "status": "native",
+   "reason": "We opened Blockbench_arm64_5.2.4.exe. The program in it is Arm64.",
+   "version": "v5.2.4",
+   "link": "https://github.com/JannisX11/blockbench/releases/tag/v5.2.4",
+   "date": "2026-11-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Sylinko/Everywhere",
+   "name": "Everywhere",
+   "about": "AI assistant",
+   "group": "AI",
+   "stars": 6417,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.9.0",
+   "link": "https://github.com/Sylinko/Everywhere/releases/tag/v0.9.0",
+   "date": "2026-11-25",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "1Remote/1Remote",
+   "name": "1Remote",
+   "about": "Remote desktop",
+   "group": "Internet and chat",
+   "stars": 6280,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "1.3.2",
+   "link": "https://github.com/1Remote/1Remote/releases/tag/1.3.2",
+   "date": "2026-12-17",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "amnweb/yasb",
+   "name": "YASB",
+   "about": "Status bar",
+   "group": "Files and system",
+   "stars": 6002,
+   "status": "native",
+   "reason": "yasb-2.1.0-aarch64.msi is labelled Arm64. We could not look inside it.",
+   "version": "v2.1.0",
+   "link": "https://github.com/amnweb/yasb/releases/tag/v2.1.0",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "jrsoftware/issrc",
+   "name": "Inno Setup",
+   "about": "Installer builder",
+   "group": "Developer tools",
+   "stars": 5848,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "is-7_1_1",
+   "link": "https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1",
+   "date": "2026-10-28",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Mzying2001/CefFlashBrowser",
+   "name": "CefFlashBrowser",
+   "about": "Flash player",
+   "group": "Games",
+   "stars": 5715,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "2.1.2",
+   "link": "https://github.com/Mzying2001/CefFlashBrowser/releases/tag/2.1.2",
+   "date": "2026-12-19",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Splode/pomotroid",
+   "name": "Pomotroid",
+   "about": "Pomodoro timer",
+   "group": "Writing and notes",
+   "stars": 5681,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened pomotroid.exe, and the program in it is x64.",
+   "version": "v1.7.1",
+   "link": "https://github.com/Splode/pomotroid/releases/tag/v1.7.1",
+   "date": "2026-05-11",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "woijfwefw/Tai",
+   "name": "Tai",
+   "about": "Screen time",
+   "group": "Files and system",
+   "stars": 5167,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened Tai_2.12.0_x64_portable.zip, and the program in it is x64.",
+   "version": "v2.12.0",
+   "link": "https://github.com/woijfwefw/Tai/releases/tag/v2.12.0",
+   "date": "2026-12-29",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "windirstat/windirstat",
+   "name": "WinDirStat",
+   "about": "Disk space",
+   "group": "Files and system",
+   "stars": 4959,
+   "status": "native",
+   "reason": "We opened WinDirStat_arm64.msix. The program in it is Arm64.",
+   "version": "release/v2.9.3",
+   "link": "https://github.com/windirstat/windirstat/releases/tag/release/v2.9.3",
+   "date": "2026-10-11",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ferdium/ferdium-app",
+   "name": "Ferdium",
+   "about": "Messaging apps in one place",
+   "group": "Internet and chat",
+   "stars": 4899,
+   "status": "native",
+   "reason": "We opened Ferdium-win-Installer-7.2.3-arm64.zip. The program in it is Arm64.",
+   "version": "v7.2.3",
+   "link": "https://github.com/ferdium/ferdium-app/releases/tag/v7.2.3",
+   "date": "2026-09-07",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "vaibhavpandeyvpz/apkstudio",
+   "name": "APK Studio",
+   "about": "Android app editor",
+   "group": "Developer tools",
+   "stars": 4782,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v7.0.1",
+   "link": "https://github.com/vaibhavpandeyvpz/apkstudio/releases/tag/v7.0.1",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "graphif/project-graph",
+   "name": "Project Graph",
+   "about": "Mind maps",
+   "group": "Writing and notes",
+   "stars": 4637,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v4.3.8",
+   "link": "https://github.com/graphif/project-graph/releases/tag/v4.3.8",
+   "date": "2026-12-03",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "meowtec/imgo",
+   "name": "Imgo",
+   "about": "Image compressor",
+   "group": "Photo, video and audio",
+   "stars": 4502,
+   "status": "native",
+   "reason": "We opened imgo_1.1.0_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v1.1.0",
+   "link": "https://github.com/meowtec/imgo/releases/tag/v1.1.0",
+   "date": "2026-10-15",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "mausimus/ShaderGlass",
+   "name": "ShaderGlass",
+   "about": "Screen effects",
+   "group": "Games",
+   "stars": 4469,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.3.2",
+   "link": "https://github.com/mausimus/ShaderGlass/releases/tag/v1.3.2",
+   "date": "2026-11-01",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "xemu-project/xemu",
+   "name": "xemu",
+   "about": "Xbox emulator",
+   "group": "Games",
+   "stars": 4385,
+   "status": "native",
+   "reason": "We opened xemu-0.8.141-dbg-windows-arm64.zip. The program in it is Arm64.",
+   "version": "v0.8.141",
+   "link": "https://github.com/xemu-project/xemu/releases/tag/v0.8.141",
+   "date": "2026-12-15",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Ruben2776/PicView",
+   "name": "PicView",
+   "about": "Image viewer",
+   "group": "Photo, video and audio",
+   "stars": 4069,
+   "status": "native",
+   "reason": "We opened PicView-v5.3.1-win-arm64.zip. The program in it is Arm64.",
+   "version": "5.3.1",
+   "link": "https://github.com/Ruben2776/PicView/releases/tag/5.3.1",
+   "date": "2026-12-22",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "derceg/explorerplusplus",
+   "name": "Explorer++",
+   "about": "File manager",
+   "group": "Files and system",
+   "stars": 3378,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened explorerpp_x64.zip, and the program in it is x64.",
+   "version": "version-1.4.0",
+   "link": "https://github.com/derceg/explorerplusplus/releases/tag/version-1.4.0",
+   "date": "2024-01-28",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "saga-soft/novelWriter",
+   "name": "novelWriter",
+   "about": "Writing novels",
+   "group": "Writing and notes",
+   "stars": 3306,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v26.3",
+   "link": "https://github.com/saga-soft/novelWriter/releases/tag/v26.3",
+   "date": "2026-11-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "zrythm/zrythm",
+   "name": "Zrythm",
+   "about": "Music production",
+   "group": "Photo, video and audio",
+   "stars": 3262,
+   "status": "none",
+   "reason": "This release has none, but the preview v2.0.0-alpha.10 does.",
+   "version": "v1.0.0",
+   "link": "https://github.com/zrythm/zrythm/releases/tag/v1.0.0",
+   "date": "2024-11-21",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "contour-terminal/contour",
+   "name": "Contour",
+   "about": "Terminal",
+   "group": "Developer tools",
+   "stars": 3134,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.8.0.9335",
+   "link": "https://github.com/contour-terminal/contour/releases/tag/v0.8.0.9335",
+   "date": "2026-10-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "TASEmulators/BizHawk",
+   "name": "BizHawk",
+   "about": "Game emulator",
+   "group": "Games",
+   "stars": 2854,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "2.11.1",
+   "link": "https://github.com/TASEmulators/BizHawk/releases/tag/2.11.1",
+   "date": "2026-05-01",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "roslynpad/roslynpad",
+   "name": "RoslynPad",
+   "about": "C# editor",
+   "group": "Developer tools",
+   "stars": 2840,
+   "status": "native",
+   "reason": "We opened RoslynPad-windows-arm64.zip. The program in it is Arm64.",
+   "version": "22.1",
+   "link": "https://github.com/roslynpad/roslynpad/releases/tag/22.1",
+   "date": "2026-08-04",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ntsc-rs/ntsc-rs",
+   "name": "ntsc-rs",
+   "about": "VHS video effect",
+   "group": "Photo, video and audio",
+   "stars": 2832,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened ntsc-rs-windows-standalone.zip, and the program in it is x64.",
+   "version": "v0.9.7",
+   "link": "https://github.com/ntsc-rs/ntsc-rs/releases/tag/v0.9.7",
+   "date": "2026-10-15",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ilius/pyglossary",
+   "name": "PyGlossary",
+   "about": "Dictionary converter",
+   "group": "Writing and notes",
+   "stars": 2728,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "5.6.0",
+   "link": "https://github.com/ilius/pyglossary/releases/tag/5.6.0",
+   "date": "2026-12-08",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "OpenLiveWriter/OpenLiveWriter",
+   "name": "Open Live Writer",
+   "about": "Blog editor",
+   "group": "Writing and notes",
+   "stars": 2540,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened OpenLiveWriter-0.7.0-alpha.2-stable-full.nupkg, and the program in it is x64. We could not look inside OpenLiveWriterSetup.exe.",
+   "version": "v0.7.0",
+   "link": "https://github.com/OpenLiveWriter/OpenLiveWriter/releases/tag/v0.7.0",
+   "date": "2026-08-05",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "IENT/YUView",
+   "name": "YUView",
+   "about": "Video analysis",
+   "group": "Photo, video and audio",
+   "stars": 2324,
+   "status": "native",
+   "reason": "We opened YUView-windows-11-vs2026-arm.zip. The program in it is Arm64.",
+   "version": "v2.16",
+   "link": "https://github.com/IENT/YUView/releases/tag/v2.16",
+   "date": "2026-11-19",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "jayfunc/BetterLyrics",
+   "name": "BetterLyrics",
+   "about": "Song lyrics",
+   "group": "Photo, video and audio",
+   "stars": 2310,
+   "status": "native",
+   "reason": "Its Microsoft Store version has an Arm64 package.",
+   "version": "v1.3.570.0",
+   "link": "https://github.com/jayfunc/BetterLyrics/releases/tag/v1.3.570.0",
+   "date": "2026-12-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "LIJI32/SameBoy",
+   "name": "SameBoy",
+   "about": "Game Boy emulator",
+   "group": "Games",
+   "stars": 2272,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened sameboy_winsdl_v0.15.8.zip, and the program in it is x86.",
+   "version": "v0.15.8",
+   "link": "https://github.com/LIJI32/SameBoy/releases/tag/v0.15.8",
+   "date": "2022-11-06",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "UnderminersTeam/UndertaleModTool",
+   "name": "UndertaleModTool",
+   "about": "Game modding",
+   "group": "Games",
+   "stars": 2164,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened UndertaleModTool_v0.9.2.0-Windows-SingleFile.zip, and the program in it is x64.",
+   "version": "0.9.2.0",
+   "link": "https://github.com/UnderminersTeam/UndertaleModTool/releases/tag/0.9.2.0",
+   "date": "2026-08-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "pixop/video-compare",
+   "name": "video-compare",
+   "about": "Video comparison",
+   "group": "Photo, video and audio",
+   "stars": 1870,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "20261224",
+   "link": "https://github.com/pixop/video-compare/releases/tag/20261224",
+   "date": "2026-12-24",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "KirillOsenkov/MSBuildStructuredLog",
+   "name": "MSBuild Structured Log Viewer",
+   "about": "Build logs",
+   "group": "Developer tools",
+   "stars": 1661,
+   "status": "native",
+   "reason": "We opened MSBuildStructuredLogViewer-2.3.285-full.nupkg. The program in it is Arm64.",
+   "version": "v2.3.285",
+   "link": "https://github.com/KirillOsenkov/MSBuildStructuredLog/releases/tag/v2.3.285",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "eibols/ffmpeg_batch",
+   "name": "FFmpeg Batch AV Converter",
+   "about": "Video converter",
+   "group": "Photo, video and audio",
+   "stars": 1627,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened FFmpeg_Batch_AV_Converter_Portable_3.4.0_x64.zip, and the program in it is x64. We could not look inside FFBatch_AV_Converter_3.4.0_64bit.exe.",
+   "version": "3.4.0",
+   "link": "https://github.com/eibols/ffmpeg_batch/releases/tag/3.4.0",
+   "date": "2026-12-06",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "sakura-editor/sakura",
+   "name": "Sakura Editor",
+   "about": "Text editor",
+   "group": "Writing and notes",
+   "stars": 1525,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2.4.3",
+   "link": "https://github.com/sakura-editor/sakura/releases/tag/v2.4.3",
+   "date": "2026-08-08",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ProwlEngine/Prowl",
+   "name": "Prowl",
+   "about": "Game engine",
+   "group": "Games",
+   "stars": 1379,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.0-preview-5",
+   "link": "https://github.com/ProwlEngine/Prowl/releases/tag/v1.0-preview-5",
+   "date": "2026-10-20",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "mukunku/ParquetViewer",
+   "name": "ParquetViewer",
+   "about": "Data file viewer",
+   "group": "Developer tools",
+   "stars": 1267,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened ParquetViewer.exe, and the program in it is x64. We could not look inside ParquetViewer_SelfContained.exe.",
+   "version": "v4.4.0.0",
+   "link": "https://github.com/mukunku/ParquetViewer/releases/tag/v4.4.0.0",
+   "date": "2026-11-08",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "LogExperts/LogExpert",
+   "name": "LogExpert",
+   "about": "Log viewer",
+   "group": "Developer tools",
+   "stars": 1251,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened LogExpert.1.60.0.zip, and the program in it is x64. We could not look inside LogExpert-Setup-1.60.0.exe.",
+   "version": "v1.60.0",
+   "link": "https://github.com/LogExperts/LogExpert/releases/tag/v1.60.0",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "neelabo/NeeView",
+   "name": "NeeView",
+   "about": "Image viewer",
+   "group": "Photo, video and audio",
+   "stars": 1153,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened NeeView46.3-fd.zip, and the program in it is x64. We could not look inside NeeView46.3.msi.",
+   "version": "46.3",
+   "link": "https://github.com/neelabo/NeeView/releases/tag/46.3",
+   "date": "2026-08-09",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "juzzlin/Heimer",
+   "name": "Heimer",
+   "about": "Mind maps",
+   "group": "Writing and notes",
+   "stars": 1001,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "4.5.0",
+   "link": "https://github.com/juzzlin/Heimer/releases/tag/4.5.0",
+   "date": "2025-03-16",
+   "checked": "2026-12-31"
   }
  ]
 }

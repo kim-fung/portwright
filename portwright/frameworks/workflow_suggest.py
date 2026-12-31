@@ -33,7 +33,7 @@ GCC = re.compile(r"windows-gnu\b|win64_mingw|(?<!llvm[-_])mingw(?!-w64-clang|32-
 # The MSYS2 environment, its packages and its folder. Each has an Arm64 counterpart.
 MSYS = re.compile(r"mingw-w64-\S+|\bmsystem:\s*\S+|\bmsystem-\w+|/(ucrt64|mingw64|clang64)(?=/)|\bmingw32-make\b", re.I)
 # Names that something else defines, or that a script gives to its own variables. Only their values are for a processor.
-OTHER_FILE = re.compile(r"[\w.-]*(?<![a-z])(?:linux|darwin|macos|mac|osx|android)(?![a-z])[\w.-]*", re.I)
+OTHER_FILE = re.compile(r"(?<![\w.-])[\w.-]*(?<![a-z])(?:linux|darwin|macos|mac|osx|android)(?![a-z])[\w.-]*", re.I)
 NAME = re.compile(r"(?<![a-z])-?T?host=x64|-f ?win64\b|\S+://\S+|\$\{?(?:env:)?\w+\}?|%\w+%|\b(?:needs|secrets|vars|inputs|env|steps|matrix|github)\.[\w.-]+|(?<![\w-])[\w-]+(?=\s?=(?!=))|(?-i:[/-]D ?\w+)|(?<!\w)_WIN64\b", re.I)
 KEY = re.compile(r"^\s*(?:- +)?[\w-]+(?=:(?:\s|$))")
 # Values with a known Arm64 counterpart. Anything else that says x64 is the name of a file or folder.
@@ -548,8 +548,10 @@ def _entries(block, wanted):
     return found
 
 
-def _candidates(source, files):
-    """Windows jobs that build something, best first, as (path, lines, job name, first line, last line, how to change it), and why others are left out."""
+def _candidates(source, files, builds=None, publishes=None):
+    """Windows jobs that build something, best first, as (path, lines, job name, first line, last line, how to change it), and why others are left out.
+
+    `builds` and `publishes` find commands of the project itself that build or release the app."""
     found, reasons = [], []
     for path in files:
         if not re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path):
@@ -565,7 +567,7 @@ def _candidates(source, files):
             block = lines[first + 1:last]
             text = "\n".join(_code(block))
             runner = _value(block, "runs-on")
-            if not BUILD.search(text) or re.search(r"windows-\d+(-\w+)?-arm\b", text):
+            if not (BUILD.search(text) or builds and builds.search(text)) or re.search(r"windows-\d+(-\w+)?-arm\b", text):
                 continue
             if RUNNER.search(runner) and "${{" not in runner:
                 if ARM64.search(name):
@@ -583,7 +585,7 @@ def _candidates(source, files):
                 continue
             steps = [block[a:b] for a, b in _steps(block)]
             uploads = [step for step in steps if any("actions/upload-artifact@" in line for line in _code(step))]
-            saves = bool(RELEASES.search(text) or re.search(r"gh release create", text, re.I)) or any(not REPORT.search(_artifact(step)) for step in uploads)
+            saves = bool(RELEASES.search(text) or publishes and publishes.search(text) or re.search(r"gh release create", text, re.I)) or any(not REPORT.search(_artifact(step)) for step in uploads)
             folders = re.findall(r"\bcmake\b[^\n]*?\s-S[ =]?[\"']?([^\s\"']+)", text)
             if not saves and folders and all(re.search(r"(^|[\\/])\w*tests?\b", folder, re.I) for folder in folders):
                 reasons.append(f"The job {name} in {path} only builds and runs tests, so a copy wouldn't give you an Arm64 app.")
@@ -614,11 +616,11 @@ def _artifact(step):
     return match[1].strip().strip("\"'") if match else ""
 
 
-def suggest(source, files, report, unchanged=False, packed=None):
-    """`unchanged` says that the project itself has no Arm64 setting yet. `packed` says where the build leaves the app, if that's known: see `_with_check`."""
+def suggest(source, files, report, unchanged=False, packed=None, builds=None, publishes=None):
+    """`unchanged` says that the project itself has no Arm64 setting yet. `packed` says where the build leaves the app, if that's known: see `_with_check`. See `_candidates` for the others."""
     if any(item["path"].startswith(".github/") for item in report["targets"]):
         raise ValueError("A GitHub Actions workflow already builds for Windows Arm64. Run it and check the findings.")
-    candidates, reasons = _candidates(source, files)
+    candidates, reasons = _candidates(source, files, builds, publishes)
     if not candidates:
         raise ValueError(reasons[0] if reasons else "Portwright found no GitHub Actions job that it can copy for Windows Arm64. `portwright check` lists the steps.")
     path, lines, name, first, last, how = candidates[0]

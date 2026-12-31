@@ -454,12 +454,23 @@ class CheckTests(unittest.TestCase):
         step = ".github/workflows/release.yml"
         for command in ("npm run dist -- --config electron-builder.release.yml", "npx electron-builder@26 --win --config electron-builder.release.yml",
                         "npx electron-builder \\\n            --win --config electron-builder.release.yml", "npx electron-builder `\n            --win --config electron-builder.release.yml",
-                        "npx electron-builder --win --config other/electron-builder.release.yml"):
+                        "npx electron-builder --win --config other/electron-builder.release.yml", "./node_modules/.bin/electron-builder --config electron-builder.release.yml",
+                        "node node_modules/electron-builder/cli.js --config electron-builder.release.yml", "electron-builder.cmd --config electron-builder.release.yml"):
             with self.subTest(command=command):
                 self.write(step, f"jobs:\n  a:\n    steps:\n      - run: |\n          {command}\n")
                 with self.assertRaisesRegex(ValueError, "Multiple candidate"):
                     suggest(str(self.root))
-        (self.root / step).unlink()
+        for path, text in ((step, "jobs:\n  a:\n    steps:\n      - run: >\n          npx electron-builder --win\n          --config electron-builder.release.yml\n"),
+                           (step, "jobs:\n  a:\n    steps:\n      - uses: samuelmeuli/action-electron-builder@v1\n        with:\n          args: --config electron-builder.release.yml\n"),
+                           (".github/actions/build/action.yml", "runs:\n  steps:\n    - run: npx electron-builder --config electron-builder.release.yml\n"),
+                           ("appveyor.yml", "build_script:\n  - npx electron-builder --config electron-builder.release.yml\n"), ("Makefile", "dist:\n\tnpx electron-builder -c electron-builder.release.yml\n"),
+                           ("scripts/anything.js", "execSync('npx electron-builder --win --config electron-builder.release.yml');\n")):
+            with self.subTest(path=path, text=text):
+                (self.root / step).unlink(missing_ok=True)
+                self.write(path, text)
+                with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+                    suggest(str(self.root))
+                (self.root / path).unlink()
         self.assertEqual(suggest(str(self.root))["path"], "electron-builder.yml")
         self.write("release.js", "require('electron-builder').build({ config: 'electron-builder.release.yml' });\n")
         with self.assertRaisesRegex(ValueError, "Multiple candidate"):
@@ -481,6 +492,18 @@ class CheckTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.write("package.json", manifest(scripts={"dist": command}))
                 self.assertEqual("ignores the architectures" in " ".join(suggest(str(self.root))["steps"]), warns)
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win nsis:x64"}))
+        self.assertIn("Remove `:x64` and add", " ".join(suggest(str(self.root))["steps"]))
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win", "dev": "electron-builder --win nsis --config electron-builder.dev.yml"}))
+        self.write("electron-builder.dev.yml", "win:\n  target:\n    - nsis\n")
+        self.assertNotIn("ignores the architectures", " ".join(suggest(str(self.root))["steps"]))
+
+    def test_suggest_warns_when_native_packages_are_not_prepared(self):
+        for native, setting, warns in ((True, "npmRebuild: false", True), (True, "npmRebuild: true", False), (True, "# npmRebuild: false", False), (False, "npmRebuild: false", False)):
+            with self.subTest(native=native, setting=setting):
+                self.write("package.json", manifest(**({"dependencies": {"better-sqlite3": "12.0.0"}} if native else {})))
+                self.write("electron-builder.yml", f"{setting}\nwin:\n  target:\n    - nsis\n")
+                self.assertEqual("`npmRebuild` is off" in " ".join(suggest(str(self.root))["steps"]), warns)
 
     def test_suggest_never_changes_only_the_store_file(self):
         self.write("package.json", manifest())

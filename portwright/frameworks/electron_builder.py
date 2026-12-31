@@ -5,11 +5,12 @@ import json
 import re
 
 from .common import IGNORED
-from .electron import BUILDER_CONFIG, UPDATERS, custom_updaters, windows_block
+from .electron import BUILDER_CONFIG, KNOWN_NATIVE, UPDATERS, custom_updaters, windows_block
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
-# A settings file for another edition than the one that most people download.
 EXECUTABLE = re.compile(r"""(?<![\w./@-])electron-builder(?:@[\w.^~-]+)?(?![\w./@:-])(?!["']\s*:)((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)""")
+BUILD_SERVICE = re.compile(r"^\.github/.+\.ya?ml$|(^|/)(\.?appveyor\.ya?ml|\.gitlab-ci\.yml|azure-pipelines[\w.-]*\.ya?ml|makefile|justfile|taskfile\.ya?ml)$|^\.circleci/", re.I)
+# A settings file for another edition than the one that most people download.
 VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
 ARCH_AWARE_UPDATER = (6, 6, 8)  # an earlier electron-updater installs the first .exe listed
 
@@ -482,35 +483,54 @@ def _other_kind(path: str, text: str) -> bool:
             and bool(re.search(r"""(?<![\w-])(appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|dir)(?![\w-])""", block)))
 
 
-def _commands(source, files) -> list[tuple[str, str]] | None:
-    """What build commands for Windows pass to electron-builder, as (file, options). None when a script of the project starts it."""
-    texts, scripts = {}, {}
+def _build_files(source, files, several) -> dict[str, str]:
+    """What can start electron-builder: package.json and the workflows, and with several settings files also other build scripts."""
+    texts = {}
     for path in files:
         if re.search(r"(^|/)package\.json$", path):
             try:
                 manifest = json.loads(source.read(path))
             except json.JSONDecodeError:
                 continue
-            own = {name: line for name, line in ((manifest.get("scripts") if isinstance(manifest, dict) else None) or {}).items() if isinstance(line, str)}
-            scripts.update({name: line for name, line in own.items() if EXECUTABLE.search(line)})
-            texts[path] = "\n".join(own.values())
-        elif re.search(r"^\.github/workflows/[^/]+\.ya?ml$", path):
-            text = re.sub(r"[\\`^][ \t]*\r?\n\s*", " ", source.read(path))
-            texts[path] = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|(- )?name:)", line))
-        elif re.search(r"\.([cm]?js|ts|ps1|sh|bat|cmd|py)$", path) and not BUILDER_CONFIG.search(path) and source.sizes.get(path, 0) < 500_000:
-            text = source.read(path)
-            if re.search(r"""["'`]electron-builder["'`]""", text) and re.search(r"\bbuild\s*\(|spawn|exec|\brun\w*\(", text):
-                return None
-            if not re.search(r"\.([cm]?js|ts)$", path):
-                texts[path] = text
-    found = []
+            scripts = (manifest.get("scripts") if isinstance(manifest, dict) else None) or {}
+            texts[path] = "\n".join(line for line in scripts.values() if isinstance(line, str)) if isinstance(scripts, dict) else ""
+        elif re.search(r"^\.github/workflows/[^/]+\.ya?ml$", path) or several and BUILD_SERVICE.search(path):
+            texts[path] = source.read(path)
+    if several:
+        called = "\n".join(texts.values()).replace("\\", "/")
+        for path in files:
+            script = re.fullmatch(r"(.+)\.([cm]?js|ts|ps1|sh|bat|cmd|py)", path)
+            if script and not BUILDER_CONFIG.search(path) and source.sizes.get(path, 0) < 500_000 and (
+                    re.search(r"(^|/)(scripts?|ci|tools?|release)/", path) or path.rsplit("/", 1)[-1] in called or "/" in path and script[1] in called):
+                texts[path] = source.read(path)
+    return texts
+
+
+def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | None, str]:
+    """What build commands for Windows pass to electron-builder, as (file, options), and all other text of the build files.
+
+    The commands are None when a script of the project starts electron-builder by itself."""
+    texts, scripts, found, rest = _build_files(source, files, several), {}, [], []
     for path, text in texts.items():
+        if path.endswith("package.json"):
+            own = json.loads(source.read(path)).get("scripts") or {}
+            scripts.update({name: line for name, line in own.items() if isinstance(line, str) and EXECUTABLE.search(line)})
+    clear = True
+    for path, text in texts.items():
+        text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*|(- )?name:)", line))
+        if re.search(r"\.([cm]?js|ts|py)$", path):
+            clear = clear and not (re.search(r"""["'`]electron-builder["'`]""", text) and re.search(r"\bbuild\s*\(|spawn|exec|\brun\w*\(", text))
+            rest.append(text)
+            continue
+        text = re.sub(r"[\\`^][ \t]*\n\s*", " ", text)
         for match in EXECUTABLE.finditer(text):
             found.append((path, match[1]))
         for name, line in scripts.items():
             # Options after the name of a script go to the last command in it.
             for match in re.finditer(rf"\b(?:npm|pnpm|yarn|bun)\b[^\n&|;]*?\s{re.escape(name)}\s+(-[^\n&|;]*)", text):
                 found.append((path, [item[1] for item in EXECUTABLE.finditer(line)][-1] + " " + match[1]))
+                text = text.replace(match[1], " " * len(match[1]))
+        rest.append(EXECUTABLE.sub(" ", text))
     result = []
     for path, options in found:
         options = options.replace('\\"', '"')
@@ -519,7 +539,7 @@ def _commands(source, files) -> list[tuple[str, str]] | None:
         if re.search(r"\s(--(mac(os)?|linux)|-[mlo]+)\b", options) and not re.search(r"\s(--win(dows)?|-[mlo]*w[mlo]*)\b", options):
             continue
         result.append((path, options))
-    return result
+    return result if clear else None, "\n".join(rest)
 
 
 def _used(commands, candidates) -> set[str] | None:
@@ -539,33 +559,51 @@ def _used(commands, candidates) -> set[str] | None:
     return found if commands is not None else None
 
 
-def _choose(commands, candidates: dict[str, str]) -> list[str]:
+def _choose(commands, rest, candidates: dict[str, str]) -> list[str]:
     """Leave out files that can't be the one that builds the installer for the release."""
     paths = [path for path, text in candidates.items() if not _other_kind(path, text)] or list(candidates)
     if len({path.rpartition("/")[0] for path in paths}) > 1:
         return paths
     used = _used(commands, candidates)
-    # Without --config, electron-builder reads `build` in package.json, or else electron-builder.yml and its siblings.
-    default = [path for path in paths if path.endswith("package.json")] or [path for path in paths if re.search(r"(^|/)electron-builder\.\w+$", path)]
+    default = _default(paths)
     chosen = [path for path in paths if used and (path in used or "" in used and path in default)]
     if len(paths) == 1:
         # The other files make other kinds of packages. This one still has to be in use.
         return paths if paths == default and not used or paths == chosen else list(candidates)
-    if len(chosen) == 1 and len(used) == 1:
-        return chosen
     # A second command can build a test version next to the real one.
-    others = [path for path in paths if path not in default]
-    if used and "" in used and len(default) == 1 and all(VARIANT.search(path.rsplit("/", 1)[-1]) for path in others) and used <= {"", *candidates}:
+    variants = all(VARIANT.search(path.rsplit("/", 1)[-1]) for path in paths if path not in default)
+    if used and "" in used and len(default) == 1 and variants and used <= {"", *candidates}:
         return default
+    if len(chosen) == 1 and len(used) == 1:
+        # Something that isn't read as a command can still use another file, such as a script or an action.
+        names = [path.rsplit("/", 1)[-1] for path in paths if path not in chosen and not path.endswith("package.json")]
+        return paths if any(re.search(rf"(?<![\w-]){re.escape(name)}", rest) for name in names) else chosen
     return paths
 
 
-def _ignored(commands) -> str | None:
+def _default(paths) -> list[str]:
+    """Without --config, electron-builder reads `build` in package.json, or else electron-builder.yml and its siblings."""
+    return [path for path in paths if path.endswith("package.json")] or [path for path in paths if re.search(r"(^|/)electron-builder\.\w+$", path)]
+
+
+def _ignored(commands, candidates, chosen) -> str | None:
     """A command that names the installer itself. electron-builder then doesn't read the architectures in the file."""
     for path, options in commands or ():
-        if re.search(r"""\s(--win(dows)?|-[mlo]*w[mlo]*)[= ]+["']?(?:[\w:]+\s+)*nsis(?![\w-])""", options) and not re.search(r"--arm64\b|:arm64\b", options):
-            return (f"A command in {path} runs `electron-builder{options.rstrip()[:70]}`. Because it names `nsis`, electron-builder ignores the architectures in the settings file. "
-                    "Remove `nsis` from the command, or add `--x64 --arm64`.")
+        if not (_used([(path, options)], candidates) or set()) & {chosen, "" if len(candidates) == 1 or chosen in _default(list(candidates)) else chosen}:
+            continue
+        named = re.search(r"""\s(?:--win(?:dows)?|-[mlo]*w[mlo]*)[= ]+["']?(?:[\w:]+\s+)*nsis(:\w+)?(?![\w-])""", options)
+        if named and not re.search(r"--arm64\b|:arm64\b|--\$|arch\b", options):
+            return (f"A command in {path} runs `electron-builder{options.rstrip()[:70]}`. Because it names `nsis{named[1] or ''}`, electron-builder ignores the architectures in the settings file. "
+                    + (f"Remove `{named[1]}` and add `--x64 --arm64`." if named[1] else "Remove `nsis` from the command, or add `--x64 --arm64`."))
+    return None
+
+
+def _shared_native(before, report) -> str | None:
+    """With npmRebuild off, one build gives both processors the same copy of a native package."""
+    native = [name for item in report["technologies"] if item["id"] == "electron" for name in item["native"] if name in KNOWN_NATIVE]
+    if native and re.search(r"""^[^#/]*\bnpmRebuild["']?\s*:\s*false\b""", before, re.M):
+        return (f"`npmRebuild` is off, so electron-builder doesn't prepare native packages such as {native[0]} for each processor. The Arm64 app can then get x64 files. "
+                "Turn it on, or build the Arm64 version in its own job on a Windows Arm64 machine.")
     return None
 
 
@@ -593,8 +631,8 @@ def suggest(source, files, report) -> dict:
         elif not windows_block(path, before):
             continue
         candidates[path] = before
-    commands = _commands(source, files) if candidates else None
-    chosen = _choose(commands, candidates) if len(candidates) > 1 else list(candidates)
+    commands, rest = _commands(source, files, len(candidates) > 1) if candidates else (None, "")
+    chosen = _choose(commands, rest, candidates) if len(candidates) > 1 else list(candidates)
     if len(chosen) > 1:
         raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(chosen))
     for path in chosen:
@@ -613,9 +651,7 @@ def suggest(source, files, report) -> dict:
                        for line in difflib.unified_diff(before.splitlines(True), after.splitlines(True), f'a/{path}', f'b/{path}'))
         result = {"path": path, "diff": diff, "combined_reason": reason, "effect": _effect(reason),
                   "steps": _steps(versions[1] is not None, bool(is_script), report)}
-        ignored = _ignored(commands)
-        if ignored:
-            result["steps"].insert(0, ignored)
+        result["steps"][:0] = [step for step in (_ignored(commands, candidates, path), _shared_native(before, report)) if step]
         written = next((other for other in files if re.search(r"^\.github/workflows/|(^|/)scripts?/", other) and source.sizes.get(other, 0) < 500_000
                         and re.search(rf"(writeFile\w*|set-content|out-file|writeJson\w*|sed -i)\b[^\n]*{re.escape(name)}", source.read(other), re.I)), None)
         if written:

@@ -85,7 +85,7 @@ class ForgeTests(unittest.TestCase):
         result, steps = self.result(JOB)
         self.assertIn("+          path: 'out/*-win32-arm64'\n", result["diff"])
         self.assertIn("+          path: out/make/squirrel.windows/arm64/*\n", result["diff"])
-        self.assertIn("`release` publishes the release", steps)
+        self.assertIn("`npm run release` publishes the release", steps)
         self.assertIn("`release` in package.json asks for x64", steps)
         self.assertIn("Node.js 18", steps)
 
@@ -135,7 +135,30 @@ class ForgeTests(unittest.TestCase):
     def test_names_fixed_paths_in_the_settings_and_the_files_they_load(self):
         self.write("forge.config.js", "const copy = require('./scripts/copy');\nmodule.exports = { makers: [] };\n")
         self.write("scripts/copy.js", "// a comment about win32-x64\nconst folder = 'out/App-win32-x64';\n")
-        self.assertIn("scripts/copy.js, line 2, always uses the x64 name", self.result(MATRIX)[1])
+        self.assertIn("The x64 name is fixed in scripts/copy.js, line 2, in", self.result(MATRIX)[1])
+
+    def test_a_name_for_each_processor_is_not_a_fixed_path(self):
+        for text in ("const names = {\n  x64: 'win32-x64',\n  arm64: 'win32-arm64',\n};\n", "if (process.env.TARGET === 'win32-x64') run();\n"):
+            with self.subTest(text=text):
+                self.write("forge.config.js", text)
+                self.assertNotIn("The x64 name is fixed", self.result(MATRIX)[1])
+
+    def test_only_the_settings_decide_where_the_app_is(self):
+        self.package(release="electron-forge make")
+        self.write("forge.config.js", "const copy = require('./scripts/copy');\nmodule.exports = { makers: [new MakerSquirrel({})] };\n")
+        self.write("scripts/copy.js", "const outDir = 'x'; const name = process.arch;\n")
+        result, steps = self.result(JOB)
+        self.assertIn("path: 'out/*-win32-arm64'", result["diff"])
+        self.assertIn("Set `setupExe`", steps)
+
+    def test_finds_a_job_that_publishes_and_prefers_it_to_a_test(self):
+        self.package(publish="electron-forge publish", release="npm run publish", test="node test.js")
+        self.write(".github/workflows/ci.yml", JOB.replace("  windows:", "  test:").replace("npm run release", "npm run make"))
+        for command in ("npm run publish", "yarn run release"):
+            with self.subTest(command=command):
+                result, steps = self.result(JOB.replace("npm run release", command))
+                self.assertEqual(result["path"], ".github/workflows/release.yml")
+                self.assertIn("publishes the release", steps)
 
     def test_a_build_for_both_processors_is_left_alone(self):
         self.write(".github/workflows/release.yml", MATRIX.replace("--arch=${{ matrix.arch }}", "--arch=x64,arm64"))

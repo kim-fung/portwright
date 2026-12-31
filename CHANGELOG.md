@@ -4,9 +4,10 @@
 
 - `suggest` works for apps made with **Electron Forge**. It adds an Arm64 build to GitHub Actions, and says which files would get the same name for x64 and Arm64.
 - `suggest` changes `electron-builder.json` and `electron-builder.json5`, also when they have comments. The rest of the file stays as it is.
-- When an app has several electron-builder files, such as one for the Microsoft Store, `suggest` looks at your build commands to find the one that builds the installer. It stops when they don't settle it.
+- When an app has several electron-builder files, such as one for the Microsoft Store, `suggest` looks at your build commands to find the one that builds the installer. It stops when they don't settle it, or when another part of the build mentions a different file.
 - `suggest` says when a command such as `electron-builder --win nsis` ignores the architectures in the settings.
-- A copied build job keeps the names of Linux and macOS files.
+- `suggest` says when `npmRebuild: false` can put x64 files in the Arm64 app.
+- A copied build job keeps file names such as `app-linux-x64`.
 
 ## 0.10.1
 

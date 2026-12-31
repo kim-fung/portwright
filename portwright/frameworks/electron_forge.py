@@ -37,9 +37,9 @@ def _code(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not re.match(r"\s*(//|#|\*|/\*)", line))
 
 
-def _settings(source, files) -> dict[str, str]:
+def _settings(source, files) -> tuple[dict[str, str], dict[str, str]]:
     """The Forge settings by file, and the project's own files that they load."""
-    found = {path: source.read(path) for path in files if FORGE_CONFIG.search(path)}
+    found, loaded = {path: source.read(path) for path in files if FORGE_CONFIG.search(path)}, {}
     for path in files:
         if path.rsplit("/", 1)[-1] == "package.json":
             try:
@@ -49,19 +49,52 @@ def _settings(source, files) -> dict[str, str]:
             forge = ((manifest.get("config") if isinstance(manifest, dict) else None) or {}).get("forge")
             if isinstance(forge, dict):
                 found[path] = json.dumps(forge, indent=2)
-    for path, text in list(found.items()):
+    for path, text in found.items():
         for name in re.findall(r"""["'](\.{1,2}/[\w./-]+)["']""", text):
             own = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
-            loaded = next((item for item in (own, *(own + end for end in (".js", ".ts", ".cjs", ".mjs"))) if item in files and re.search(r"\.([cm]?js|ts)$", item)), None)
-            if loaded:
-                found.setdefault(loaded, source.read(loaded))
-    return found
+            target = next((item for item in (own, *(own + end for end in (".js", ".ts", ".cjs", ".mjs"))) if item in files and re.search(r"\.([cm]?js|ts)$", item)), None)
+            if target and target not in found:
+                loaded[target] = source.read(target)
+    return found, loaded
+
+
+def _scripts(source, files) -> dict[str, tuple[str, str]]:
+    """The scripts in package.json, as name: (file, command)."""
+    scripts = {}
+    for path in files:
+        if path.rsplit("/", 1)[-1] == "package.json":
+            try:
+                scripts.update({name: (path, command) for name, command in (json.loads(source.read(path)).get("scripts") or {}).items() if isinstance(command, str)})
+            except (json.JSONDecodeError, AttributeError):
+                continue
+    return scripts
+
+
+def _runs(scripts, verbs) -> re.Pattern:
+    """Finds commands that run Electron Forge, also through a script in package.json or a script that calls that one."""
+    pattern = rf"\belectron-forge ({verbs})\b"
+    names = set()
+    while True:
+        search = re.compile(pattern + (rf"|\b(?:npm|yarn|pnpm|bun)\b[^\n&|;]*?\s(?:{'|'.join(map(re.escape, sorted(names)))})(?![\w:.-])" if names else ""))
+        more = {name for name, (_, command) in scripts.items() if search.search(command)} - names
+        if not more:
+            return search
+        names |= more
+
+
+def _fixed_path(text) -> str | None:
+    """A line that names the x64 folder, unless the lines next to it do the same for Arm64."""
+    lines = _code(text).splitlines()
+    for number, line in enumerate(lines):
+        if re.search(r"\bwin(32|dows)?-x64\b", line) and not re.search(r"setupExe|[=!]==?\s*[\"']", line) and "arm64" not in "\n".join(lines[max(0, number - 2):number + 3]):
+            return line.strip()
+    return None
 
 
 def suggest(source, files, report) -> dict:
     folder = report["app"]["app"].rpartition("/")[0]
-    parts = _settings(source, files)
-    settings = _code("\n".join(parts.values()))
+    parts, loaded = _settings(source, files)
+    settings, scripts = _code("\n".join(parts.values())), _scripts(source, files)
 
     def packed(job):
         """Where Forge leaves the app before it makes installers from it. Empty when the project chose another place."""
@@ -73,29 +106,21 @@ def suggest(source, files, report) -> dict:
         return f"{named[0] if named else f'{config}/' if config else ''}out/*-win32-arm64"
 
     try:
-        change = workflow_suggest.suggest(source, files, report, packed=packed)
+        change = workflow_suggest.suggest(source, files, report, packed=packed, builds=_runs(scripts, "make|publish"), publishes=_runs(scripts, "publish"))
     except ValueError as error:
         if "found no GitHub Actions job" not in str(error):
             raise
         raise ValueError("Portwright found no GitHub Actions job for Windows that it can copy. Electron Forge needs no setting for Arm64: "
                          "run `npx electron-forge make --platform=win32 --arch=arm64`, then check the result with `portwright inspect`.") from error
     workflow = _code(source.read(change["path"]))
-    scripts = {}
-    for path in files:
-        if path.rsplit("/", 1)[-1] == "package.json":
-            try:
-                scripts.update({name: (path, command) for name, command in (json.loads(source.read(path)).get("scripts") or {}).items() if isinstance(command, str)})
-            except (json.JSONDecodeError, AttributeError):
-                continue
     config = settings + "\n" + "\n".join(source.read(path) for path in files if path.rsplit("/", 1)[-1] == "package.json")
     both = next((line.strip() for line in workflow.splitlines() if not re.search(r"--platform[= ][\"']?(darwin|mas|linux)", line) and re.search(r"--arch[= ][\"']?(x64,\s*arm64|arm64,\s*x64)\b", line)), None)
     if both:
         raise ValueError(f"The build already asks for x64 and Arm64, in `{both[:80]}`. If that runs on Windows too, you have an Arm64 app. Check it with `portwright inspect`.")
     steps = []
-    publishing = next((name for name, (_, command) in scripts.items() if re.search(r"\belectron-forge publish\b", command)
-                       and re.search(rf"\b(npm|yarn|pnpm|bun)\b[^\n]*\s{re.escape(name)}(?![\w:.-])", workflow)), None)
-    if publishing or re.search(r"\belectron-forge publish\b", workflow):
-        steps.append(f"{f'The script `{publishing}`' if publishing else 'The job'} publishes the release with `electron-forge publish`. While you try the Arm64 build, use `electron-forge make` instead.")
+    publishing = _runs(scripts, "publish").search(workflow)
+    if publishing:
+        steps.append(f"`{publishing[0].strip()}` publishes the release{'' if 'electron-forge' in publishing[0] else ' with `electron-forge publish`'}. While you try the Arm64 build, use `electron-forge make` instead.")
     fixed = next(((path, name) for name, (path, command) in scripts.items() if "electron-forge" in command and re.search(r"--arch[= ][\"']?(x64|ia32)\b", command)
                   and not re.search(r"--platform[= ][\"']?(darwin|mas|linux)", command)), None)
     if fixed:
@@ -110,19 +135,20 @@ def suggest(source, files, report) -> dict:
         steps.append(f"The app has packages with native code, such as {native[0]}. One without a ready-made Arm64 file is compiled, and GitHub's Windows Arm64 machine only has Visual Studio 2026. "
                      f"node-gyp finds that from version {GYP[0]}.{GYP[1]}, and the project has {old[0]}. If the installation fails there, update `@electron/rebuild` to 4.0.4 or later, or skip the script of a package that you don't need.")
     if re.search(r"maker-squirrel|MakerSquirrel", config):
-        given = re.search(r"\bsetupExe[\"']?\s*:\s*([^\n]+)", settings)
+        given = re.search(r"\bsetupExe[\"']?\s*:\s*([^\n]+)", settings + "\n" + _code("\n".join(loaded.values())))
         fixed = given and re.search(r"x64|win64|amd64", given[1], re.I)
         # Some jobs or hooks give the installer its name later.
         named = given and re.search(r"arch", given[1], re.I) or re.search(r"\.arch\b", settings) or re.search(r"(?:^|[/\\\s\"'])[^/\\\s\"']*(?:x64|win64|arm64)[^/\\\s\"']*\.exe\b", re.sub(r"\$\{\{.*?\}\}", "x", workflow), re.M)
         steps.append((f"The Squirrel maker always calls the installer `{given[1].strip().rstrip(',')[:70]}`. Put the real processor in `setupExe`. " if fixed
                       else "" if named else "Set `setupExe` in the Squirrel maker to a name with the processor in it. Without that, both installers get the same name. ")
                      + "Squirrel's update files, `RELEASES` and the `.nupkg`, have the same names for both processors. Keep the two apart, or people can get an update for the wrong one.")
-    for path, text in parts.items():
-        line = next((line.strip() for line in _code(text).splitlines() if re.search(r"\bwin(32|dows)?-x64\b", line) and "arm64" not in line and "setupExe" not in line), None)
+    places = []
+    for path, text in {**parts, **loaded}.items():
+        line = _fixed_path(text)
         if line:
-            where = f", line {line_of(source.read(path), line)}," if line in source.read(path) else ""
-            steps.append(f"{path}{where} always uses the x64 name in `{line[:90]}`. Let it follow the processor.")
-            break
+            places.append(f"{path}{f', line {line_of(source.read(path), line)},' if line in source.read(path) else ''} in `{line[:90]}`")
+    if places:
+        steps.append(f"The x64 name is fixed in {' and '.join(places[:3])}. Let it follow the processor.")
     feed = next((match[0] for text in (workflow, config) if (match := re.search(r"\blatest\.yml\b", text))), None)
     if feed:
         steps.append("The build mentions `latest.yml`. If your apps read that file to update themselves, give the Arm64 build its own file, "

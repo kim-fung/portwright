@@ -585,6 +585,87 @@ footer {
   color: var(--muted);
   max-width: 68ch;
 }
+nav a[aria-current] {
+  color: var(--green);
+}
+main.guide {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 64px;
+  padding: 40px 0 64px;
+}
+.contents {
+  position: sticky;
+  top: 32px;
+  align-self: start;
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+}
+.contents a {
+  color: var(--muted);
+}
+article {
+  min-width: 0;
+}
+article h1 {
+  margin: 0 0 28px;
+}
+article h2 {
+  font-size: 32px;
+  letter-spacing: -0.03em;
+  margin: 60px 0 18px;
+  scroll-margin-top: 24px;
+}
+article h3 {
+  margin: 36px 0 12px;
+}
+article p,
+article li {
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+article li {
+  color: var(--muted);
+  margin: 6px 0;
+}
+article strong {
+  color: var(--ink);
+}
+article pre {
+  background: #f4f7fb;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px 20px;
+}
+article :not(pre) > code {
+  background: #eef3f8;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.scroll {
+  overflow-x: auto;
+  margin: 22px 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.scroll table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.scroll th,
+.scroll td {
+  text-align: left;
+  vertical-align: top;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.scroll tr:last-child td {
+  border-bottom: 0;
+}
 @media (max-width: 930px) {
   .hero,
   .row {
@@ -646,8 +727,8 @@ footer {
     flex-wrap: wrap;
     font-size: 14px;
   }
-  .guide {
-    display: none;
+  header {
+    flex-wrap: wrap;
   }
   .report {
     padding: 22px 20px;
@@ -670,6 +751,14 @@ footer {
   }
 }
 @media (max-width: 760px) {
+  main.guide {
+    grid-template-columns: 100%;
+    gap: 36px;
+    padding-top: 20px;
+  }
+  .contents {
+    display: none;
+  }
   .apps table,
   .apps tbody,
   .apps tr:not([hidden]),

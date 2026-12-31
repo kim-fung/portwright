@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 import app_page
+import site_pages
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '314.0.8'
@@ -53,6 +54,7 @@ def main():
         shutil.rmtree(args.output)
     shutil.copytree(ROOT / 'site', args.output)
     app_page.write(args.output)
+    site_pages.write(args.output)
     target = args.output / 'engine' / 'pyodide'
     target.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(runtime(args.cache)), mode='r:bz2') as archive:

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - `suggest` works for apps made with **Electron Forge**. It adds an Arm64 build to GitHub Actions, and says which files would get the same name for x64 and Arm64.
 - `suggest` changes `electron-builder.json` and `electron-builder.json5`, also when they have comments. The rest of the file stays as it is.

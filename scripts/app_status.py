@@ -101,7 +101,7 @@ def judge(source, report):
         read = {inside['file'], *(item['file'] for item in installers if item['state'] == 'other')}
         unread = next((name for name in unnamed if name not in read and re.search(r'\.(exe|msi)$', name, re.I)), None)
         more = f' We could not look inside {unread}.' if unread else ''
-        return 'none', f'No download is labelled Arm64. We opened {inside["file"]}, and the program in it is {inside["arch"]}.{more}'
+        return 'none', f'No Windows download is labelled Arm64. We opened {inside["file"]}, and the program in it is {inside["arch"]}.{more}'
     return 'unclear', f'{unnamed[0]} does not say which processors it is for, and we could not look inside it.'
 
 
@@ -114,7 +114,7 @@ def newest(source, repo, prefix):
 def look(app):
     source = open_source(app['repo'])
     if app.get('tag'):
-        source.release = newest(source, app['repo'], app['tag'])
+        source.release, source.preview = newest(source, app['repo'], app['tag']), None
     source.chosen = choice(source, None)
     state = release_state(source.release)
     source.inside, source.installers = look_inside(source, state), read_installers(source, state)

@@ -60,7 +60,13 @@ def _scripts(source, files) -> dict[str, tuple[str, str]]:
     return scripts
 
 
-def _runs(scripts, verbs) -> re.Pattern:
+def _new_yarn(source, files) -> bool:
+    """True for Yarn 2 and later, which has no `publish` command of its own and runs the script with that name."""
+    return any(path.rsplit("/", 1)[-1] == ".yarnrc.yml" for path in files) or any(
+        re.match(r"yarn@([2-9]|\d\d)", str(_manifest(source, path).get("packageManager"))) for path in files if path.rsplit("/", 1)[-1] == "package.json")
+
+
+def _runs(scripts, verbs, new_yarn=False) -> re.Pattern:
     """Finds commands that run Electron Forge, also through a script in package.json or a script that calls that one."""
     pattern = rf"\belectron-forge ({verbs})\b"
     names = set()
@@ -69,7 +75,8 @@ def _runs(scripts, verbs) -> re.Pattern:
         # Without `run`, `publish` sends a package to npm.
         short = "|".join(map(re.escape, sorted(names - {"publish"})))
         search = re.compile(pattern + (rf"|(?:\b(?:npm|yarn|pnpm|bun)\b[^\n&|;]{{0,80}}?\s)?\brun(?:-script)?\s+(?:-\S+\s+)*(?:{every})(?![\w:.-])" if every else "")
-                            + (rf"|\b(?:yarn|pnpm|bun)\s+(?:workspace\s+\S+\s+|-\S+\s+(?:[\w@/.-]+\s+)?){{0,4}}(?:{short})(?![\w:.-])" if short else ""))
+                            + (rf"|\b(?:yarn|pnpm|bun)\s+(?:workspace\s+\S+\s+|-\S+\s+(?:[\w@/.-]+\s+)?){{0,4}}(?:{short})(?![\w:.-])" if short else "")
+                            + (r"|\byarn\s+workspace\s+\S+\s+publish(?![\w:.-])" if new_yarn and "publish" in names else ""))
         more = {name for name, (_, command) in scripts.items() if search.search(command) and not workflow_suggest.TRIES.search(name)} - names
         if not more:
             return search
@@ -88,7 +95,7 @@ def _fixed_path(text) -> str | None:
 def suggest(source, files, report) -> dict:
     folder = report["app"]["app"].rpartition("/")[0]
     parts, loaded = _settings(source, files)
-    settings, scripts = _code("\n".join(parts.values())), _scripts(source, files)
+    settings, scripts, yarn = _code("\n".join(parts.values())), _scripts(source, files), _new_yarn(source, files)
 
     def packed(job):
         """Where Forge leaves the app before it makes installers from it. Empty when the project chose another place."""
@@ -100,7 +107,7 @@ def suggest(source, files, report) -> dict:
         return f"{named[0] if named else f'{config}/' if config else ''}out/*-win32-arm64"
 
     try:
-        change = workflow_suggest.suggest(source, files, report, packed=packed, builds=_runs(scripts, "make|publish"), publishes=_runs(scripts, "publish"))
+        change = workflow_suggest.suggest(source, files, report, packed=packed, builds=_runs(scripts, "make|publish", yarn), publishes=_runs(scripts, "publish", yarn))
     except ValueError as error:
         if "found no GitHub Actions job" not in str(error):
             raise
@@ -112,7 +119,7 @@ def suggest(source, files, report) -> dict:
     if both:
         raise ValueError(f"The build already asks for x64 and Arm64, in `{both[:80]}`. If that runs on Windows too, you have an Arm64 app. Check it with `portwright inspect`.")
     steps = []
-    publishing = _runs(scripts, "publish").search(workflow)
+    publishing = _runs(scripts, "publish", yarn).search(workflow)
     if publishing:
         steps.append(f"`{publishing[0].strip()}` publishes the release{'' if 'electron-forge' in publishing[0] else ' with `electron-forge publish`'}. While you try the Arm64 build, use `electron-forge make` instead.")
     fixed = next(((path, name) for name, (path, command) in scripts.items() if "electron-forge" in command and re.search(r"--arch[= ][\"']?(x64|ia32)\b", command)

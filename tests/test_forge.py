@@ -169,6 +169,25 @@ class ForgeTests(unittest.TestCase):
             with self.subTest(command=command), self.assertRaisesRegex(ValueError, "found no GitHub Actions job"):
                 self.result(JOB.replace("npm run release", command).replace("out/make/squirrel.windows/x64/*", "library.tgz"))
 
+    def test_new_yarn_runs_the_publish_script_of_a_workspace(self):
+        self.package(publish="electron-forge publish")
+        workflow = JOB.replace("npm run release", "yarn workspace app publish").replace("out/make/squirrel.windows/x64/*", "app.zip")
+        with self.assertRaisesRegex(ValueError, "found no GitHub Actions job"):
+            self.result(workflow)
+        self.write(".yarnrc.yml", "nodeLinker: node-modules\n")
+        result, steps = self.result(workflow)
+        self.assertIn("+      - run: yarn workspace app publish\n", result["diff"])
+        self.assertIn("`yarn workspace app publish` publishes the release", steps)
+        (self.root / ".yarnrc.yml").unlink()
+        for version, known in (("yarn@4.5.0", True), ("yarn@1.22.22", False)):
+            with self.subTest(version=version):
+                self.write("package.json", json.dumps({"packageManager": version, "devDependencies": {"electron": "45.0.0", "@electron-forge/cli": "7.11.0"}, "scripts": {"publish": "electron-forge publish"}}))
+                if known:
+                    self.assertIn("publishes the release", self.result(workflow)[1])
+                else:
+                    with self.assertRaisesRegex(ValueError, "found no GitHub Actions job"):
+                        self.result(workflow)
+
     def test_odd_package_settings(self):
         self.write("package.json", json.dumps({"devDependencies": {"electron": "45.0.0", "@electron-forge/cli": "7.11.0"}, "config": ["x"], "scripts": {"release": "electron-forge make"}}))
         self.assertIn("windows-11-arm", self.result(JOB)[0]["diff"])

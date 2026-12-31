@@ -97,7 +97,7 @@ def judge(source, report):
     unnamed = [name for name in release['windows'] if name not in release['arm64'] and not (re.search(X64_WORD, name, re.I) or X86.search(name))]
     if not unnamed:
         return 'none', 'Every Windows download in this release is labelled x64 or x86.'
-    if inside and inside['certain'] and inside['arch'] in ('x64', 'x86') and not side and not SETUP.search(inside['file']):
+    if inside and inside['certain'] and inside['arch'] in ('x64', 'x86') and not side and not SETUP.search(f'{inside["file"]} {inside.get("program") or ""}'):
         read = {inside['file'], *(item['file'] for item in installers if item['state'] == 'other')}
         unread = next((name for name in unnamed if name not in read and re.search(r'\.(exe|msi)$', name, re.I)), None)
         more = f' We could not look inside {unread}.' if unread else ''
@@ -105,8 +105,16 @@ def judge(source, report):
     return 'unclear', f'{unnamed[0]} does not say which processors it is for, and we could not look inside it.'
 
 
+def newest(source, repo, prefix):
+    """The newest release of one part of a project that publishes several, such as Bitwarden's desktop app."""
+    found = next(iter(source.look_up([f'https://api.github.com/repos/{repo}/releases?per_page=100']).values()), [])
+    return next((item for item in found if item['tag_name'].startswith(prefix) and not item['draft'] and not item['prerelease']), None)
+
+
 def look(app):
     source = open_source(app['repo'])
+    if app.get('tag'):
+        source.release = newest(source, app['repo'], app['tag'])
     source.chosen = choice(source, None)
     state = release_state(source.release)
     source.inside, source.installers = look_inside(source, state), read_installers(source, state)

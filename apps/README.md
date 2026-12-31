@@ -16,6 +16,8 @@ A wrong answer is unfair to a project, so these rules apply:
 - **We tell the project first.** A problem with an Arm64 version is shown only when there is a public report about it.
 - **"Not sure" is a normal answer.** If an Arm64 download disappears, the page says this until a person has looked.
 
+If a project releases several things separately, add `tag` with the start of the right one, for example `"tag": "desktop-"`.
+
 To correct an automatic answer, add `answer` to the app in `list.json`. With a `version`, it stops counting when a newer version is out:
 
 ```json

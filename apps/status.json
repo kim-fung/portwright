@@ -2,6 +2,19 @@
  "checked": "2026-12-31",
  "apps": [
   {
+   "repo": "clash-verge-rev/clash-verge-rev",
+   "name": "Clash Verge Rev",
+   "about": "Proxy client",
+   "group": "Internet and chat",
+   "stars": 169210,
+   "status": "native",
+   "reason": "We opened Clash.Verge_2.6.0_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v2.6.0",
+   "link": "https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/v2.6.0",
+   "date": "2026-12-15",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "microsoft/PowerToys",
    "name": "PowerToys",
    "about": "Windows utilities",
@@ -165,11 +178,28 @@
    "about": "Terminal",
    "group": "Developer tools",
    "stars": 76018,
+   "started": {
+    "version": "v1.0.238",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556881"
+   },
    "status": "native",
    "reason": "We opened tabby-1.0.238-setup-arm64.exe. The program in it is Arm64.",
    "version": "v1.0.238",
    "link": "https://github.com/Eugeny/tabby/releases/tag/v1.0.238",
    "date": "2026-10-07",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "BurntSushi/ripgrep",
+   "name": "ripgrep",
+   "about": "Text search in files",
+   "group": "Developer tools",
+   "stars": 71414,
+   "status": "native",
+   "reason": "We opened ripgrep-16.0.0-aarch64-pc-windows-msvc.zip. The program in it is Arm64.",
+   "version": "16.0.0",
+   "link": "https://github.com/BurntSushi/ripgrep/releases/tag/16.0.0",
+   "date": "2026-11-22",
    "checked": "2026-12-31"
   },
   {
@@ -597,6 +627,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "t8y2/dbx",
+   "name": "DBX",
+   "about": "Database client",
+   "group": "Developer tools",
+   "stars": 35407,
+   "status": "native",
+   "reason": "We opened DBX_0.6.86-beta.20261229.1_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v0.6.86",
+   "link": "https://github.com/t8y2/dbx/releases/tag/v0.6.86",
+   "date": "2026-12-29",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "balena-io/etcher",
    "name": "balenaEtcher",
    "about": "Bootable USB drives",
@@ -632,6 +675,10 @@
    "about": "Code editor",
    "group": "Developer tools",
    "stars": 34656,
+   "started": {
+    "version": "1.143.17232",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556527"
+   },
    "status": "native",
    "reason": "We opened VSCodium-win32-arm64-1.143.17232.zip. The program in it is Arm64.",
    "version": "1.143.17232",
@@ -880,6 +927,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "mihomo-party-org/clash-party",
+   "name": "Clash Party",
+   "about": "Proxy client",
+   "group": "Internet and chat",
+   "stars": 27801,
+   "status": "native",
+   "reason": "We opened clash-party-windows-2.0.6-arm64-setup.exe. The program in it is Arm64.",
+   "version": "v2.0.6",
+   "link": "https://github.com/mihomo-party-org/clash-party/releases/tag/v2.0.6",
+   "date": "2026-12-20",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "oldj/SwitchHosts",
    "name": "SwitchHosts",
    "about": "Hosts file editor",
@@ -945,6 +1005,19 @@
    "version": "v9.21.0",
    "link": "https://github.com/kovidgoyal/calibre/releases/tag/v9.21.0",
    "date": "2026-12-18",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "zhouxiaoka/autoclip",
+   "name": "AutoClip",
+   "about": "Short clips from videos",
+   "group": "Photo, video and audio",
+   "stars": 25767,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.8.4",
+   "link": "https://github.com/zhouxiaoka/autoclip/releases/tag/v1.8.4",
+   "date": "2026-12-28",
    "checked": "2026-12-31"
   },
   {
@@ -1068,6 +1141,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "nashsu/llm_wiki",
+   "name": "LLM Wiki",
+   "about": "AI knowledge base",
+   "group": "AI",
+   "stars": 22555,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.6.13",
+   "link": "https://github.com/nashsu/llm_wiki/releases/tag/v0.6.13",
+   "date": "2026-10-22",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "desktop/desktop",
    "name": "GitHub Desktop",
    "about": "Git client",
@@ -1099,6 +1185,19 @@
    "version": "2026.4",
    "link": "https://github.com/TranslucentTB/TranslucentTB/releases/tag/2026.4",
    "date": "2026-11-25",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "refactoringhq/tolaria",
+   "name": "Tolaria",
+   "about": "Markdown notes",
+   "group": "Writing and notes",
+   "stars": 20752,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2026-12-24",
+   "link": "https://github.com/refactoringhq/tolaria/releases/tag/v2026-12-24",
+   "date": "2026-12-24",
    "checked": "2026-12-31"
   },
   {
@@ -1243,6 +1342,32 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "louis-e/arnis",
+   "name": "Arnis",
+   "about": "Real places in Minecraft",
+   "group": "Games",
+   "stars": 19254,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened arnis-windows.exe, and the program in it is x64.",
+   "version": "v3.6.0",
+   "link": "https://github.com/louis-e/arnis/releases/tag/v3.6.0",
+   "date": "2026-12-21",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "nukeop/nuclear",
+   "name": "Nuclear",
+   "about": "Music player",
+   "group": "Photo, video and audio",
+   "stars": 19251,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "player@1.59.1",
+   "link": "https://github.com/nukeop/nuclear/releases/tag/player%401.59.1",
+   "date": "2026-12-28",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "Foundry376/Mailspring",
    "name": "Mailspring",
    "about": "Email client",
@@ -1266,6 +1391,19 @@
    "version": "release-20250330",
    "link": "https://github.com/OpenRA/OpenRA/releases/tag/release-20250330",
    "date": "2025-03-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "denisidoro/navi",
+   "name": "navi",
+   "about": "Command cheatsheets",
+   "group": "Developer tools",
+   "stars": 17955,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2.24.0",
+   "link": "https://github.com/denisidoro/navi/releases/tag/v2.24.0",
+   "date": "2025-01-29",
    "checked": "2026-12-31"
   },
   {
@@ -1329,6 +1467,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "Sjj1024/PakePlus",
+   "name": "PakePlus",
+   "about": "Web pages as apps",
+   "group": "Developer tools",
+   "stars": 16823,
+   "status": "native",
+   "reason": "We opened PakePlus_2.2.8_arm64-setup.exe. The program in it is Arm64.",
+   "version": "PakePlus-v2.2.8",
+   "link": "https://github.com/Sjj1024/PakePlus/releases/tag/PakePlus-v2.2.8",
+   "date": "2026-06-15",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "OpenRCT2/OpenRCT2",
    "name": "OpenRCT2",
    "about": "Theme park game",
@@ -1356,6 +1507,19 @@
    "version": "v2.1.4",
    "link": "https://github.com/Flow-Launcher/Flow.Launcher/releases/tag/v2.1.4",
    "date": "2026-09-20",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "EasyTier/EasyTier",
+   "name": "EasyTier",
+   "about": "Private network",
+   "group": "Internet and chat",
+   "stars": 16144,
+   "status": "native",
+   "reason": "We opened easytier-windows-arm64-v2.7.2.zip. The program in it is Arm64.",
+   "version": "v2.7.2",
+   "link": "https://github.com/EasyTier/EasyTier/releases/tag/v2.7.2",
+   "date": "2026-12-23",
    "checked": "2026-12-31"
   },
   {
@@ -1427,6 +1591,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "muesli/duf",
+   "name": "duf",
+   "about": "Disk space",
+   "group": "Files and system",
+   "stars": 15447,
+   "status": "native",
+   "reason": "We opened duf_0.9.1_windows_arm64.zip. The program in it is Arm64.",
+   "version": "v0.9.1",
+   "link": "https://github.com/muesli/duf/releases/tag/v0.9.1",
+   "date": "2025-09-08",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "duplicati/duplicati",
    "name": "Duplicati",
    "about": "Backups",
@@ -1471,6 +1648,24 @@
    "version": "v0.23.1",
    "link": "https://github.com/kopia/kopia/releases/tag/v0.23.1",
    "date": "2026-06-16",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "tonhowtf/omniget",
+   "name": "OmniGet",
+   "about": "Video and music downloader",
+   "group": "Photo, video and audio",
+   "stars": 15154,
+   "answer": {
+    "version": "v1.0.5",
+    "status": "none",
+    "reason": "This version has none. The project has added an Arm64 build for its next release."
+   },
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.0.5",
+   "link": "https://github.com/tonhowtf/omniget/releases/tag/v1.0.5",
+   "date": "2026-12-26",
    "checked": "2026-12-31"
   },
   {
@@ -1531,6 +1726,20 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "bitwarden/clients",
+   "name": "Bitwarden",
+   "about": "Password manager",
+   "group": "Internet and chat",
+   "stars": 14577,
+   "tag": "desktop-",
+   "status": "native",
+   "reason": "We opened bit-Bitwarden-2026.11.2-arm64-store.appx. The program in it is Arm64.",
+   "version": "desktop-v2026.11.2",
+   "link": "https://github.com/bitwarden/clients/releases/tag/desktop-v2026.11.2",
+   "date": "2026-12-17",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "Zettlr/Zettlr",
    "name": "Zettlr",
    "about": "Writing",
@@ -1557,6 +1766,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "libnyanpasu/clash-nyanpasu",
+   "name": "Clash Nyanpasu",
+   "about": "Proxy client",
+   "group": "Internet and chat",
+   "stars": 13424,
+   "status": "native",
+   "reason": "We opened Clash.Nyanpasu_2.0.1_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v2.0.1",
+   "link": "https://github.com/libnyanpasu/clash-nyanpasu/releases/tag/v2.0.1",
+   "date": "2026-10-31",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "codexu/note-gen",
    "name": "NoteGen",
    "about": "Notes",
@@ -1575,6 +1797,10 @@
    "about": "Notes",
    "group": "Writing and notes",
    "stars": 13131,
+   "started": {
+    "version": "v4.22.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52916289316/job/163825488777"
+   },
    "status": "native",
    "reason": "We opened VNote-4.22.0-win64-arm64.zip. The program in it is Arm64.",
    "version": "v4.22.0",
@@ -1588,6 +1814,10 @@
    "about": "Game library",
    "group": "Games",
    "stars": 13045,
+   "started": {
+    "version": "v2.22.4",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556901"
+   },
    "status": "native",
    "reason": "We opened Heroic-2.22.4-Setup-arm64.exe. The program in it is Arm64.",
    "version": "v2.22.4",
@@ -1601,11 +1831,54 @@
    "about": "Offline documentation",
    "group": "Developer tools",
    "stars": 12936,
+   "started": {
+    "version": "v0.9.2",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52916289316/job/163825488853"
+   },
    "status": "native",
    "reason": "We opened zeal-0.9.2-portable-windows-arm64.zip. The program in it is Arm64.",
    "version": "v0.9.2",
    "link": "https://github.com/zealdocs/zeal/releases/tag/v0.9.2",
    "date": "2026-10-31",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Kareadita/Kavita",
+   "name": "Kavita",
+   "about": "Reading server",
+   "group": "Writing and notes",
+   "stars": 12433,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.9.2",
+   "link": "https://github.com/Kareadita/Kavita/releases/tag/v0.9.2",
+   "date": "2026-12-17",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "open-pencil/open-pencil",
+   "name": "OpenPencil",
+   "about": "Interface design",
+   "group": "3D and design",
+   "stars": 11848,
+   "status": "native",
+   "reason": "We opened OpenPencil_0.19.0_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v0.19.0",
+   "link": "https://github.com/open-pencil/open-pencil/releases/tag/v0.19.0",
+   "date": "2026-12-24",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "nexmoe/VidBee",
+   "name": "VidBee",
+   "about": "Video downloader",
+   "group": "Photo, video and audio",
+   "stars": 11379,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened vidbee-2.6.1-windows-portable.zip, and the program in it is x64. We could not look inside vidbee-2.6.1-portable.exe.",
+   "version": "v2.6.1",
+   "link": "https://github.com/nexmoe/VidBee/releases/tag/v2.6.1",
+   "date": "2026-12-13",
    "checked": "2026-12-31"
   },
   {
@@ -1635,6 +1908,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "vicinaehq/vicinae",
+   "name": "Vicinae",
+   "about": "App launcher",
+   "group": "Files and system",
+   "stars": 11082,
+   "status": "native",
+   "reason": "We opened vicinae-arm64-setup.exe. The program in it is Arm64.",
+   "version": "v0.31.3",
+   "link": "https://github.com/vicinaehq/vicinae/releases/tag/v0.31.3",
+   "date": "2026-12-28",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "aandrew-me/ytDownloader",
    "name": "ytDownloader",
    "about": "Video downloader",
@@ -1653,6 +1939,32 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "tonyantony300/dashbeam",
+   "name": "DashBeam",
+   "about": "File sharing",
+   "group": "Internet and chat",
+   "stars": 10772,
+   "status": "native",
+   "reason": "We opened DashBeam_0.7.4_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v0.7.4",
+   "link": "https://github.com/tonyantony300/dashbeam/releases/tag/v0.7.4",
+   "date": "2026-12-18",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "ScottSloan/Bili23-Downloader",
+   "name": "Bili23 Downloader",
+   "about": "Video downloader",
+   "group": "Photo, video and audio",
+   "stars": 10526,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2.22.1",
+   "link": "https://github.com/ScottSloan/Bili23-Downloader/releases/tag/v2.22.1",
+   "date": "2026-12-05",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "0x7c13/Notepads",
    "name": "Notepads",
    "about": "Text editor",
@@ -1666,11 +1978,28 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "getopenscreen/openscreen",
+   "name": "OpenScreen",
+   "about": "Screen recorder",
+   "group": "Photo, video and audio",
+   "stars": 10294,
+   "status": "native",
+   "reason": "We opened Openscreen.Setup.2.5.0-arm64.exe. The program in it is Arm64.",
+   "version": "v2.5.0",
+   "link": "https://github.com/getopenscreen/openscreen/releases/tag/v2.5.0",
+   "date": "2026-12-11",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "wealthfolio/wealthfolio",
    "name": "Wealthfolio",
    "about": "Personal finance",
    "group": "Files and system",
    "stars": 10135,
+   "started": {
+    "version": "v3.14.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556951"
+   },
    "status": "native",
    "reason": "We opened Wealthfolio_3.14.1_arm64-setup.exe. The program in it is Arm64.",
    "version": "v3.14.1",
@@ -1684,6 +2013,10 @@
    "about": "Light and dark theme",
    "group": "Files and system",
    "stars": 9986,
+   "started": {
+    "version": "11.1.1.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818557087"
+   },
    "status": "native",
    "reason": "We opened AutoDarkMode_11.1.1.1_ARM64.zip. The program in it is Arm64.",
    "version": "11.1.1.1",
@@ -1697,6 +2030,10 @@
    "about": "Video downloader",
    "group": "Photo, video and audio",
    "stars": 9978,
+   "started": {
+    "version": "app-v3.2.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818557109"
+   },
    "status": "native",
    "reason": "We opened Open.Video.Downloader_3.2.1_arm64-setup.exe. The program in it is Arm64.",
    "version": "app-v3.2.1",
@@ -1710,6 +2047,10 @@
    "about": "Disk space",
    "group": "Files and system",
    "stars": 9808,
+   "started": {
+    "version": "v4.0.0-beta.12",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556988"
+   },
    "status": "native",
    "reason": "We opened CompactGUI.arm64.exe. The program in it is Arm64.",
    "version": "v4.0.0-beta.12",
@@ -1736,11 +2077,54 @@
    "about": "File comparison",
    "group": "Developer tools",
    "stars": 9566,
+   "started": {
+    "version": "v2.16.60.2",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556926"
+   },
    "status": "native",
    "reason": "We opened winmerge-2.16.60.2-ARM64-exe.zip. The program in it is Arm64.",
    "version": "v2.16.60.2",
    "link": "https://github.com/WinMerge/winmerge/releases/tag/v2.16.60.2",
    "date": "2026-11-27",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "crynta/terax-ai",
+   "name": "Terax",
+   "about": "Terminal with AI",
+   "group": "Developer tools",
+   "stars": 9538,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.0.2",
+   "link": "https://github.com/crynta/terax-ai/releases/tag/v1.0.2",
+   "date": "2026-12-29",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "mediago-dev/mediago",
+   "name": "MediaGo",
+   "about": "Video downloader",
+   "group": "Photo, video and audio",
+   "stars": 9499,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v3.6.0",
+   "link": "https://github.com/mediago-dev/mediago/releases/tag/v3.6.0",
+   "date": "2026-12-14",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "opengeos/GeoLibre",
+   "name": "GeoLibre",
+   "about": "Maps and geodata",
+   "group": "3D and design",
+   "stars": 9493,
+   "status": "native",
+   "reason": "We opened geolibre-desktop-3.17.0-arm64.msix. The program in it is Arm64.",
+   "version": "v3.17.0",
+   "link": "https://github.com/opengeos/GeoLibre/releases/tag/v3.17.0",
+   "date": "2026-12-29",
    "checked": "2026-12-31"
   },
   {
@@ -1770,6 +2154,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "builtbybel/FluentCleaner",
+   "name": "FluentCleaner",
+   "about": "Disk cleaner",
+   "group": "Files and system",
+   "stars": 8653,
+   "status": "native",
+   "reason": "Its Microsoft Store version has an Arm64 package.",
+   "version": "27.01.01",
+   "link": "https://github.com/builtbybel/FluentCleaner/releases/tag/27.01.01",
+   "date": "2026-12-29",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "thewh1teagle/vibe",
    "name": "Vibe",
    "about": "Speech to text",
@@ -1796,11 +2193,28 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "xingkongliang/skills-manager",
+   "name": "Skills Manager",
+   "about": "Skills for AI agents",
+   "group": "AI",
+   "stars": 8339,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v1.51.0",
+   "link": "https://github.com/xingkongliang/skills-manager/releases/tag/v1.51.0",
+   "date": "2026-12-25",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "podman-desktop/podman-desktop",
    "name": "Podman Desktop",
    "about": "Containers",
    "group": "Developer tools",
    "stars": 8308,
+   "started": {
+    "version": "v1.31.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556979"
+   },
    "status": "native",
    "reason": "podman-desktop-1.31.0-arm64.exe is labelled Arm64. We could not look inside it.",
    "version": "v1.31.0",
@@ -1819,6 +2233,32 @@
    "version": "v0.26.0",
    "link": "https://github.com/4gray/iptvnator/releases/tag/v0.26.0",
    "date": "2026-12-10",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "snapcast/snapcast",
+   "name": "Snapcast",
+   "about": "Multi-room audio",
+   "group": "Photo, video and audio",
+   "stars": 8163,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.35.0",
+   "link": "https://github.com/snapcast/snapcast/releases/tag/v0.35.0",
+   "date": "2026-03-10",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "smacke/ffsubsync",
+   "name": "FFsubsync",
+   "about": "Subtitle timing",
+   "group": "Photo, video and audio",
+   "stars": 8010,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "0.5.1",
+   "link": "https://github.com/smacke/ffsubsync/releases/tag/0.5.1",
+   "date": "2026-07-24",
    "checked": "2026-12-31"
   },
   {
@@ -1853,6 +2293,10 @@
    "about": "Screenshots and text recognition",
    "group": "Photo, video and audio",
    "stars": 7664,
+   "started": {
+    "version": "15.8.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52916289316/job/163825488500"
+   },
    "status": "native",
    "reason": "We opened eSearch-15.8.0-win32-arm64.zip. The program in it is Arm64.",
    "version": "15.8.0",
@@ -1897,6 +2341,32 @@
    "reason": "Every Windows download in this release is labelled x64 or x86.",
    "version": "v6.5.1",
    "link": "https://github.com/massCodeIO/massCode/releases/tag/v6.5.1",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "luckjiawei/frpc-desktop",
+   "name": "Frpc-Desktop",
+   "about": "Tunnel to your network",
+   "group": "Internet and chat",
+   "stars": 7028,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2.2.0",
+   "link": "https://github.com/luckjiawei/frpc-desktop/releases/tag/v2.2.0",
+   "date": "2026-12-15",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "rullerzhou-afk/clawd-on-desk",
+   "name": "Clawd on Desk",
+   "about": "Desktop pet for AI agents",
+   "group": "AI",
+   "stars": 6998,
+   "status": "native",
+   "reason": "We opened Clawd-on-Desk-Setup-1.8.1-arm64.exe. The program in it is Arm64.",
+   "version": "v1.8.1",
+   "link": "https://github.com/rullerzhou-afk/clawd-on-desk/releases/tag/v1.8.1",
    "date": "2026-12-23",
    "checked": "2026-12-31"
   },
@@ -1958,6 +2428,10 @@
    "about": "AI chat",
    "group": "AI",
    "stars": 6468,
+   "started": {
+    "version": "v1.2.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556898"
+   },
    "status": "native",
    "reason": "We opened DeepChat-1.2.1-windows-arm64.exe. The program in it is Arm64.",
    "version": "v1.2.1",
@@ -1971,6 +2445,10 @@
    "about": "3D model editor",
    "group": "3D and design",
    "stars": 6432,
+   "started": {
+    "version": "v5.2.4",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556962"
+   },
    "status": "native",
    "reason": "We opened Blockbench_arm64_5.2.4.exe. The program in it is Arm64.",
    "version": "v5.2.4",
@@ -1992,6 +2470,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "caamer20/Telegram-Drive",
+   "name": "Telegram Drive",
+   "about": "Cloud storage",
+   "group": "Internet and chat",
+   "stars": 6376,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v4.7.2",
+   "link": "https://github.com/caamer20/Telegram-Drive/releases/tag/v4.7.2",
+   "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "1Remote/1Remote",
    "name": "1Remote",
    "about": "Remote desktop",
@@ -2010,11 +2501,41 @@
    "about": "Status bar",
    "group": "Files and system",
    "stars": 6002,
+   "started": {
+    "version": "v2.1.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556817"
+   },
    "status": "native",
    "reason": "yasb-2.1.0-aarch64.msi is labelled Arm64. We could not look inside it.",
    "version": "v2.1.0",
    "link": "https://github.com/amnweb/yasb/releases/tag/v2.1.0",
    "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Breakthrough/PySceneDetect",
+   "name": "PySceneDetect",
+   "about": "Scene detection in videos",
+   "group": "Photo, video and audio",
+   "stars": 5952,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.7.4",
+   "link": "https://github.com/Breakthrough/PySceneDetect/releases/tag/v0.7.4",
+   "date": "2026-12-05",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "TabularisDB/tabularis",
+   "name": "Tabularis",
+   "about": "Database client",
+   "group": "Developer tools",
+   "stars": 5874,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v0.39.0",
+   "link": "https://github.com/TabularisDB/tabularis/releases/tag/v0.39.0",
+   "date": "2026-12-30",
    "checked": "2026-12-31"
   },
   {
@@ -2028,6 +2549,19 @@
    "version": "is-7_1_1",
    "link": "https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1",
    "date": "2026-10-28",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "Achilng/floral-notepaper",
+   "name": "Floral Notepaper",
+   "about": "Sticky notes",
+   "group": "Writing and notes",
+   "stars": 5812,
+   "status": "native",
+   "reason": "We opened floral-notepaper_1.2.0_aarch64-setup.exe. The program in it is Arm64.",
+   "version": "v1.2.0",
+   "link": "https://github.com/Achilng/floral-notepaper/releases/tag/v1.2.0",
+   "date": "2026-09-03",
    "checked": "2026-12-31"
   },
   {
@@ -2057,6 +2591,19 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "AtomicBot-ai/Atomic-Chat",
+   "name": "Atomic Chat",
+   "about": "Local AI chat",
+   "group": "AI",
+   "stars": 5182,
+   "status": "native",
+   "reason": "We opened Atomic.Chat_3.0.2_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v3.0.2",
+   "link": "https://github.com/AtomicBot-ai/Atomic-Chat/releases/tag/v3.0.2",
+   "date": "2026-12-31",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "woijfwefw/Tai",
    "name": "Tai",
    "about": "Screen time",
@@ -2070,11 +2617,28 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "spacering-net/codeg",
+   "name": "codeg",
+   "about": "AI coding workspace",
+   "group": "AI",
+   "stars": 5116,
+   "status": "native",
+   "reason": "We opened codeg_0.62.0_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v0.62.0",
+   "link": "https://github.com/spacering-net/codeg/releases/tag/v0.62.0",
+   "date": "2026-12-30",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "windirstat/windirstat",
    "name": "WinDirStat",
    "about": "Disk space",
    "group": "Files and system",
    "stars": 4959,
+   "started": {
+    "version": "release/v2.9.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556943"
+   },
    "status": "native",
    "reason": "We opened WinDirStat_arm64.msix. The program in it is Arm64.",
    "version": "release/v2.9.3",
@@ -2088,11 +2652,41 @@
    "about": "Messaging apps in one place",
    "group": "Internet and chat",
    "stars": 4899,
+   "started": {
+    "version": "v7.2.3",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818557009"
+   },
    "status": "native",
    "reason": "We opened Ferdium-win-Installer-7.2.3-arm64.zip. The program in it is Arm64.",
    "version": "v7.2.3",
    "link": "https://github.com/ferdium/ferdium-app/releases/tag/v7.2.3",
    "date": "2026-09-07",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "clangen/musikcube",
+   "name": "musikcube",
+   "about": "Music player",
+   "group": "Photo, video and audio",
+   "stars": 4879,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "3.0.5",
+   "link": "https://github.com/clangen/musikcube/releases/tag/3.0.5",
+   "date": "2025-09-21",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "SteveTheKiller/KillerPDF",
+   "name": "KillerPDF",
+   "about": "PDF editor",
+   "group": "Writing and notes",
+   "stars": 4820,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened KillerPDF-Portable.exe, and the program in it is x64. We could not look inside KillerPDF-Store.exe.",
+   "version": "v2.0.2",
+   "link": "https://github.com/SteveTheKiller/KillerPDF/releases/tag/v2.0.2",
+   "date": "2026-12-29",
    "checked": "2026-12-31"
   },
   {
@@ -2127,6 +2721,10 @@
    "about": "Image compressor",
    "group": "Photo, video and audio",
    "stars": 4502,
+   "started": {
+    "version": "v1.1.0",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556908"
+   },
    "status": "native",
    "reason": "We opened imgo_1.1.0_arm64-setup.exe. The program in it is Arm64.",
    "version": "v1.1.0",
@@ -2153,6 +2751,10 @@
    "about": "Xbox emulator",
    "group": "Games",
    "stars": 4385,
+   "started": {
+    "version": "v0.8.141",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556959"
+   },
    "status": "native",
    "reason": "We opened xemu-0.8.141-dbg-windows-arm64.zip. The program in it is Arm64.",
    "version": "v0.8.141",
@@ -2161,16 +2763,72 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "Open-Less/openless",
+   "name": "OpenLess",
+   "about": "Voice typing",
+   "group": "Writing and notes",
+   "stars": 4378,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2.0.4-tauri",
+   "link": "https://github.com/Open-Less/openless/releases/tag/v2.0.4-tauri",
+   "date": "2026-12-02",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "Ruben2776/PicView",
    "name": "PicView",
    "about": "Image viewer",
    "group": "Photo, video and audio",
    "stars": 4069,
+   "started": {
+    "version": "5.3.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556858"
+   },
    "status": "native",
    "reason": "We opened PicView-v5.3.1-win-arm64.zip. The program in it is Arm64.",
    "version": "5.3.1",
    "link": "https://github.com/Ruben2776/PicView/releases/tag/5.3.1",
    "date": "2026-12-22",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "MisterTea/EternalTerminal",
+   "name": "Eternal Terminal",
+   "about": "Remote shell",
+   "group": "Internet and chat",
+   "stars": 3987,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "et-v7.1.1",
+   "link": "https://github.com/MisterTea/EternalTerminal/releases/tag/et-v7.1.1",
+   "date": "2026-10-29",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "SurgeDM/Surge",
+   "name": "Surge",
+   "about": "Download manager",
+   "group": "Internet and chat",
+   "stars": 3690,
+   "status": "native",
+   "reason": "We opened Surge_0.13.1_windows_arm64.zip. The program in it is Arm64.",
+   "version": "v0.13.1",
+   "link": "https://github.com/SurgeDM/Surge/releases/tag/v0.13.1",
+   "date": "2026-12-04",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "directvt/vtm",
+   "name": "vtm",
+   "about": "Text-based desktop",
+   "group": "Developer tools",
+   "stars": 3391,
+   "status": "native",
+   "reason": "vtm_windows_arm64.7z is labelled Arm64. We could not look inside it.",
+   "version": "v2026.12.29",
+   "link": "https://github.com/directvt/vtm/releases/tag/v2026.12.29",
+   "date": "2026-12-28",
    "checked": "2026-12-31"
   },
   {
@@ -2249,6 +2907,10 @@
    "about": "C# editor",
    "group": "Developer tools",
    "stars": 2840,
+   "started": {
+    "version": "22.1",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556972"
+   },
    "status": "native",
    "reason": "We opened RoslynPad-windows-arm64.zip. The program in it is Arm64.",
    "version": "22.1",
@@ -2296,11 +2958,28 @@
    "checked": "2026-12-31"
   },
   {
+   "repo": "badabing2005/PixelFlasher",
+   "name": "PixelFlasher",
+   "about": "Pixel phone flashing",
+   "group": "Developer tools",
+   "stars": 2388,
+   "status": "native",
+   "reason": "We opened PixelFlasher-arm64.exe. The program in it is Arm64.",
+   "version": "v12.5.0.0",
+   "link": "https://github.com/badabing2005/PixelFlasher/releases/tag/v12.5.0.0",
+   "date": "2026-12-27",
+   "checked": "2026-12-31"
+  },
+  {
    "repo": "IENT/YUView",
    "name": "YUView",
    "about": "Video analysis",
    "group": "Photo, video and audio",
    "stars": 2324,
+   "started": {
+    "version": "v2.16",
+    "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52914181915/job/163818556956"
+   },
    "status": "native",
    "reason": "We opened YUView-windows-11-vs2026-arm.zip. The program in it is Arm64.",
    "version": "v2.16",
@@ -2319,6 +2998,19 @@
    "version": "v1.3.570.0",
    "link": "https://github.com/jayfunc/BetterLyrics/releases/tag/v1.3.570.0",
    "date": "2026-12-30",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "staniel359/muffon",
+   "name": "muffon",
+   "about": "Music player",
+   "group": "Photo, video and audio",
+   "stars": 2283,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v2.5.0",
+   "link": "https://github.com/staniel359/muffon/releases/tag/v2.5.0",
+   "date": "2026-10-24",
    "checked": "2026-12-31"
   },
   {
@@ -2371,6 +3063,19 @@
    "version": "v2.3.285",
    "link": "https://github.com/KirillOsenkov/MSBuildStructuredLog/releases/tag/v2.3.285",
    "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "xland/ScreenCapture",
+   "name": "ScreenCapture",
+   "about": "Screenshots",
+   "group": "Photo, video and audio",
+   "stars": 1657,
+   "status": "none",
+   "reason": "No download is labelled Arm64. We opened ScreenCapture.exe, and the program in it is x64.",
+   "version": "2.6.0",
+   "link": "https://github.com/xland/ScreenCapture/releases/tag/2.6.0",
+   "date": "2026-12-28",
    "checked": "2026-12-31"
   },
   {
@@ -2436,6 +3141,19 @@
    "version": "v1.60.0",
    "link": "https://github.com/LogExperts/LogExpert/releases/tag/v1.60.0",
    "date": "2026-12-23",
+   "checked": "2026-12-31"
+  },
+  {
+   "repo": "HEnquist/camilladsp",
+   "name": "CamillaDSP",
+   "about": "Audio processing",
+   "group": "Photo, video and audio",
+   "stars": 1161,
+   "status": "none",
+   "reason": "Every Windows download in this release is labelled x64 or x86.",
+   "version": "v4.1.3",
+   "link": "https://github.com/HEnquist/camilladsp/releases/tag/v4.1.3",
+   "date": "2026-04-09",
    "checked": "2026-12-31"
   },
   {

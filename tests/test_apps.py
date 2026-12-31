@@ -189,6 +189,18 @@ class Page(unittest.TestCase):
         self.assertNotIn('<script>', page)
         self.assertNotIn('"><b>', page)
 
+    def test_one_part_of_a_project(self):
+        # Bitwarden
+        def item(tag, prerelease=False):
+            return {'tag_name': tag, 'draft': False, 'prerelease': prerelease}
+
+        class Source:
+            def look_up(self, urls):
+                return {urls[0]: [item('web-v3'), item('desktop-v3', True), item('desktop-v2'), item('desktop-v1')]}
+
+        self.assertEqual('desktop-v2', app_status.newest(Source(), 'o/r', 'desktop-')['tag_name'])
+        self.assertIsNone(app_status.newest(Source(), 'o/r', 'cli-'))
+
     def test_answer_from_a_person_is_for_one_version(self):
         given = {'version': 'v1', 'status': 'none', 'reason': 'r'}
         self.assertEqual(given, app_page.answer({'version': 'v1'}, {'answer': given}))

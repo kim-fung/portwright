@@ -492,6 +492,7 @@ class CheckTests(unittest.TestCase):
                            (step, "jobs:\n  a:\n    steps:\n      - uses: samuelmeuli/action-electron-builder@v1\n        with:\n          args: --config electron-builder.release.yml\n"),
                            (".github/actions/build/action.yml", "runs:\n  steps:\n    - run: npx electron-builder --config electron-builder.release.yml\n"),
                            ("appveyor.yml", "build_script:\n  - npx electron-builder --config electron-builder.release.yml\n"), ("Makefile", "dist:\n\tnpx electron-builder -c electron-builder.release.yml\n"),
+                           ("packages/tools/src/release/publish.ts", "await exec('electron-builder', ['--config', 'electron-builder.release.yml']);\n"),
                            ("scripts/anything.js", "execSync('npx electron-builder --win --config electron-builder.release.yml');\n"),
                            ("scripts/release.js", "execSync(`npx electron-builder --win --config electron-builder.${channel}.yml`);\n"),
                            *((path, "npx electron-builder --win --config electron-builder.release.yml\n") for path in
@@ -572,6 +573,7 @@ class CheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "package.json asks for `msi` and `zip`. Add arm64 to that target by hand"):
             suggest(str(self.root))
         self.write("package.json", {"name": "app", "devDependencies": {"electron": "45.0.0", "electron-packager": "17.1.2"}})
+        self.write("tools/build-installer-windows.ts", "import type { ArchOption } from 'electron-packager';\n")
         self.write("tools/build-windows.ts", "import packager from 'electron-packager';\nawait packager({ platform: 'win32' });\n")
         with self.assertRaisesRegex(ValueError, "uses Electron Packager, in tools/build-windows.ts"):
             suggest(str(self.root))

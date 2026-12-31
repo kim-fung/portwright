@@ -14,6 +14,7 @@
 - A build matrix that says `win32` for Windows and `darwin` for a Mac is no longer taken for a 32-bit build.
 - `suggest` says when the copy of a job that signs can run at the same time as the original.
 - With Yarn 2 or later, `yarn workspace <name> publish` counts as a command that runs your `publish` script. In Yarn 1 it sends a package to npm.
+- Release scripts in a `src` folder count too when `suggest` looks for the electron-builder file of the release.
 
 ## 0.11.0
 

@@ -11,8 +11,8 @@ from .javascript import Computed, Node as _Node
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
 EXECUTABLE = re.compile(r"""(?<![\w./@-])electron-builder(?:@[\w.^~-]+)?(?![\w./@:-])(?!["']\s*:)((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)""")
-# Documentation, tests, the app itself and files that hold no text can't start a build.
-NO_BUILD_FILE = re.compile(r"(^|/)(src|tests?|__tests__|docs?|node_modules|vendor|locales?|i18n)/|(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|changelog|license|readme)$"
+# Documentation, tests and files that hold no text can't start a build. Some projects keep their release scripts in src.
+NO_BUILD_FILE = re.compile(r"(^|/)(tests?|__tests__|docs?|node_modules|vendor|locales?|i18n)/|(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|changelog|license|readme)$"
                            r"|\.(md|mdx|rst|txt|html?|s?css|less|vue|svelte|[jt]sx|(test|spec|d)\.[cm]?[jt]s|map|svg|png|jpe?g|gif|webp|ico|icns|bmp|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|zip|7z|gz|exe|dll|node|wasm|pdf|db|sqlite|bin|so|dylib)$", re.I)
 BUILD_SERVICE = re.compile(r"^\.github/.+\.ya?ml$|(^|/)(\.?appveyor\.ya?ml|\.gitlab-ci\.yml|azure-pipelines[\w.-]*\.ya?ml|makefile|justfile|taskfile\.ya?ml)$|^\.circleci/", re.I)
 # A settings file for another edition than the one that most people download.
@@ -444,8 +444,8 @@ def _no_installer(files, candidates) -> str:
 
 def _without_settings(source, files, report) -> str:
     """What to do when there are no electron-builder settings for Windows."""
-    script = next((path for path in files if re.search(r"\.([cm]?js|ts)$", path) and not IGNORED.search(path) and source.sizes.get(path, 0) < 500_000
-                   and re.search(r"""^(?!\s*(//|\*)).*(\bfrom\s*|\brequire\(\s*)["'](electron-packager|@electron/packager)["']""", source.read(path), re.M)
+    script = next((path for path in sorted(files, key=lambda path: (not re.search(r"(?<![a-z])win", path.rsplit("/", 1)[-1], re.I), path)) if re.search(r"\.([cm]?js|ts)$", path) and not IGNORED.search(path) and source.sizes.get(path, 0) < 500_000
+                   and re.search(r"""^(?!\s*(//|\*|import type\b)).*(\bfrom\s*|\brequire\(\s*)["'](electron-packager|@electron/packager)["']""", source.read(path), re.M)
                    and re.search(r"win32|windows", source.read(path), re.I)), None)
     if script or any("Electron Packager" in item["name"] for item in report["technologies"]):
         return (f"No electron-builder configuration was found. The project uses Electron Packager{f', in {script}' if script else ''}, and Portwright can't change that. Give it `arch: 'arm64'` (`--arch=arm64` in a command) for a second Windows build, "

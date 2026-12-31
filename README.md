@@ -17,6 +17,7 @@ Windows on Arm PCs run x64 apps through emulation. Many apps are only a build ta
 
 | Project | What happened |
 | --- | --- |
+| [OmniGet](https://github.com/tonhowtf/omniget/pull/588), a Tauri media downloader | Merged Arm64 builds of its Windows downloads. They come with its next release. |
 | [grepWin](https://github.com/stefankueng/grepWin/pull/634), a C++ search tool | Merged a native Arm64 build that needed no changes to the app's code. It isn't in a release yet. |
 | [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) in version 1.2.1. |
 | [GitHub Stars Manager](case-studies/github-stars-manager), an Electron app | [Adopted two settings](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now releases separate x64 and Arm64 installers. |

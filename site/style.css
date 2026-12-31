@@ -65,6 +65,7 @@ nav a,
   gap: 9px;
 }
 .github {
+  white-space: nowrap;
   border: 1px solid var(--line);
   background: white;
   border-radius: 12px;

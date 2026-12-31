@@ -103,7 +103,7 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 
 For C++ apps, `check` also knows which vcpkg libraries can't be built for Windows Arm64.
 
-For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, Electron installers made with electron-builder, and Inno Setup installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
+For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, Electron installers made with electron-builder, and Inno Setup and most Tauri installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
 
 For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, lists of downloads without Windows on Arm, drivers without an Arm64 version, installers that list x64 files by name or have rules only for x64, and Inno Setup scripts that refuse to install on Arm.
 

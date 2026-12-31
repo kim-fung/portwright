@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
 
 - [Which popular apps have an Arm64 version?](https://kim-fung.github.io/portwright/apps/) A page that is updated every week.
-- `check` looks inside Tauri installers that are labelled Arm64.
+- The [guide](https://kim-fung.github.io/portwright/guide/) is on the website.
+- `check` looks inside most Tauri installers that are labelled Arm64.
 - The start test no longer fails by chance when a launcher closes just as it opens the app.
 
 ## 0.10.0

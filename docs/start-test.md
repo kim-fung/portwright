@@ -21,7 +21,7 @@ Does your workflow already build and upload an Arm64 app? Copy this job into it 
         with:
           name: MyApp-win-arm64   # yours: the name in your upload step
           path: app
-      - uses: kim-fung/portwright/smoke@v0.10.0
+      - uses: kim-fung/portwright/smoke@v0.10.1
         with:
           path: app
 ```

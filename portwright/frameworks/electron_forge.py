@@ -1,10 +1,12 @@
 """Propose the change that builds an Electron Forge app for Windows Arm64. Forge builds for the processor it runs on, so the build job is what has to change."""
 
 import json
+import posixpath
 import re
 
 from . import workflow_suggest
-from .electron import BUILDER_CONFIG, FORGE_CONFIG, LOCKFILES, windows_block
+from .common import line_of
+from .electron import BUILDER_CONFIG, FORGE_CONFIG, KNOWN_NATIVE, LOCKFILES, windows_block
 
 NODE = 20  # the first Node.js for Windows Arm64
 # The first node-gyp that finds Visual Studio 2026: https://github.com/nodejs/node-gyp/releases/tag/v12.1.0
@@ -35,13 +37,35 @@ def _code(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not re.match(r"\s*(//|#|\*|/\*)", line))
 
 
+def _settings(source, files) -> dict[str, str]:
+    """The Forge settings by file, and the project's own files that they load."""
+    found = {path: source.read(path) for path in files if FORGE_CONFIG.search(path)}
+    for path in files:
+        if path.rsplit("/", 1)[-1] == "package.json":
+            try:
+                manifest = json.loads(source.read(path))
+            except json.JSONDecodeError:
+                continue
+            forge = ((manifest.get("config") if isinstance(manifest, dict) else None) or {}).get("forge")
+            if isinstance(forge, dict):
+                found[path] = json.dumps(forge, indent=2)
+    for path, text in list(found.items()):
+        for name in re.findall(r"""["'](\.{1,2}/[\w./-]+)["']""", text):
+            own = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
+            loaded = next((item for item in (own, *(own + end for end in (".js", ".ts", ".cjs", ".mjs"))) if item in files and re.search(r"\.([cm]?js|ts)$", item)), None)
+            if loaded:
+                found.setdefault(loaded, source.read(loaded))
+    return found
+
+
 def suggest(source, files, report) -> dict:
     folder = report["app"]["app"].rpartition("/")[0]
-    settings = _code("\n".join(source.read(path) for path in files if FORGE_CONFIG.search(path)))
+    parts = _settings(source, files)
+    settings = _code("\n".join(parts.values()))
 
     def packed(job):
         """Where Forge leaves the app before it makes installers from it. Empty when the project chose another place."""
-        if re.search(r"\boutDir\b", settings):
+        if re.search(r"\b(outDir|buildIdentifier)\b", settings):
             return ""
         text = re.sub(r"(?i)(\$env:GITHUB_WORKSPACE|\$\{?GITHUB_WORKSPACE\}?|\$\{\{\s*github\.workspace\s*\}\})/", "", _code("\n".join(job)).replace("\\", "/"))
         named = [match[1] for match in re.finditer(r"(?<![\w./$}-])(?:\./)?((?:[\w.-]+/)+)out/make\b", text)]
@@ -79,7 +103,7 @@ def suggest(source, files, report) -> dict:
     node = re.search(r"node-version:\s*[\"']?v?(\d+)(?![\w-])", workflow)
     if node and int(node[1]) < NODE:
         steps.append(f"The job uses Node.js {node[1]}. Node.js for Windows Arm64 starts at version {NODE}, so update it first.")
-    native = next((item["native"] for item in report["technologies"] if item["id"] == "electron"), [])
+    native = [name for item in report["technologies"] if item["id"] == "electron" for name in item["native"] if name in KNOWN_NATIVE]
     locks = "\n".join(source.read(path) for path in files if path.rsplit("/", 1)[-1] in LOCKFILES)
     old = [f"{major}.{minor}" for major, minor in ((match[1] or match[3], match[2] or match[4]) for match in GYP_VERSION.finditer(locks)) if (int(major), int(minor)) < GYP]
     if native and old:
@@ -92,10 +116,16 @@ def suggest(source, files, report) -> dict:
         named = given and re.search(r"arch", given[1], re.I) or re.search(r"\.arch\b", settings) or re.search(r"(?:^|[/\\\s\"'])[^/\\\s\"']*(?:x64|win64|arm64)[^/\\\s\"']*\.exe\b", re.sub(r"\$\{\{.*?\}\}", "x", workflow), re.M)
         steps.append((f"The Squirrel maker always calls the installer `{given[1].strip().rstrip(',')[:70]}`. Put the real processor in `setupExe`. " if fixed
                       else "" if named else "Set `setupExe` in the Squirrel maker to a name with the processor in it. Without that, both installers get the same name. ")
-                     + "Squirrel also writes an update list, `RELEASES`, that has the same name for both processors. Keep the two apart, or people can get an update for the wrong one.")
+                     + "Squirrel's update files, `RELEASES` and the `.nupkg`, have the same names for both processors. Keep the two apart, or people can get an update for the wrong one.")
+    for path, text in parts.items():
+        line = next((line.strip() for line in _code(text).splitlines() if re.search(r"\bwin(32|dows)?-x64\b", line) and "arm64" not in line and "setupExe" not in line), None)
+        if line:
+            where = f", line {line_of(source.read(path), line)}," if line in source.read(path) else ""
+            steps.append(f"{path}{where} always uses the x64 name in `{line[:90]}`. Let it follow the processor.")
+            break
     feed = next((match[0] for text in (workflow, config) if (match := re.search(r"\blatest\.yml\b", text))), None)
     if feed:
-        steps.append("The build writes `latest.yml`, which apps that are already installed read to update themselves. Give the Arm64 build its own file, "
+        steps.append("The build mentions `latest.yml`. If your apps read that file to update themselves, give the Arm64 build its own file, "
                      "and check that x64 users can never get the Arm64 installer: older versions take the first `.exe` in the list.")
     change["steps"] = [*steps, *change["steps"]]
     return change

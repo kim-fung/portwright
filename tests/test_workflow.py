@@ -75,6 +75,12 @@ class WorkflowTests(unittest.TestCase):
         self.write('CMakeLists.txt', 'project(app)\nadd_executable(app WIN32 main.c)\n')
         self.write('main.c', 'int main(void) { return 0; }\n')
 
+    def test_a_32_bit_entry_is_no_model_outside_electron(self):
+        text = ('jobs:\n  build:\n    runs-on: windows-latest\n    strategy:\n      matrix:\n        include:\n          - arch: win32\n            host: x64\n          - arch: x64\n            host: x64\n'
+                '    steps:\n      - run: cmake -B build -A ${{ matrix.arch }} -T host=${{ matrix.host }}\n      - run: cmake --build build  # not for darwin\n      - uses: actions/upload-artifact@v4\n        with:\n          name: app-${{ matrix.arch }}\n          path: build/app.exe\n')
+        self.write('.github/workflows/build.yml', text)
+        self.assertIn('+          - arch: arm64\n', suggest(str(self.root))['diff'])
+
     def write(self, name, text):
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)

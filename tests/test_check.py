@@ -446,6 +446,42 @@ class CheckTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Multiple candidate"):
                     suggest(str(self.root))
 
+    def test_suggest_follows_every_way_to_name_a_settings_file(self):
+        installer = "win:\n  target:\n    - nsis\n"
+        self.write("electron-builder.yml", installer)
+        self.write("electron-builder.release.yml", installer)
+        self.write("package.json", manifest(scripts={"dist": "electron-builder", "release": "node release.js"}))
+        step = ".github/workflows/release.yml"
+        for command in ("npm run dist -- --config electron-builder.release.yml", "npx electron-builder@26 --win --config electron-builder.release.yml",
+                        "npx electron-builder \\\n            --win --config electron-builder.release.yml", "npx electron-builder `\n            --win --config electron-builder.release.yml",
+                        "npx electron-builder --win --config other/electron-builder.release.yml"):
+            with self.subTest(command=command):
+                self.write(step, f"jobs:\n  a:\n    steps:\n      - run: |\n          {command}\n")
+                with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+                    suggest(str(self.root))
+        (self.root / step).unlink()
+        self.assertEqual(suggest(str(self.root))["path"], "electron-builder.yml")
+        self.write("release.js", "require('electron-builder').build({ config: 'electron-builder.release.yml' });\n")
+        with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+            suggest(str(self.root))
+
+    def test_suggest_checks_the_command_when_one_file_makes_an_installer(self):
+        self.write("electron-builder.yml", "win:\n  target:\n    - msi\n")
+        self.write("electron-builder.win7.yml", "win:\n  target:\n    - nsis\n")
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win"}))
+        with self.assertRaisesRegex(ValueError, "Multiple candidate"):
+            suggest(str(self.root))
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win --config electron-builder.win7.yml"}))
+        self.assertEqual(suggest(str(self.root))["path"], "electron-builder.win7.yml")
+
+    def test_suggest_warns_when_a_command_names_the_installer(self):
+        self.write("electron-builder.yml", "win:\n  target:\n    - nsis\n")
+        for command, warns in (("electron-builder --win nsis", True), ("electron-builder --win portable nsis --x64", True), ("electron-builder -w nsis", True),
+                               ("electron-builder --win", False), ("electron-builder --win --x64", False), ("electron-builder --win nsis --x64 --arm64", False), ("electron-builder --mac dmg", False)):
+            with self.subTest(command=command):
+                self.write("package.json", manifest(scripts={"dist": command}))
+                self.assertEqual("ignores the architectures" in " ".join(suggest(str(self.root))["steps"]), warns)
+
     def test_suggest_never_changes_only_the_store_file(self):
         self.write("package.json", manifest())
         self.write("electron-builder.yml", "win:\n  target:\n    - portable\n")

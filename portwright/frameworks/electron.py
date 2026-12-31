@@ -223,7 +223,7 @@ def assess(source, files, repository_name=""):
                 if (isinstance(command, str) and re.search(r'--win(?:dows)?\b', command)
                         and '--x64' in command and '--arm64' not in command):
                     number = _line_of(text, command)
-                    delivery.append(("pinned-x64-flag", "A release command pins --x64", "This flag overrides the targets in the configuration file.",
+                    delivery.append(("pinned-x64-flag", "A release command pins --x64", "electron-builder uses it for each target without an architecture of its own in the settings, or named in the command.",
                                      _evidence(path, number, text.splitlines()[number - 1])))
                     break
         configured.extend(_evidence(path, number, line) for number, line in windows_block(path, text)

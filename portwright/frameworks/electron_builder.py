@@ -9,6 +9,7 @@ from .electron import BUILDER_CONFIG, UPDATERS, custom_updaters, windows_block
 
 SEPARATE_INSTALLERS = (26, 0, 0)  # first electron-builder with nsis.buildUniversalInstaller
 # A settings file for another edition than the one that most people download.
+EXECUTABLE = re.compile(r"""(?<![\w./@-])electron-builder(?:@[\w.^~-]+)?(?![\w./@:-])(?!["']\s*:)((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)""")
 VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
 ARCH_AWARE_UPDATER = (6, 6, 8)  # an earlier electron-updater installs the first .exe listed
 
@@ -481,45 +482,91 @@ def _other_kind(path: str, text: str) -> bool:
             and bool(re.search(r"""(?<![\w-])(appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|dir)(?![\w-])""", block)))
 
 
-def _used(source, files, folder: str) -> set[str] | None:
-    """The configuration files in `folder` that build commands for Windows use. An empty name is the default one. None when a command isn't clear."""
-    found = set()
+def _commands(source, files) -> list[tuple[str, str]] | None:
+    """What build commands for Windows pass to electron-builder, as (file, options). None when a script of the project starts it."""
+    texts, scripts = {}, {}
     for path in files:
-        if not re.search(r"(^|/)package\.json$|^\.github/workflows/[^/]+\.ya?ml$", path):
-            continue
-        text = "\n".join(line for line in source.read(path).splitlines() if not re.match(r"\s*(#|(- )?name:)", line)).replace('\\"', "'")
-        for command in re.findall(r"(?<![\w./@-])electron-builder(?![\w./@-])((?:(?!&&|\|\||;|\n|(?<![\w./@-])electron-builder(?![\w./@-])).)*)", text):
-            if command.strip() and command[:1] not in (" ", '"', "'") or re.match(r"""["']\s*:|\s+(install-app-deps|node-gyp-rebuild|--version|--help)\b""", command):
+        if re.search(r"(^|/)package\.json$", path):
+            try:
+                manifest = json.loads(source.read(path))
+            except json.JSONDecodeError:
                 continue
-            system = re.search(r"\s(--(win(dows)?|mac(os)?|linux)|-[wmlo]+)\b", command)
-            if system and not re.search(r"\s(--win(dows)?|-[mlo]*w[mlo]*)\b", command):
-                continue
-            given = re.search(r"""\s(?:--config|-c)(?:=|\s+)["']?([^\s"',]+)""", command)
-            if given and re.search(r"[$%{]", given[1]):
+            own = {name: line for name, line in ((manifest.get("scripts") if isinstance(manifest, dict) else None) or {}).items() if isinstance(line, str)}
+            scripts.update({name: line for name, line in own.items() if EXECUTABLE.search(line)})
+            texts[path] = "\n".join(own.values())
+        elif re.search(r"^\.github/workflows/[^/]+\.ya?ml$", path):
+            text = re.sub(r"[\\`^][ \t]*\r?\n\s*", " ", source.read(path))
+            texts[path] = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|(- )?name:)", line))
+        elif re.search(r"\.([cm]?js|ts|ps1|sh|bat|cmd|py)$", path) and not BUILDER_CONFIG.search(path) and source.sizes.get(path, 0) < 500_000:
+            text = source.read(path)
+            if re.search(r"""["'`]electron-builder["'`]""", text) and re.search(r"\bbuild\s*\(|spawn|exec|\brun\w*\(", text):
                 return None
-            found.add(given[1].removeprefix("./") if given else "")
-    return {name.rsplit("/", 1)[-1] if name.startswith(folder) or "/" not in name else name for name in found}
+            if not re.search(r"\.([cm]?js|ts)$", path):
+                texts[path] = text
+    found = []
+    for path, text in texts.items():
+        for match in EXECUTABLE.finditer(text):
+            found.append((path, match[1]))
+        for name, line in scripts.items():
+            # Options after the name of a script go to the last command in it.
+            for match in re.finditer(rf"\b(?:npm|pnpm|yarn|bun)\b[^\n&|;]*?\s{re.escape(name)}\s+(-[^\n&|;]*)", text):
+                found.append((path, [item[1] for item in EXECUTABLE.finditer(line)][-1] + " " + match[1]))
+    result = []
+    for path, options in found:
+        options = options.replace('\\"', '"')
+        if re.match(r"\s*(install-app-deps|node-gyp-rebuild|create-self-signed-cert|--version|--help)\b", options):
+            continue
+        if re.search(r"\s(--(mac(os)?|linux)|-[mlo]+)\b", options) and not re.search(r"\s(--win(dows)?|-[mlo]*w[mlo]*)\b", options):
+            continue
+        result.append((path, options))
+    return result
 
 
-def _choose(source, files, candidates: dict[str, str]) -> list[str]:
+def _used(commands, candidates) -> set[str] | None:
+    """The settings files that these commands use. An empty name is the default one. None when a command isn't clear."""
+    found = set()
+    for path, options in commands or ():
+        given = re.search(r"""\s(?:--config|-c)(?:=|\s+)["']?([^\s"',]+)""", options)
+        if not given:
+            found.add("")
+            continue
+        if re.search(r"[$%{]", given[1]):
+            return None
+        name = given[1].replace("\\", "/").removeprefix("./")
+        folder = path.rpartition("/")[0] if path.endswith("package.json") else None
+        matches = [item for item in candidates if (item == f"{folder}/{name}".lstrip("/") if folder is not None else item == name or item.endswith(f"/{name}"))]
+        found.add(matches[0] if len(matches) == 1 else f"?{name}")
+    return found if commands is not None else None
+
+
+def _choose(commands, candidates: dict[str, str]) -> list[str]:
     """Leave out files that can't be the one that builds the installer for the release."""
     paths = [path for path, text in candidates.items() if not _other_kind(path, text)] or list(candidates)
-    if len(paths) == 1 and VARIANT.search(paths[0].rsplit("/", 1)[-1]):
-        # The installer that people download comes from another file.
-        paths = list(candidates)
-    folders = {path.rpartition("/")[0] for path in paths}
-    if len(paths) < 2 or len(folders) > 1:
+    if len({path.rpartition("/")[0] for path in paths}) > 1:
         return paths
-    used = _used(source, files, folders.pop())
+    used = _used(commands, candidates)
     # Without --config, electron-builder reads `build` in package.json, or else electron-builder.yml and its siblings.
     default = [path for path in paths if path.endswith("package.json")] or [path for path in paths if re.search(r"(^|/)electron-builder\.\w+$", path)]
-    chosen = [path for path in paths if used and (path.rsplit("/", 1)[-1] in used or "" in used and path in default)]
+    chosen = [path for path in paths if used and (path in used or "" in used and path in default)]
+    if len(paths) == 1:
+        # The other files make other kinds of packages. This one still has to be in use.
+        return paths if paths == default and not used or paths == chosen else list(candidates)
     if len(chosen) == 1 and len(used) == 1:
         return chosen
     # A second command can build a test version next to the real one.
-    if used and "" in used and len(default) == 1 and all(VARIANT.search(path.rsplit("/", 1)[-1]) for path in paths if path not in default):
+    others = [path for path in paths if path not in default]
+    if used and "" in used and len(default) == 1 and all(VARIANT.search(path.rsplit("/", 1)[-1]) for path in others) and used <= {"", *candidates}:
         return default
     return paths
+
+
+def _ignored(commands) -> str | None:
+    """A command that names the installer itself. electron-builder then doesn't read the architectures in the file."""
+    for path, options in commands or ():
+        if re.search(r"""\s(--win(dows)?|-[mlo]*w[mlo]*)[= ]+["']?(?:[\w:]+\s+)*nsis(?![\w-])""", options) and not re.search(r"--arm64\b|:arm64\b", options):
+            return (f"A command in {path} runs `electron-builder{options.rstrip()[:70]}`. Because it names `nsis`, electron-builder ignores the architectures in the settings file. "
+                    "Remove `nsis` from the command, or add `--x64 --arm64`.")
+    return None
 
 
 def suggest(source, files, report) -> dict:
@@ -546,7 +593,8 @@ def suggest(source, files, report) -> dict:
         elif not windows_block(path, before):
             continue
         candidates[path] = before
-    chosen = _choose(source, files, candidates) if len(candidates) > 1 else list(candidates)
+    commands = _commands(source, files) if candidates else None
+    chosen = _choose(commands, candidates) if len(candidates) > 1 else list(candidates)
     if len(chosen) > 1:
         raise ValueError('Multiple candidate configurations; inspect the actual release command: ' + ', '.join(chosen))
     for path in chosen:
@@ -565,6 +613,9 @@ def suggest(source, files, report) -> dict:
                        for line in difflib.unified_diff(before.splitlines(True), after.splitlines(True), f'a/{path}', f'b/{path}'))
         result = {"path": path, "diff": diff, "combined_reason": reason, "effect": _effect(reason),
                   "steps": _steps(versions[1] is not None, bool(is_script), report)}
+        ignored = _ignored(commands)
+        if ignored:
+            result["steps"].insert(0, ignored)
         written = next((other for other in files if re.search(r"^\.github/workflows/|(^|/)scripts?/", other) and source.sizes.get(other, 0) < 500_000
                         and re.search(rf"(writeFile\w*|set-content|out-file|writeJson\w*|sed -i)\b[^\n]*{re.escape(name)}", source.read(other), re.I)), None)
         if written:

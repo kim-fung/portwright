@@ -118,6 +118,25 @@ class ForgeTests(unittest.TestCase):
         self.write("forge.config.js", "// no latest.yml here\n")
         self.assertNotIn("latest.yml", self.result(MATRIX)[1])
 
+    def test_leaves_the_check_out_when_the_app_is_somewhere_else(self):
+        for text in ('{"buildIdentifier": "beta"}', '{"outDir": "build"}'):
+            with self.subTest(text=text):
+                self.write("package.json", json.dumps({"devDependencies": {"electron": "45.0.0", "@electron-forge/cli": "7.11.0"}, "scripts": {"release": "electron-forge make"},
+                                                       "config": {"forge": json.loads(text)}}))
+                self.assertNotIn("kim-fung/portwright@", self.result(JOB)[0]["diff"])
+
+    def test_a_copied_job_keeps_the_files_of_other_systems(self):
+        self.package(release="electron-forge make")
+        lines = ["rm -rf bins/linux-x64", "rm -rf bins/mac-x64", "rm -rf bins/linux-x64-cuda", "ls bins/win-x64"]
+        diff = self.result(JOB.replace("      - run: npm ci\n", "      - run: npm ci\n" + "".join(f"      - run: {line}\n" for line in lines)))[0]["diff"]
+        for line in (*lines[:3], "ls bins/win-arm64"):
+            self.assertIn(f"+      - run: {line}\n", diff)
+
+    def test_names_fixed_paths_in_the_settings_and_the_files_they_load(self):
+        self.write("forge.config.js", "const copy = require('./scripts/copy');\nmodule.exports = { makers: [] };\n")
+        self.write("scripts/copy.js", "// a comment about win32-x64\nconst folder = 'out/App-win32-x64';\n")
+        self.assertIn("scripts/copy.js, line 2, always uses the x64 name", self.result(MATRIX)[1])
+
     def test_a_build_for_both_processors_is_left_alone(self):
         self.write(".github/workflows/release.yml", MATRIX.replace("--arch=${{ matrix.arch }}", "--arch=x64,arm64"))
         with self.assertRaisesRegex(ValueError, "already asks for x64 and Arm64"):

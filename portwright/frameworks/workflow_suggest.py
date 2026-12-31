@@ -33,6 +33,7 @@ GCC = re.compile(r"windows-gnu\b|win64_mingw|(?<!llvm[-_])mingw(?!-w64-clang|32-
 # The MSYS2 environment, its packages and its folder. Each has an Arm64 counterpart.
 MSYS = re.compile(r"mingw-w64-\S+|\bmsystem:\s*\S+|\bmsystem-\w+|/(ucrt64|mingw64|clang64)(?=/)|\bmingw32-make\b", re.I)
 # Names that something else defines, or that a script gives to its own variables. Only their values are for a processor.
+OTHER_FILE = re.compile(r"[\w.-]*(?<![a-z])(?:linux|darwin|macos|mac|osx|android)(?![a-z])[\w.-]*", re.I)
 NAME = re.compile(r"(?<![a-z])-?T?host=x64|-f ?win64\b|\S+://\S+|\$\{?(?:env:)?\w+\}?|%\w+%|\b(?:needs|secrets|vars|inputs|env|steps|matrix|github)\.[\w.-]+|(?<![\w-])[\w-]+(?=\s?=(?!=))|(?-i:[/-]D ?\w+)|(?<!\w)_WIN64\b", re.I)
 KEY = re.compile(r"^\s*(?:- +)?[\w-]+(?=:(?:\s|$))")
 # Values with a known Arm64 counterpart. Anything else that says x64 is the name of a file or folder.
@@ -159,14 +160,9 @@ def _downloading(line):
     return bool(DOWNLOAD.search(line)) and not BUILD.search(re.sub(r"\S+://\S+", "", line))
 
 
-def _x86(text, node=False):
-    """True for a 32-bit build. Node.js says win32 for every Windows, so `win32` next to x64, or in a job with Node's names, says nothing."""
-    found = {match[0] for match in X86_WORD.finditer(text.replace("(x86)", ""))}
-    return bool(found - {"win32"}) or bool(found) and not node and not WORD.search(text)
-
-
-def _node(block):
-    return bool(re.search(r"(?<!apple-)\bdarwin\b", "\n".join(_code(block))) or re.search(r"\belectron-forge\b", "\n".join(_code(block))))
+def _x86(text, electron=False):
+    """True for a 32-bit build. Electron calls every Windows win32, so there it says nothing about the processor."""
+    return any(not electron or match[0] != "win32" for match in X86_WORD.finditer(text.replace("(x86)", "")))
 
 
 def _downloads(block):
@@ -197,6 +193,7 @@ def _convert(line, kept=()):
         return f"\0{len(names) - 1}\0"
 
     line = KNOWN[0][0].sub(KNOWN[0][1], line)
+    line = OTHER_FILE.sub(keep, line)
     line = NAME.sub(keep, KEY.sub(keep, line))
     for name in sorted(kept, key=len, reverse=True):
         line = re.sub(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", keep, line, flags=re.I)
@@ -636,7 +633,7 @@ def suggest(source, files, report, unchanged=False, packed=None):
         start, end, new, new_name, steps = _copy_job(source, files, lines, name, first, last, packed(lines[first:last]) if packed else None)
         effect = f"This copies the job {name} to {new_name}. The copy runs on GitHub's Windows Arm64 machine and is meant to build for Arm64. The other jobs are not changed."
     else:
-        start, end, new, steps = _add_entry(source, files, lines, first, last, how)
+        start, end, new, steps = _add_entry(source, files, lines, first, last, how, packed is not None)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
     new, note = _runtime(source, report, new, block, how)
     if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) for line in new):
@@ -800,7 +797,7 @@ def _copy_job(source, files, lines, name, first, last, packed=None):
         steps.append(f"The copy also signs, in {', '.join(f'`{title}`' for title in signing[:3])}. Leave that out while you only try the build.")
     if borrowed:
         steps.append("The job uses files that another job made. If they are for x64, build them for Arm64 too.")
-    steps += _missing(source, files, pairs) + _x64_lines(copy[1:], node=packed is not None or _node(block)) + _scripts(source, files, block)
+    steps += _missing(source, files, pairs) + _x64_lines(copy[1:], electron=packed is not None) + _scripts(source, files, block)
     if any(GCC.search(MSYS.sub("", line)) for line in _code(copy) if not re.match(r"\s*(-\s+)?name:|\s*suppress-", line)):
         steps.append("The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
     steps += _same_files(copy, _own(copy))
@@ -856,7 +853,7 @@ def _left_out(block):
         found += more
 
 
-def _add_entry(source, files, lines, first, last, how):
+def _add_entry(source, files, lines, first, last, how, electron=False):
     block = lines[first:last]
     matrix = _matrix(block)
     depth, end, keys = matrix
@@ -870,7 +867,7 @@ def _add_entry(source, files, lines, first, last, how):
         if how == "runner" and not runner or None in parsed.values() or any(isinstance(value, dict) for values in lists.values() for value in values) or not all(isinstance(item, dict) for item in [*include, *exclude]):
             raise ValueError("The build matrix has a form that Portwright can't extend safely. Add the Arm64 build to it by hand.")
         made = _combinations(lists, include, exclude)
-        fits = [item for item in made if not _x86("\n".join(item.values()), _node(block))
+        fits = [item for item in made if not any(_x86(value, electron) for value in item.values())
                 and (RUNNER.search(item.get(runner[1], "")) if how == "runner" else any(WORD.search(value) for value in item.values()))]
         fits.sort(key=lambda item: (not any(WORD.search(value) for value in item.values()), any(_plain(value).lower() == "debug" for value in item.values())))
         if not fits:
@@ -895,7 +892,7 @@ def _add_entry(source, files, lines, first, last, how):
     else:
         entries = _entries(block, wanted)
         # A 32-bit entry is no model for Arm64.
-        fitting = [item for item in entries if item[2] == "list" or not _x86("\n".join(block[item[0]:item[1]]), _node(block))]
+        fitting = [item for item in entries if item[2] == "list" or not _x86("\n".join(block[item[0]:item[1]]), electron)]
         if not fitting:
             raise ValueError("The build matrix has no entry for 64-bit Windows that Portwright could copy.")
         a, b, kind = next((item for item in fitting if WORD.search("\n".join(block[item[0]:item[1]]))), fitting[0])
@@ -919,10 +916,10 @@ def _add_entry(source, files, lines, first, last, how):
             changed = {f"{owner}.{key}" if owner != "include" and key else key or owner for line, before in zip(new, old) if line != before
                        for key in (re.findall(r"([\w-]+):\s", line) or [""])}
             edit = (b, b)
-    return first + edit[0], first + edit[1], new, _after_entry(source, files, block, new, old, changed, number, how, pairs)
+    return first + edit[0], first + edit[1], new, _after_entry(source, files, block, new, old, changed, number, how, pairs, electron)
 
 
-def _after_entry(source, files, block, new, old, changed, number, how, pairs):
+def _after_entry(source, files, block, new, old, changed, number, how, pairs, electron=False):
     # On one machine, runner.arch is the same for every entry.
     steps, own = [], _own(block, changed) - ({"runner.arch"} if how == "entry" else set())
     text = "\n".join(_code(block))
@@ -958,7 +955,7 @@ def _after_entry(source, files, block, new, old, changed, number, how, pairs):
         steps.append(f"Give the Arm64 artifact its own name. `{same}` would be the same for both processors.")
     ranges = [range(*lines) for lines in _matrix(block)[2].values()]
     outside = [line for index, line in enumerate(block) if not any(index in part for part in ranges) and line not in fixed and not RUNNER.search(line)]
-    return steps + _missing(source, files, pairs) + _same_files(block, own) + _x64_lines(outside, "line in the job", _node(block)) + _scripts(source, files, block)
+    return steps + _missing(source, files, pairs) + _same_files(block, own) + _x64_lines(outside, "line in the job", electron) + _scripts(source, files, block)
 
 
 def _windows(line):
@@ -966,10 +963,10 @@ def _windows(line):
     return not (OTHER_SYSTEM.search(line) or "apple" in line) or bool(WINDOWS_WORD.search(line))
 
 
-def _x64_lines(block, what="copied line", node=False):
+def _x64_lines(block, what="copied line", electron=False):
     block = [line for line in block if _windows(line)]
     downloads = [line for line in _code(block) if _downloading(line) and WORD.search(line)]
-    left = [line for line in _code(block) if (WORD.search(line) or _x86(line, node)) and line not in downloads and not re.search(r"vswhere|\bhost=x64", line)]
+    left = [line for line in _code(block) if (WORD.search(line) or _x86(line, electron)) and line not in downloads and not re.search(r"vswhere|\bhost=x64", line)]
     steps = []
     if downloads:
         steps.append(f"The job downloads {count(len(downloads), 'file')} for x64. Use the Arm64 version of anything that the app ships or links. A build tool can stay x64, because Windows on Arm emulates it.")

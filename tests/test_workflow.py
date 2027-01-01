@@ -106,17 +106,22 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(any('downloads 1 file for x64' in step for step in steps), steps)
         self.assertTrue(any('The job release waits for windows, and needs windows-arm64 under `needs` too' in step for step in steps), steps)
 
-    def test_a_build_job_is_in_preview_for_every_kind_of_app(self):
+    def test_only_tested_project_changes_are_supported(self):
         solution = {'App.csproj': '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <OutputType>WinExe</OutputType>\n    <TargetFramework>net9.0-windows</TargetFramework>\n'
                                   '    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>\n  </PropertyGroup>\n</Project>\n'}
-        for files, options, support in (({}, {}, 'preview'), (solution, {}, 'supported'), (solution, {'ci': True}, 'preview')):
+        framework = {'App.csproj': solution['App.csproj'].replace('net9.0-windows', 'net48').replace('    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>\n', '')}
+        for files, options, support in (({}, {}, 'preview'), (solution, {}, 'preview'), (solution, {'ci': True}, 'preview'), (framework, {}, 'supported'), (framework, {'ci': True}, 'preview')):
             for name, text in files.items():
                 (self.root / 'CMakeLists.txt').unlink(missing_ok=True)
                 self.write(name, text)
             self.write('.github/workflows/build.yml', JOB.replace('cmake -B build -A x64', 'dotnet publish -r win-x64') if files else JOB)
             result = suggest(str(self.root), **options)
             self.assertEqual(result['support'], support)
-            self.assertEqual('(preview, not applied)' in render_suggestion(result), support == 'preview')
+            self.assertEqual(result['report']['app']['support'], 'preview')
+            text = render_suggestion(result)
+            self.assertIn(f'({support}, not applied)', text)
+            self.assertEqual('This kind of suggestion is in preview' in text, support == 'preview')
+            self.assertRegex(text, r'PORTWRIGHT CHECK .* \(preview\)\n')
 
     def test_go_with_c_code_needs_a_compiler(self):
         for name in ('CMakeLists.txt', 'main.c'):

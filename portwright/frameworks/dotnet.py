@@ -701,7 +701,7 @@ def assess(source, files, repository_name=""):
     own = [item for item in projects if not NOT_AN_APP.search(item.path) and not THIRD_PARTY.search(item.path)]
     apps = [item for item in own if item.app] + [item for item in projects if item.app and item.path == getattr(source, "chosen", None)]
     if not apps:
-        return technology("dotnet", ".NET", "supported", paths, app=None)
+        return technology("dotnet", ".NET", "preview", paths, app=None)
     apps = [item for item in apps if not item.frameworks or not all(OTHER_SYSTEM.search(name) for name in item.frameworks)] or apps
     published, wanted = _published(source, files), simple(repository_name)
     released = _published(source, [path for path in files if re.search(r"(^|/)(\.github/workflows/|\.?appveyor|azure-pipelines)", path, re.I)])
@@ -756,7 +756,7 @@ def assess(source, files, repository_name=""):
     for item in findings:
         if CAN_WRITE in item["fix"] and not _can_write(source, files, main, findings):
             item["fix"] = item["fix"].replace(CAN_WRITE, "")
-    result = technology("dotnet", f"{title} ({details})" if details else title, "supported", [main.path, *(item.path for item in apps if item is not main)],
+    result = technology("dotnet", f"{title} ({details})" if details else title, "preview", [main.path, *(item.path for item in apps if item is not main)],
                       targets, findings, app=main.path, desktop=main.desktop, program=True, shipped=bool(score(main)[0]))
     unknown = sorted(package for key, (package, *_) in packages.items() if key not in NATIVE_PACKAGES and key not in SEPARATE and not MANAGED.match(key))
     if unknown:

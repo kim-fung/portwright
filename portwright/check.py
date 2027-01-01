@@ -247,10 +247,10 @@ def _place(item):
 
 def render_check(report: dict) -> str:
     release = report["release"]
-    lines = [f"PORTWRIGHT CHECK {report['target']}", "", f"Smallest likely change: {report['smallest_change']}", ""]
+    support = "recognized only" if report["app"] and report["app"]["support"] == "recognized" else "preview"
+    lines = [f"PORTWRIGHT CHECK {report['target']} ({support})", "", f"Smallest likely change: {report['smallest_change']}", ""]
     if report["app"]:
-        support = {"preview": " (preview support)", "recognized": " (recognized only)"}.get(report["app"]["support"], "")
-        lines.append(f"App       {report['app']['name']}{support}: {report['app']['app']}")
+        lines.append(f"App       {report['app']['name']}: {report['app']['app']}")
         if report["other_apps"]:
             more = report["other_apps"]
             lines.append(f"Other     {', '.join(more[:3])}{f' and {len(more) - 3} more' if len(more) > 3 else ''} (choose with --app)")

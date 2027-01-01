@@ -96,18 +96,22 @@ A new file in your release can confuse updaters, package managers and scripts th
 
 ## Coverage
 
-**Supported** means that it does what this table says, or tells you why it can't. It can still be wrong. **Preview** means that we haven't tested it enough. Build jobs for GitHub Actions are in preview for every kind of app. [See when something leaves preview](leaving-preview.md).
+- **Supported:** tested with many generated projects, and no change failed without a warning. Your app may still need other changes. Today this is true only for changes to Visual Studio and .NET Framework projects. They must [pass our new test](leaving-preview.md) too.
+- **Preview:** worth a try, but not tested enough. Expect to fix something yourself. `check` and the build jobs for GitHub Actions are in preview for every kind of app.
+- **Recognized only:** Portwright sees which tool builds the app, but doesn't read its build files.
+
+[See how often `check` was right](validation.md#by-kind-of-app).
 
 | Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |
-| **C++ with Visual Studio** | **Supported.** `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | **Supported.** Copies x64 settings to ARM64 in projects, `.sln` and `.slnx` files |
-| **.NET** | **Supported, but use it with care.** For all .NET apps together, it was right for 30 of 42 in our last two tests. Reads target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files, x64 and x86 DLLs that the code loads | **Supported.** Adds `win-arm64` to the project's runtime identifiers |
-| **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | **Supported.** Turns on the native Arm64 setting, or edits the app's manifest |
-| **Electron** | **Supported.** Build targets, GitHub Actions, lockfiles, native packages, updaters | **Supported.** Adds Arm64 to electron-builder NSIS settings in JSON, JSON5, YAML, JavaScript and TypeScript files. It never runs a file, so it stops when the Windows settings are worked out by code. For Electron Forge, it adds an Arm64 build in GitHub Actions, in **preview** |
+| **C++ with Visual Studio** | **Preview.** `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | **Supported.** Copies x64 settings to ARM64 in projects, `.sln` and `.slnx` files |
+| **Modern .NET** | **Preview.** Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files, x64 and x86 DLLs that the code loads | **Preview.** Adds `win-arm64` to the project's runtime identifiers |
+| **.NET Framework** | **Preview.** The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | **Supported.** Turns on the native Arm64 setting, or edits the app's manifest |
+| **Electron** | **Preview.** Build targets, GitHub Actions, lockfiles, native packages, updaters | **Preview.** Adds Arm64 to electron-builder NSIS settings in JSON, JSON5, YAML, JavaScript and TypeScript files. It never runs a file, so it stops when the Windows settings are worked out by code. For Electron Forge, it adds an Arm64 build in GitHub Actions |
 | **Flutter** | **Preview.** Build jobs, the Flutter version, and whether each Windows plugin has Arm64 files | **Preview.** Copies the build job in GitHub Actions, and sets up a Flutter version that builds for Arm64 |
 | **Rust and Tauri** | **Preview.** Cargo files and settings, release targets, Tauri's list of updates, a few crates known to matter | **Preview.** Copies the build job in GitHub Actions, and Cargo's setting for the C++ runtime |
 | **C++ with CMake** | **Preview.** Presets, build scripts, compiler flags, x86-only code | **Preview.** Copies the build job in GitHub Actions |
-| **C++ with qmake, Meson, Premake, xmake, SCons or Make** | **Recognized only.** Portwright doesn't read these build files. It still reads build scripts and looks for x86-only code | **Preview.** Copies the build job in GitHub Actions |
+| **C++ with qmake, Meson, Premake, xmake, SCons or Make** | **Recognized only.** It still reads build scripts and looks for x86-only code | **Preview.** Copies the build job in GitHub Actions |
 | **Python** | **Preview.** PyInstaller and similar scripts, or the app's start script, and packages without an Arm64 wheel, from requirement and lock files | **Preview.** Copies the build job in GitHub Actions |
 | **Go and Wails** | **Preview.** GoReleaser settings, build scripts, C code used from Go, files only for x64 Windows, modules that bring x64 libraries | **Preview.** Copies the build job in GitHub Actions, or removes the GoReleaser rule that leaves out Arm64 |
 

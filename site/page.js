@@ -86,6 +86,7 @@ function showCheck(result) {
   const target = element('div', '', { className: 'target' });
   target.append(link(name, result.target));
   if (result.app) target.append(element('span', result.app.name));
+  target.append(element('span', result.app?.support === 'recognized' ? 'Recognized only' : 'Preview'));
   const parts = [target, element('h2', result.smallest_change), ...(result.app ? choices(result) : [])];
   if (result.targets.length) {
     const list = element('ul');

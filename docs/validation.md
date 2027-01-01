@@ -15,6 +15,20 @@ We test in rounds, always with new apps, and we publish every miss. The next tes
 
 The tests used different apps, so don't compare the rows with each other.
 
+### By kind of app
+
+The third and fourth tests together, with 149 apps. Flutter isn't tested yet.
+
+| Kind of app | Apps | `check` was right | Rule of thumb |
+| --- | --- | --- | --- |
+| C and C++ | 41 | 33 | 30 |
+| .NET and .NET Framework | 42 | 30 | 24 |
+| Electron | 24 | 21 | 22 |
+| Tauri and Rust | 15 | 15 | 15 |
+| Go | 9 | 9 | 9 |
+| Python | 18 | 15 | 13 |
+| **All** | **149** | **123** | **113** |
+
 ## Third test, 25 December 2026
 
 ### How we tested

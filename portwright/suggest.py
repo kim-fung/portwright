@@ -15,6 +15,8 @@ def _electron(source, files, report):
 
 
 FIRST_FILE = "Before the release, check that your website, your download scripts and the app's own updater don't take the first file that fits, because GitHub lists `App-arm64.exe` before `App.exe`."
+# Only these changes were tested with many generated projects. The names are the ones in the report.
+TESTED = ("C++ (Visual Studio)", ".NET Framework")
 MAKERS = {"electron": _electron, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
 
 
@@ -66,15 +68,15 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     if "edits" in result:
         result["diff"] = "".join(_diff(*edit) for edit in result.pop("edits"))
     # A build job is a first draft for every kind of app.
-    preview = result["path"].startswith(".github/") or report["app"]["support"] != "supported"
-    return {**result, "support": "preview" if preview else "supported", "report": report}
+    supported = report["app"]["name"].startswith(TESTED) and not result["path"].startswith(".github/")
+    return {**result, "support": "supported" if supported else "preview", "report": report}
 
 
 def render_suggestion(result: dict, *, include_diff: bool = True) -> str:
     diff = result["diff"].replace("\r\n", "\n").replace("\ufeff", "").rstrip("\n")
     preview = result["support"] == "preview"
-    lines = [render_check(result["report"]), f"PORTWRIGHT SUGGESTION {result['path']} ({'preview, ' if preview else ''}not applied)", result["effect"],
-             *(["This kind of suggestion is in preview. Expect to fix something after the first run."] if preview else []), ""]
+    lines = [render_check(result["report"]), f"PORTWRIGHT SUGGESTION {result['path']} ({result['support']}, not applied)", result["effect"],
+             *(["This kind of suggestion is in preview. Expect to fix something yourself."] if preview else []), ""]
     if include_diff and diff:
         lines += [*map(visible, diff.split("\n")), ""]
     if result["steps"]:

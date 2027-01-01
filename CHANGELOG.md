@@ -20,7 +20,7 @@
 - `suggest` says when a job needs a C compiler for Go, installs Node.js older than version 20 (also through a file such as `.nvmrc`), or uses Qt for MinGW. None of these work for Windows Arm64 as they are.
 - `inspect` says when the app needs the Visual C++ runtime and its files aren't in the app's folder. For an MSI, it says how to unpack it.
 - New guide: [Release your first Arm64 version](docs/release-arm64.md).
-- **Clearer labels.** `check` and `suggest` now have labels of their own, and `suggest` says when its change is in preview. That is true for every build job in GitHub Actions. C++ apps with qmake, Meson, Make and similar tools are now called "recognized only", because Portwright doesn't read those build files. In `--json`, their `support` is `recognized`. [When does something leave preview?](docs/leaving-preview.md)
+- **Clearer labels.** Only changes to Visual Studio and .NET Framework projects are still called supported. We tested them with many generated projects, and none failed without a warning. `check`, all other changes and every build job are in preview, and the commands say so. C++ apps with qmake, Meson, Make and similar tools are recognized only, because Portwright doesn't read those build files. In `--json`, `support` is now `preview` or `recognized`. [When does something leave preview?](docs/leaving-preview.md)
 - The packages from NuGet, npm, PyPI and vcpkg that are listed without Arm64 files were checked again on 1 January 2027. SharpSevenZip has them from version 2.0.137 on. For ppy.SDL2-CS and the npm package `gl`, `check` names the test versions that have them.
 
 ## 0.12.0

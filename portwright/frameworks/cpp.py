@@ -146,7 +146,7 @@ def assess_msbuild(source, files, repository_name=""):
     apps = [item for item in projects if {"Application", "DynamicLibrary"} & item.kinds and (
         item.path == getattr(source, "chosen", None) or not THIRD_PARTY.search(item.path) and not NOT_AN_APP.search(item.path))]
     if not apps:
-        return technology("msbuild", "C++ (Visual Studio)", "supported", paths, app=None)
+        return technology("msbuild", "C++ (Visual Studio)", "preview", paths, app=None)
     wanted = simple(repository_name)
 
     def score(item):
@@ -200,7 +200,7 @@ def assess_msbuild(source, files, repository_name=""):
     if targets:
         # An Arm64 configuration suggests this code already has a path. Keep it visible, not blocking.
         code = [{**item, "level": "review"} for item in code]
-    result = technology("msbuild", "C++ (Visual Studio)", "supported", [main.path, *(item.path for item in apps if item is not main)],
+    result = technology("msbuild", "C++ (Visual Studio)", "preview", [main.path, *(item.path for item in apps if item is not main)],
                         targets, findings + code, app=main.path, desktop=True, program="Application" in main.kinds, shipped=shipped(source, main.names))
     result["limits"].append(f"{coverage}. MSBuild was not evaluated, so imported settings can be missed.")
     return result

@@ -354,7 +354,7 @@ def assess(source, files, repository_name=""):
         findings.append(finding("custom-updater", "action", "The app's own updater may give people the wrong installer",
                                 "Choose the installer and its checksum by processor before publishing two builds.", [item], "delivery"))
     configured_in = {path.rpartition("/")[0] for path in configs} | {path.rpartition("/")[0] for path in packages if windows_block(path, source.read(path))}
-    result = technology("electron", "Electron" + (f" ({', '.join(sorted(tools))})" if tools else ""), "supported", packages, targets, findings,
+    result = technology("electron", "Electron" + (f" ({', '.join(sorted(tools))})" if tools else ""), "preview", packages, targets, findings,
                         app=choose(source, packages, lambda path: path, lambda path: (path.rpartition("/")[0] in configured_in, -packages.index(path))),
                         desktop=True, program=True, coverage=coverage, native=[item["package"] for item in compiled])
     result["limits"] += limits

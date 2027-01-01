@@ -286,7 +286,7 @@ We made these changes after we saw the answers, so the score above stays at 15.
 
 ## Patches, checked with real builds
 
-`suggest` has a stricter test. We generate random Visual Studio projects, apply its patch, build them with Visual Studio on a Windows on Arm PC, and look at the result.
+`suggest` has a stricter test. We generate random C++ projects in Visual Studio, and .NET Framework projects. We apply its patch, build them with Visual Studio on a Windows on Arm PC, and look at the result.
 
 | | .NET Framework | C++ |
 | --- | --- | --- |
@@ -303,6 +303,8 @@ We make these projects awkward on purpose, so real projects should get fewer ref
 Earlier rounds did find patches that failed without a warning. We fixed the causes, and the table shows all rounds since then, each with new projects.
 
 These projects are small and artificial, and they don't use other libraries. They show that a patch does what it says, not that a real app works afterwards. An independent AI review found cases where a working app stopped because it still loaded an x64 or x86 library. `suggest` now looks for those. It refuses when it finds one, and names files it could not read.
+
+These tests are older than two parts of `suggest`: changes to `.slnx` files, and output folders such as `Release64`. Both are in preview. The next step is to add them to the generated projects.
 
 An earlier [trial on 20 Electron apps](trial.md) used an older version.
 

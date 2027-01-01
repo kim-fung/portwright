@@ -64,7 +64,7 @@ For CMake, Flutter, Rust, Go and Python apps, the processor is usually set in th
 
 If your workflow makes a release, the change also keeps your x64 version safe: a failed or very slow Arm64 build doesn't stop the release.
 
-For .NET and Visual Studio projects, `suggest` changes the project first. Add `--ci` to get the build job as well:
+For .NET projects, and C++ projects in Visual Studio, `suggest` changes the project first. Add `--ci` to get the build job as well:
 
 ```powershell
 portwright suggest . --ci
@@ -96,7 +96,7 @@ A new file in your release can confuse updaters, package managers and scripts th
 
 ## Coverage
 
-- **Supported:** tested with many generated projects, and no change failed without a warning. Your app may still need other changes. Today this is true only for changes to Visual Studio and .NET Framework projects. They must [pass our new test](leaving-preview.md) too.
+- **Supported:** tested with many generated projects, and no change failed without a warning. That doesn't mean that nothing needs fixing: for 243 of the 508 generated C++ changes, `suggest` warned about a problem. Your app may still need other changes. Today only changes to C++ projects in Visual Studio, and .NET Framework projects, are supported. They must [pass our new test](leaving-preview.md) too.
 - **Preview:** worth a try, but not tested enough. Expect to fix something yourself. `check` and the build jobs for GitHub Actions are in preview for every kind of app.
 - **Recognized only:** Portwright sees which tool builds the app, but doesn't read its build files.
 
@@ -104,7 +104,7 @@ A new file in your release can confuse updaters, package managers and scripts th
 
 | Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |
-| **C++ with Visual Studio** | **Preview.** `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | **Supported.** Copies x64 settings to ARM64 in projects, `.sln` and `.slnx` files |
+| **C++ with Visual Studio** | **Preview.** `.vcxproj` and solution platforms, shared property sheets, precompiled header settings, assembly files, old toolsets, x64 libraries and library paths, x86-only code | **Supported.** Copies x64 settings to ARM64 in projects and `.sln` files. **Preview** for `.slnx` files and output folders such as `Release64`, which are newer than our tests |
 | **Modern .NET** | **Preview.** Target frameworks, runtime identifiers, platform settings, publish scripts, NuGet packages known to lack Arm64 files, x64 and x86 DLLs that the code loads | **Preview.** Adds `win-arm64` to the project's runtime identifiers |
 | **.NET Framework** | **Preview.** The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | **Supported.** Turns on the native Arm64 setting, or edits the app's manifest |
 | **Electron** | **Preview.** Build targets, GitHub Actions, lockfiles, native packages, updaters | **Preview.** Adds Arm64 to electron-builder NSIS settings in JSON, JSON5, YAML, JavaScript and TypeScript files. It never runs a file, so it stops when the Windows settings are worked out by code. For Electron Forge, it adds an Arm64 build in GitHub Actions |

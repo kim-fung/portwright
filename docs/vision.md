@@ -20,7 +20,7 @@ Windows on Arm PCs can run most x64 apps through emulation. A native app skips t
 
 ## What it covers
 
-Apps made with C++, .NET, Electron, Tauri, Rust, Go, Python and Flutter. Changes to Visual Studio and .NET Framework projects are supported. `check`, all other changes and the build jobs for GitHub Actions are in preview. qmake, Meson, Make and similar C++ build tools are recognized only. [See the table](../README.md#what-it-supports). Portwright is only for Windows on Arm. It does not port apps to macOS or Linux.
+Apps made with C++, .NET, Electron, Tauri, Rust, Go, Python and Flutter. Changes to C++ projects in Visual Studio, and .NET Framework projects, are supported. `check`, all other changes, also to `.slnx` files, and the build jobs for GitHub Actions are in preview. qmake, Meson, Make and similar C++ build tools are recognized only. [See the table](../README.md#what-it-supports). Portwright is only for Windows on Arm. It does not port apps to macOS or Linux.
 
 ## Where it's going
 

@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     formats = inspect.add_mutually_exclusive_group()
     formats.add_argument('--json', action='store_true')
     formats.add_argument('--markdown', action='store_true')
-    suggestion = commands.add_parser("suggest", help="Print a project change that adds or turns on Windows Arm64. In preview, except for C++ with Visual Studio and .NET Framework.")
+    suggestion = commands.add_parser("suggest", help="Print a project change that adds or turns on Windows Arm64. In preview, except for C++ projects in Visual Studio, and .NET Framework projects.")
     suggestion.add_argument("target", type=_target, help="Local directory. It is never modified.")
     suggestion.add_argument('--app', metavar='PROJECT', help='Project file to change when a repository holds several apps.')
     suggestion.add_argument('--ci', action='store_true', help='Change the GitHub Actions job that builds the app, instead of the project. In preview.')

@@ -13,18 +13,37 @@
 
 Windows on Arm PCs run x64 apps through emulation. Many apps are only a build target or a setting away from running natively, whether they're written in C++, .NET, Electron, Flutter, Rust, Go or Python.
 
-## Real projects said yes
+## Real apps on Arm64, with help from Portwright
 
-| Project | What happened |
-| --- | --- |
-| [Subtitle Translator](https://github.com/rockbenben/subtitle-translator/pull/110), a Tauri app that translates subtitles | Merged Arm64 builds, and released Arm64 installers and a portable EXE the same day, in [version 3.4.0](https://github.com/rockbenben/subtitle-translator/releases/tag/v3.4.0). |
-| [Tai](https://github.com/woijfwefw/Tai/pull/462), a Tauri screen time app | Merged Arm64 builds, and released an Arm64 installer and portable ZIP the same day, in [version 2.13.0](https://github.com/woijfwefw/Tai/releases/tag/v2.13.0). |
-| [DISMTools](https://github.com/CodingWonders/DISMTools/pull/425), a .NET tool for Windows images | Merged one line that lets the same app run natively on Arm64 with Windows 11 24H2 or later. It isn't in a release yet. |
-| [WindowTabs](https://github.com/leafOfTree/WindowTabs/pull/279), a .NET app that adds tabs to windows | Merged one line that lets the same app run natively on Arm64 with Windows 11 24H2 or later. It isn't in a release yet. |
-| [OmniGet](https://github.com/tonhowtf/omniget/pull/588), a Tauri media downloader | Merged Arm64 builds of its Windows downloads. They come with its next release. |
-| [grepWin](https://github.com/stefankueng/grepWin/pull/634), a C++ search tool | Merged a native Arm64 build that needed no changes to the app's code. It isn't in a release yet. |
-| [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824), an Electron app | Its Arm64 installer finished without installing the app. Portwright found out why, and the project [fixed it](https://github.com/ThinkInAIXYZ/deepchat/pull/2827) in version 1.2.1. |
-| [GitHub Stars Manager](case-studies/github-stars-manager), an Electron app | [Adopted two settings](https://github.com/AmintaCCCP/GithubStarsManager/pull/857) and now releases separate x64 and Arm64 installers. |
+What the people behind these apps said about the Arm64 work:
+
+> "The write-up on updates, signing and native modules made it quick to review, and testing on a real Arm64 runner was a great help."<br>
+> [Fabio286](https://github.com/antares-sql/antares/pull/1121#issuecomment-8279503767), Antares SQL
+
+<!-- -->
+
+> "Hi Kim, thank you for actually building it, and for the clear notes on what you did and didn't test."<br>
+> [tonhowtf](https://github.com/tonhowtf/omniget/issues/78#issuecomment-8110461935), OmniGet
+
+<!-- -->
+
+> "Thanks for enabling WindowTabs to run natively on Arm64."<br>
+> [leafOfTree](https://github.com/leafOfTree/WindowTabs/pull/279#issuecomment-8254724274), WindowTabs
+
+| App | What it is | Arm64 version |
+| --- | --- | --- |
+| [OmniGet](https://github.com/tonhowtf/omniget/pull/588) | Video downloader, Tauri | [Download version 1.0.6](https://github.com/tonhowtf/omniget/releases/tag/v1.0.6) |
+| [Tai](https://github.com/woijfwefw/Tai/pull/462) | Screen time tracker, Tauri | [Download version 2.13.0](https://github.com/woijfwefw/Tai/releases/tag/v2.13.0) |
+| [Subtitle Translator](https://github.com/rockbenben/subtitle-translator/pull/110) | Translation for subtitles, Tauri | [Download version 3.4.0](https://github.com/rockbenben/subtitle-translator/releases/tag/v3.4.0) |
+| [DeepChat](https://github.com/ThinkInAIXYZ/deepchat/issues/2824) | AI chat app, Electron | [Installer fixed in 1.2.1](https://github.com/ThinkInAIXYZ/deepchat/releases/tag/v1.2.1) |
+| [GitHub Stars Manager](https://github.com/kim-fung/portwright/tree/main/case-studies/github-stars-manager) | Organizes your stars, Electron | [Download the latest version](https://github.com/AmintaCCCP/GithubStarsManager/releases/latest) |
+| [Money Manager Ex](https://github.com/moneymanagerex/moneymanagerex/pull/8727) | Personal finance app, C++ | [Download the test build](https://github.com/moneymanagerex/moneymanagerex/releases/tag/nightly) |
+| [Antares SQL](https://github.com/antares-sql/antares/pull/1121) | Database client, Electron | Added, not released yet |
+| [grepWin](https://github.com/stefankueng/grepWin/pull/634) | File search tool, C++ | Added, not released yet |
+| [DISMTools](https://github.com/CodingWonders/DISMTools/pull/425) | Windows image tool, .NET | Added, not released yet |
+| [DrawPen](https://github.com/DmytroVasin/DrawPen/pull/117) | Screen drawing tool, Electron | Added, not released yet |
+| [WindowTabs](https://github.com/leafOfTree/WindowTabs/pull/279) | Tabs for your windows, .NET | Added, not released yet |
+| [Markra](https://github.com/markrahq/markra/pull/843) | Markdown editor, Tauri | Added, not released yet |
 
 **Looking for apps, not porting one?** [See which popular apps have an Arm64 version](https://kim-fung.github.io/portwright/apps/). Or [test any download on a real Arm64 machine](https://github.com/kim-fung/test-any-app-on-arm64), without owning one.
 

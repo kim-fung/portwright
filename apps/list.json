@@ -108,7 +108,7 @@
  {"repo": "duplicati/duplicati", "name": "Duplicati", "about": "Backups", "group": "Files and system", "stars": 15382, "started": {"version": "v2.4.1.2_stable_2026-11-30", "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341559430"}},
  {"repo": "srwi/EverythingToolbar", "name": "EverythingToolbar", "about": "File search", "group": "Files and system", "stars": 15327, "started": {"version": "3.6.0", "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341559722"}},
  {"repo": "kopia/kopia", "name": "Kopia", "about": "Backups", "group": "Files and system", "stars": 15232},
- {"repo": "tonhowtf/omniget", "name": "OmniGet", "about": "Video and music downloader", "group": "Photo, video and audio", "stars": 15154, "answer": {"version": "v1.0.5", "status": "none", "reason": "This version has none. The project has added an Arm64 build for its next release."}},
+ {"repo": "tonhowtf/omniget", "name": "OmniGet", "about": "Video and music downloader", "group": "Photo, video and audio", "stars": 15154},
  {"repo": "streetwriters/notesnook", "name": "Notesnook", "about": "Notes", "group": "Writing and notes", "stars": 15132, "report": "https://github.com/streetwriters/notesnook/issues/10745"},
  {"repo": "espanso/espanso", "name": "Espanso", "about": "Text expander", "group": "Writing and notes", "stars": 15036},
  {"repo": "dail8859/NotepadNext", "name": "Notepad Next", "about": "Text editor", "group": "Writing and notes", "stars": 14937, "started": {"version": "v0.15", "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52774264595/job/163346628538"}},

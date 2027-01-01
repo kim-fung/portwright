@@ -68,6 +68,7 @@
           </form>
           <noscript><a class="primary" href="#install">Get started</a></noscript>
           <p class="hint">Runs in your browser. Your files are never uploaded.</p>
+          <p class="hint"><a href="#results">See real apps it helped bring to Arm64 ↓</a></p>
         </div>
         <div class="report" id="report" role="region" aria-live="polite" aria-label="Result">
           <div class="target">
@@ -121,49 +122,84 @@
       </section>
 
       <section class="results" aria-labelledby="results">
-        <h2 id="results">Real projects said yes</h2>
-        <div class="steps">
-          <div>
-            <h3>Subtitle Translator</h3>
-            <p>Merged Arm64 builds of this Tauri app that translates subtitles, and released Arm64 installers and a portable EXE the same day, in version 3.4.0.</p>
-            <a href="https://github.com/rockbenben/subtitle-translator/pull/110">See the pull request →</a>
-          </div>
-          <div>
-            <h3>Tai</h3>
-            <p>Merged Arm64 builds of this Tauri screen time app, and released an Arm64 installer and portable ZIP the same day, in version 2.13.0.</p>
-            <a href="https://github.com/woijfwefw/Tai/pull/462">See the pull request →</a>
-          </div>
-          <div>
-            <h3>DISMTools</h3>
-            <p>Merged one line that lets this .NET tool for Windows images run natively on Arm64 with Windows 11 24H2 or later. It isn't in a release yet.</p>
-            <a href="https://github.com/CodingWonders/DISMTools/pull/425">See the pull request →</a>
-          </div>
-          <div>
-            <h3>WindowTabs</h3>
-            <p>Merged one line that lets this .NET app, which adds tabs to windows, run natively on Arm64 with Windows 11 24H2 or later. It isn't in a release yet.</p>
-            <a href="https://github.com/leafOfTree/WindowTabs/pull/279">See the pull request →</a>
-          </div>
-          <div>
-            <h3>OmniGet</h3>
-            <p>Merged Arm64 builds of this Tauri media downloader. They come with its next release.</p>
-            <a href="https://github.com/tonhowtf/omniget/pull/588">See the pull request →</a>
-          </div>
-          <div>
-            <h3>grepWin</h3>
-            <p>Merged a native Arm64 build of this C++ search tool. It needed no changes to the app's code, and isn't in a release yet.</p>
-            <a href="https://github.com/stefankueng/grepWin/pull/634">See the pull request →</a>
-          </div>
-          <div>
-            <h3>DeepChat</h3>
-            <p>Its Arm64 installer finished without installing the app. Portwright found out why, and the project fixed it in version 1.2.1.</p>
-            <a href="https://github.com/ThinkInAIXYZ/deepchat/issues/2824">See the report →</a>
-          </div>
-          <div>
-            <h3>GitHub Stars Manager</h3>
-            <p>Adopted two settings for this Electron app, and now releases separate x64 and Arm64 installers.</p>
-            <a href="https://github.com/kim-fung/portwright/blob/main/docs/field-report.md">Read the field report →</a>
-          </div>
+        <h2 id="results">Real apps on Arm64, with help from Portwright</h2>
+        <p>What the people behind these apps said about the Arm64 work</p>
+        <div class="quotes">
+          <figure>
+            <blockquote>The write-up on updates, signing and native modules made it quick to review, and testing on a real Arm64 runner was a great help.</blockquote>
+            <figcaption><a href="https://github.com/antares-sql/antares/pull/1121#issuecomment-8279503767">Fabio286</a>, Antares SQL</figcaption>
+          </figure>
+          <figure>
+            <blockquote>Hi Kim, thank you for actually building it, and for the clear notes on what you did and didn't test.</blockquote>
+            <figcaption><a href="https://github.com/tonhowtf/omniget/issues/78#issuecomment-8110461935">tonhowtf</a>, OmniGet</figcaption>
+          </figure>
+          <figure>
+            <blockquote>Thanks for enabling WindowTabs to run natively on Arm64.</blockquote>
+            <figcaption><a href="https://github.com/leafOfTree/WindowTabs/pull/279#issuecomment-8254724274">leafOfTree</a>, WindowTabs</figcaption>
+          </figure>
         </div>
+        <ul>
+          <li>
+            <h3><a href="https://github.com/tonhowtf/omniget/pull/588">OmniGet</a></h3>
+            <p>Video downloader</p>
+            <a class="ready" href="https://github.com/tonhowtf/omniget/releases/tag/v1.0.6">Download version 1.0.6</a>
+          </li>
+          <li>
+            <h3><a href="https://github.com/woijfwefw/Tai/pull/462">Tai</a></h3>
+            <p>Screen time tracker</p>
+            <a class="ready" href="https://github.com/woijfwefw/Tai/releases/tag/v2.13.0">Download version 2.13.0</a>
+          </li>
+          <li>
+            <h3><a href="https://github.com/rockbenben/subtitle-translator/pull/110">Subtitle Translator</a></h3>
+            <p>Translation for subtitles</p>
+            <a class="ready" href="https://github.com/rockbenben/subtitle-translator/releases/tag/v3.4.0">Download version 3.4.0</a>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ThinkInAIXYZ/deepchat/issues/2824">DeepChat</a></h3>
+            <p>AI chat app</p>
+            <a class="ready" href="https://github.com/ThinkInAIXYZ/deepchat/releases/tag/v1.2.1">Installer fixed in 1.2.1</a>
+          </li>
+          <li>
+            <h3><a href="https://github.com/kim-fung/portwright/tree/main/case-studies/github-stars-manager">GitHub Stars Manager</a></h3>
+            <p>Organizes your stars</p>
+            <a class="ready" href="https://github.com/AmintaCCCP/GithubStarsManager/releases/latest">Download the latest version</a>
+          </li>
+          <li>
+            <h3><a href="https://github.com/moneymanagerex/moneymanagerex/pull/8727">Money Manager Ex</a></h3>
+            <p>Personal finance app</p>
+            <a class="ready" href="https://github.com/moneymanagerex/moneymanagerex/releases/tag/nightly">Download the test build</a>
+          </li>
+          <li>
+            <h3><a href="https://github.com/antares-sql/antares/pull/1121">Antares SQL</a></h3>
+            <p>Database client</p>
+            <span>Added, not released yet</span>
+          </li>
+          <li>
+            <h3><a href="https://github.com/stefankueng/grepWin/pull/634">grepWin</a></h3>
+            <p>File search tool</p>
+            <span>Added, not released yet</span>
+          </li>
+          <li>
+            <h3><a href="https://github.com/CodingWonders/DISMTools/pull/425">DISMTools</a></h3>
+            <p>Windows image tool</p>
+            <span>Added, not released yet</span>
+          </li>
+          <li>
+            <h3><a href="https://github.com/DmytroVasin/DrawPen/pull/117">DrawPen</a></h3>
+            <p>Screen drawing tool</p>
+            <span>Added, not released yet</span>
+          </li>
+          <li>
+            <h3><a href="https://github.com/leafOfTree/WindowTabs/pull/279">WindowTabs</a></h3>
+            <p>Tabs for your windows</p>
+            <span>Added, not released yet</span>
+          </li>
+          <li>
+            <h3><a href="https://github.com/markrahq/markra/pull/843">Markra</a></h3>
+            <p>Markdown editor</p>
+            <span>Added, not released yet</span>
+          </li>
+        </ul>
       </section>
 
       <section class="row">

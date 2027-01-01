@@ -438,6 +438,104 @@ def _without_32_bit_branches(code):
     return "\n".join(lines)
 
 
+MULTIPLIES = re.compile(r"(?<!\w)_u?mul128(?=\s*\()")
+# What Microsoft's compiler says about these names when it builds for Arm64. Any other name can be anything.
+FOR_ARM64 = {**dict.fromkeys(("_M_X64", "_M_AMD64", "_M_IX86", "__x86_64__", "__x86_64", "__amd64__", "__i386__", "_M_ARM", "_M_ARM64EC"), 0), **dict.fromkeys(("_M_ARM64", "_WIN32", "_WIN64", "_MSC_VER"), 1)}
+
+
+def _true_for_arm64(test, known):
+    """What a preprocessor test gives for Windows Arm64: 1, 0, or 0.5 when only the project knows."""
+    test = re.sub(r"\bdefined\s*\(\s*(\w+)\s*\)|\bdefined\s+(\w+)", lambda match: match[1] or match[2], test)
+    tokens, position = re.findall(r"&&|\|\||[!()](?!=)|(?:(?!&&|\|\|)[^!()\s]|!=)+", test), 0
+
+    def one():
+        nonlocal position
+        token = tokens[position]
+        position += 1
+        if token == "!":
+            return 1 - one()
+        value = known.get(token, int(token) and 1 if token.isdecimal() else 0.5)
+        if token == "(":
+            value = either()
+            position += 1
+        # A comparison or a call, such as `_MSC_VER >= 1900`, isn't worked out.
+        while position < len(tokens) and tokens[position] not in ("&&", "||", ")"):
+            value, position = 0.5, position + 1
+            if tokens[position - 1] == "(":
+                either()
+                position += 1
+        return value
+
+    def both():
+        nonlocal position
+        value = one()
+        while position < len(tokens) and tokens[position] == "&&":
+            position += 1
+            value = min(value, one())
+        return value
+
+    def either():
+        nonlocal position
+        value = both()
+        while position < len(tokens) and tokens[position] == "||":
+            position += 1
+            value = max(value, both())
+        return value
+
+    try:
+        value = either()
+        return value if position == len(tokens) else 0.5
+    except (IndexError, RecursionError):
+        return 0.5
+
+
+def _for_arm64(code):
+    """The code without the lines that an Arm64 build leaves out. Every line keeps its length."""
+    names, known = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\b(?!\()[ \t]*(\S*)", re.M), FOR_ARM64
+    for _ in range(3):
+        kept = _compiled(code, known)
+        # A name that the file only defines for x64, such as HAS_UMUL128, says the same as a check for x64.
+        alive = [match.groups() for match in names.finditer(kept)]
+        gone = {match[1] for match in names.finditer(code)} - {name for name, value in alive if value != "0"}
+        gone = {name for name in gone if name not in dict(alive) or not re.search(rf"#[ \t]*ifn?def[ \t]+{name}\b|\bdefined\b[ \t(]*{name}\b", code)}
+        if gone <= set(known):
+            break
+        known = {**known, **dict.fromkeys(gone - set(known), 0)}
+    return kept
+
+
+def _compiled(code, known):
+    lines, branches = [], []
+    joined = re.sub(r"^[ \t]*#[ \t]*(?:el)?if(?:[^\n]*\\\r?\n)+", lambda match: re.sub(r"\\\r?\n", lambda end: " " * len(end[0]), match[0]), code, flags=re.M)
+    for line in joined.split("\n"):
+        match = re.match(r"[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b(.*)", line)
+        if match:
+            word = match[1]
+            value = 1 if word in ("else", "endif") else _true_for_arm64(match[2], known)
+            value = 1 - value if word == "ifndef" else value
+            if word.startswith("if"):
+                branches.append((value, value))
+            elif word == "endif":
+                branches[-1:] = []
+            elif branches:
+                # Only the first branch that is true counts.
+                before = branches[-1][1]
+                branches[-1] = min(value, 1 - before), max(before, value)
+        lines.append(" " * len(line) if not match and any(now == 0 for now, _ in branches) else line)
+    return "\n".join(lines)
+
+
+def _own_multiplication(code) -> set[str]:
+    """Which of the two functions this code defines itself."""
+    return {*re.findall(r"^[ \t]*#[ \t]*define[ \t]+(_u?mul128)\b", code, re.M), *re.findall(r"[\w*&>][\s*&]+(_u?mul128)\s*\([^;{}()]*\)[^;{}()=]*\{", code)}
+
+
+def _without_multiplication(code, own):
+    """Blank the calls of `_mul128` and `_umul128` that an Arm64 build leaves out, or for which the project has a function of its own."""
+    kept = _for_arm64(code)
+    return MULTIPLIES.sub(lambda match: match[0] if kept[match.start():match.end()] == match[0] and match[0] not in own else " " * len(match[0]), code)
+
+
 WINDOWS_MACROS = {"_WIN32", "_WIN64", "WIN32", "WIN64", "_MSC_VER"}
 NEUTRAL_MACRO = re.compile(r"__cplusplus|_?N?DEBUG|_?UNICODE|\w+_H(PP|XX)?_*|\w*INTEL_?GPU\w*")
 
@@ -508,15 +606,26 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
             except (ValueError, LookupError, OSError):
                 failed += 1
     source.code_files = chosen = readable
-    open_code, guarded = [], []
+    open_code, guarded, own_functions = [], [], {}
+
+    def plain(text):
+        # Comments and strings often mention these names. Keep the line numbers.
+        return NOT_CODE.sub(lambda match: match[1] or "\n" * match[0].count("\n") or " ", text)
+
+    for path in chosen:
+        if source.sizes.get(path, 0) <= 2_000_000 and "mul128" in (text := source.read(path)):
+            # A library only knows the functions in its own folder.
+            place = path.rpartition("/")[0] if THIRD_PARTY.search(path) else ""
+            own_functions.setdefault(place, set()).update(_own_multiplication(_for_arm64(plain(text))))
     for path in chosen:
         if source.sizes.get(path, 0) > 2_000_000:
             continue
         text = source.read(path)
         if not any(word in text for word in X86_WORDS) or not X86_CODE.search(text):
             continue
-        # Comments and strings often mention these names. Keep the line numbers.
-        code = NOT_CODE.sub(lambda match: match[1] or "\n" * match[0].count("\n") or " ", text)
+        code = plain(text)
+        if "mul128" in code:
+            code = _without_multiplication(code, own_functions[path.rpartition("/")[0] if THIRD_PARTY.search(path) else ""])
         code = _without_32_bit_branches(code)
         unchecked = _open_code(code)
         if unchecked and CPU_FILE.search(path.rsplit("/", 1)[-1]) and GUARDED.search(code):

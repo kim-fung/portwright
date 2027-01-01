@@ -63,6 +63,30 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual(before, {path: path.read_bytes() for path in self.root.rglob('*') if path.is_file()})
         subprocess.run(['git', 'apply', '-'], input=diff.encode(), cwd=self.root, check=True)
 
+    def test_multiplication_that_only_x64_has(self):
+        self.write('App.vcxproj', vcxproj('x64'))
+        call = 'low = _umul128(a, b, &high);\n'
+        function = 'static unsigned __int64 _umul128(unsigned __int64 a, unsigned __int64 b,\n    unsigned __int64* high)\n{\n    return a * b;\n}\n'
+        for text, found in (
+                (call, 'x86-code'), ('#ifdef _MSC_VER\n' + call + '#endif\n', 'x86-code'), ('#if defined(FAST)\n' + call + '#endif\n', 'guarded-x86-code'),
+                ('#if defined(_M_X64)\n' + call + '#endif\n', None), ('#if defined(_MSC_VER) && \\\n    defined(_M_X64)\n' + call + '#else\nlow = a * b;\n#endif\n', None),
+                ('#ifdef _M_ARM64\nlow = a * b;\n#else\n' + call + '#endif\n', None), ('#if _MSC_VER >= 1900 && !defined(_M_ARM64)\n' + call + '#endif\n', None),
+                ('#if defined(_M_X64) || defined(_M_ARM64)\n' + call + '#endif\n', 'guarded-x86-code'),
+                ('#if defined(_M_X64)\n#define HAS_UMUL 1\n#else\n#define HAS_UMUL 0\n#endif\n#if HAS_UMUL\n' + call + '#endif\n', None),
+                ('#ifdef _M_X64\n#define FAST_X64\n#endif\n#ifdef FAST_X64\n#define FAST\n#endif\n#if defined(FAST) && !defined(SLOW)\n' + call + '#endif\n', None),
+                ('#ifdef _MSC_VER\n#define FAST\n#endif\n#ifdef FAST\n' + call + '#endif\n', 'x86-code'),
+                (function + call, None), ('#ifdef _M_ARM64\n' + function + '#endif\n' + call, None), ('#define _umul128(a, b, high) multiply(a, b, high)\n' + call, None),
+                ('#ifdef _M_IX86\n' + function + '#endif\n' + call, 'x86-code'), ('extern "C" unsigned __int64 _umul128(unsigned __int64, unsigned __int64, unsigned __int64*);\n' + call, 'x86-code'),
+                ('if (_umul128(a, b, &high)) { }\n', 'x86-code'), ('low = _mul128(a, b, &high);\n' + function, 'x86-code')):
+            self.write('main.cpp', text)
+            self.assertEqual([code for code in self.codes() if 'x86' in code], [found] if found else [], text)
+        # The function can be in another file of the project, but not in a library that brings its own.
+        self.write('main.cpp', call)
+        self.write('vendor/fast/multiply.h', function)
+        self.assertIn('x86-code', self.codes())
+        self.write('src/multiply.h', function)
+        self.assertNotIn('x86-code', self.codes())
+
     # C++ with Visual Studio
 
     def test_cpp_without_arm64(self):

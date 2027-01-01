@@ -15,7 +15,7 @@
 - A build matrix that says `win32` for Windows and `darwin` for a Mac is no longer taken for a 32-bit build.
 - `suggest` says when the copy of a job that signs can run at the same time as the original.
 - `suggest` stops when the job builds with a CMake preset that is set to x64 and the project has none for Arm64. A copy of the job would have built for x64 again.
-- For a new entry in a build matrix, `suggest` says when signing depends on the values in the list, and when a failed Arm64 build can hold up the x64 release.
+- For a new entry in a build matrix, `suggest` says when signing depends on the values in the list, and when a failed Arm64 build can hold up the x64 release. It also names later jobs with a list of their own that need Arm64 too.
 - `suggest` no longer changes the settings of another Electron app in the repository, such as a template. `--app` still chooses it.
 - The warning about electron-builder 26.15.0 to 26.15.5 also appears without a lock file, when `package.json` names that exact version.
 - With Yarn 2 or later, `yarn workspace <name> publish` counts as a command that runs your `publish` script. In Yarn 1 it sends a package to npm.

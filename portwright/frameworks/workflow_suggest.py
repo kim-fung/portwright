@@ -77,6 +77,7 @@ CHECK = "kim-fung/portwright@25b80d48aa161cf9927598d4afe0d87666c3c9ed # v0.5.1"
 SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\bpdbs?\b|packages?$|\blogs?\b|\bmsi\b|nuget", re.I)
 # Tools that make a Windows app on another system.
 CROSS = re.compile(r"\bpynsist\b|mingw|\bmakensis\b|\bwine(64)?\b|pc-windows-|--platform[= ]win32|\belectron-builder\b[^\n]*\s(--win(dows)?|-w)\b|\bpackaging/win[\w./-]*", re.I)
+TELLS = re.compile(r"notif|announce|discord|slack|telegram", re.I)
 WINDOWS_SIGNS = re.compile(r"signtool\b|trusted-signing|submit-signing-request", re.I)
 ANCHOR = r"[^\s&,\[\]{}]+"
 OTHER_SERVICE = re.compile(r"^(\.?appveyor\.ya?ml|\.gitlab-ci\.ya?ml|azure-pipelines[\w.-]*\.ya?ml|\.cirrus\.ya?ml|\.circleci/config\.ya?ml|Jenkinsfile)$", re.I)
@@ -183,12 +184,16 @@ def _node_names(block):
     return {"win32", "darwin"} in names.values()
 
 
+def _list(value):
+    return value if isinstance(value, list) else []
+
+
 def _x64_preset(source, files, lines, block):
     """The CMake preset of the job that is fixed to x64, as (name, path, line number), when the project has none for Arm64."""
     code = [line for line in [*(line for _, line in _shared(lines)), *_code(block)] if line.strip()]
     if not any(re.search("preset", line, re.I) for line in code):
         return None
-    presets, pending, seen = {}, [path for path in files if re.search(r"(^|/)CMake(User)?Presets\.json$", path)], set()
+    presets, pending, seen = {}, [path for path in files if re.search(r"(^|/)CMake(User)?Presets\.json$", path) and not THIRD_PARTY.search(path)], set()
     while pending:
         path = pending.pop()
         try:
@@ -198,30 +203,31 @@ def _x64_preset(source, files, lines, block):
         seen.add(path)
         if not isinstance(content, dict):
             continue
-        pending += [posixpath.normpath(posixpath.join(posixpath.dirname(path), name)) for name in content.get("include") or [] if isinstance(name, str)]
+        pending += [posixpath.normpath(posixpath.join(posixpath.dirname(path), name)) for name in _list(content.get("include")) if isinstance(name, str)]
         for kind in ("configurePresets", "buildPresets", "packagePresets", "testPresets", "workflowPresets"):
-            for item in content.get(kind) or []:
+            for item in _list(content.get(kind)):
                 if isinstance(item, dict) and isinstance(item.get("name"), str):
                     presets[kind, item["name"]] = path, item
 
-    def chain(kind, name, known=()):
-        """The preset and everything that it takes its settings from, nearest first."""
-        if (kind, name) not in presets or (kind, name) in known:
+    def chain(kind, name, known):
+        """The preset and everything that it takes its settings from, nearest first. `known` holds those that were already there."""
+        if not isinstance(name, str) or (kind, name) not in presets or (kind, name) in known:
             return
+        known.add((kind, name))
         path, item = presets[kind, name]
         yield path, item
-        above = item.get("inherits") or []
-        for other in [above] if isinstance(above, str) else above:
-            yield from chain(kind, other, (*known, (kind, name)))
+        above = item.get("inherits")
+        for other in [above] if isinstance(above, str) else _list(above):
+            yield from chain(kind, other, known)
         if isinstance(item.get("configurePreset"), str):
             yield from chain("configurePresets", item["configurePreset"], known)
-        for step in item.get("steps") or []:
+        for step in _list(item.get("steps")):
             if isinstance(step, dict):
-                yield from chain(f"{step.get('type')}Presets", step.get("name"), (*known, (kind, name)))
+                yield from chain(f"{step.get('type')}Presets", step.get("name"), known)
 
     def processor(kind, name):
         """What the nearest setting for the processor says, and where."""
-        for path, item in chain(kind, name):
+        for path, item in chain(kind, name, set()):
             architecture, variables = item.get("architecture"), item.get("cacheVariables")
             # With `external`, CMake leaves the choice to the developer prompt.
             given = None if isinstance(architecture, dict) and architecture.get("strategy") == "external" else architecture.get("value") if isinstance(architecture, dict) else architecture
@@ -251,6 +257,18 @@ def _held_up(block, name) -> bool:
     return not re.search(r"always\(\)|(?<!!)failure\(\)|!\s*cancelled\(\)", condition) or bool(re.search(rf"\bneeds(\.|\[['\"]){re.escape(name)}(?![\w-])", condition))
 
 
+def _only_tells(lines, block, name) -> bool:
+    """True when the job only sends a message, and no other job waits for it."""
+    return bool(TELLS.search(name)) and not RELEASES.search("\n".join(block)) and not re.search(r"\bgh\s|actions/|\bnpm publish", "\n".join(block)) and not any(_waits(lines[a:b], name) for _, a, b in _blocks(lines))
+
+
+def _own_list(block) -> bool:
+    """True when the job has a list of machines or processors of its own, with x64 Windows and without Arm64 Windows."""
+    text = "\n".join(_code(block))
+    return "matrix." in _value(block, "runs-on") and not re.search(r"windows-\d+(-\w+)?-arm\b", text) \
+        and any(WORD.search("\n".join(block[a:b])) for a, b, _ in _entries(block, RUNNER))
+
+
 def _entry_risks(lines, block, name):
     """What a new entry in the build matrix can do to the release."""
     steps = []
@@ -260,7 +278,10 @@ def _entry_risks(lines, block, name):
         if SIGNS.search(step) and "matrix." in step and (WINDOWS_SIGNS.search(step) or not re.search(r"\bapple|macos|darwin|keychain|developer id|find-identity", step, re.I)):
             steps.append(f"The step `{_title(block[a:b])}` signs, and depends on the values in the list. Make sure that it runs for the new entry too, or the release can get an unsigned Arm64 app.")
             break
-    waiting = [] if _value(block, "continue-on-error") == "true" else [other for other, a, b in _blocks(lines) if other != name and _held_up(lines[a:b], name)]
+    waiting = [] if _value(block, "continue-on-error") == "true" else [other for other, a, b in _blocks(lines) if other != name and _held_up(lines[a:b], name) and not _only_tells(lines, lines[a:b], other)]
+    own = [other for other, a, b in _blocks(lines) if other != name and _waits(lines[a:b], name) and _own_list(lines[a:b])]
+    if own:
+        steps.append(f"The {'job' if len(own) == 1 else 'jobs'} {', '.join(own[:4])} {'has a list' if len(own) == 1 else 'have lists'} of {'its' if len(own) == 1 else 'their'} own with x64 Windows. Add Windows Arm64 there too, or the release can come without it.")
     if waiting:
         one = len(waiting) == 1
         steps.append(f"The {'job' if one else 'jobs'} {', '.join(waiting[:4])} {'waits' if one else 'wait'} for every build in {name}. If the Arm64 build fails, the release for x64 can be held up too, so try it on a branch first.")

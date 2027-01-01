@@ -423,6 +423,10 @@ def _asks_for_32_bit(source, files) -> str | None:
     """A command that builds for 32-bit PCs too. A list of processors in the settings file replaces that choice."""
     for path, text in _build_files(source, files, True).items():
         text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*)", line))
+        # The processor can come from the build matrix.
+        chosen = path.endswith((".yml", ".yaml")) and re.search(r"[^\n]*\s--(win(dows)?\s+--)?\$\{\{\s*matrix\.[^\n]*", text)
+        if chosen and re.search(r"\bia32\b", text):
+            return f"`{chosen[0].strip()[:90]}` in {path}"
         # A hook can compare with Arch.ia32 without asking for it.
         script = re.search(r"\.([cm]?js|ts)$", path) and _starts_builder(text)
         for command in re.split(r"[\n&|;]+", re.sub(r"[\\`^][ \t]*\n\s*", " ", text)):

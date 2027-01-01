@@ -614,6 +614,7 @@ class CheckTests(unittest.TestCase):
             (".github/workflows/a.yml", step + "run: npm run dist -- --win --ia32\n", plain, True),
             (".github/workflows/a.yml", step + "uses: samuelmeuli/action-electron-builder@v1\n        with:\n          args: --win --ia32\n", plain, True),
             (".github/workflows/a.yml", step + "run: npm run dist -- --linux --ia32\n", plain, False),
+            (".github/workflows/a.yml", step.replace("steps:", "strategy:\n      matrix:\n        arch: [x64, ia32]\n    steps:") + "run: npm run dist -- --${{ matrix.arch }}\n", plain, True),
             (".github/workflows/a.yml", step + "run: npm run dist\n      # - run: npm run dist -- --win --ia32\n", plain, False),
             ("scripts/build.js", "const { build, Arch, Platform } = require('electron-builder');\nbuild({ targets: Platform.WINDOWS.createTarget('nsis', Arch.x64, Arch.ia32) });\n", plain, True),
             ("scripts/build.js", "require('electron-builder').build({ win: [], ia32: true });\n", plain, True),

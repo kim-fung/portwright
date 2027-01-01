@@ -68,7 +68,7 @@ portwright suggest . --ci
 
 The steps after the patch list what to check by hand, such as an x64 file that the job downloads, or a job that has to collect the new file. Always [inspect](#3-build-it-then-inspect-it) the result. A build can succeed on an Arm64 machine and still produce an x64 app.
 
-This works when the job runs on a machine from GitHub and calls the build tools itself. If your build is in a shared workflow or on another service, `suggest` says that it found no job.
+This works when the job runs on a machine from GitHub and calls the build tools itself. If your build is in a shared workflow or on another service, `suggest` changes nothing. When it can tell what builds the app, it says where to add Arm64.
 
 ## 3. Build it, then inspect it
 

@@ -649,8 +649,27 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('unsigned', steps)
         for condition, held in (('always()', False), ('failure()', False), ("always() && needs.build.result == 'success'", True), ("github.ref_type == 'tag'", True)):
             with self.subTest(condition=condition):
-                steps = ' '.join(self.added(text + f'  notify:\n    needs:\n      [\n        build,\n      ]\n    if: {condition}\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./tell.sh\n')[1])
-                self.assertEqual('The job notify waits for every build in build' in steps, held)
+                steps = ' '.join(self.added(text + f'  finish:\n    needs:\n      [\n        build,\n      ]\n    if: {condition}\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./tell.sh\n')[1])
+                self.assertEqual('The job finish waits for every build in build' in steps, held)
+
+    def test_a_job_that_only_tells_people_holds_nothing_up(self):
+        job = '  {}:\n    needs: {}\n    runs-on: ubuntu-latest\n    steps:\n      - run: {}\n'
+        for jobs, held in ((job.format('notify-discord', 'build', 'curl x'), False), (job.format('notify', 'build', 'gh release edit v1 --draft=false'), True),
+                           (job.format('notify', 'build', 'curl x') + job.format('publish', 'notify', 'gh release create v1'), True)):
+            with self.subTest(jobs=jobs):
+                self.assertEqual('waits for every build' in ' '.join(self.added(MATRIX + jobs)[1]), held)
+
+    def test_a_later_job_with_its_own_list(self):
+        later = MATRIX[MATRIX.index('  build:'):].replace('  build:', '  package:\n    needs: build', 1)
+        self.assertIn('package has a list of its own with x64 Windows', ' '.join(self.added(MATRIX + later)[1]))
+        self.assertNotIn('of its own with x64', ' '.join(self.added(MATRIX)[1]))
+
+    def test_odd_cmake_presets_are_read_quickly(self):
+        pairs = [{'name': f'{side}{number}', 'inherits': [f'a{number + 1}', f'b{number + 1}']} for number in range(40) for side in 'ab']
+        for presets in ({'configurePresets': [{'name': 'win', 'inherits': ['a0', 'b0']}, *pairs]}, {'configurePresets': 5, 'include': 5}, {'configurePresets': [{'name': 'win', 'inherits': [['b']], 'configurePreset': 'win'}]}):
+            with self.subTest(presets=str(presets)[:60]):
+                self.write('CMakePresets.json', json.dumps(presets))
+                self.assertTrue(self.added(self.steps_job('run: cmake --preset win'))[0])
 
     def test_node_names_for_windows_say_nothing_about_the_processor(self):
         text = ('jobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - os: macos-15\n            node_platform: darwin\n'

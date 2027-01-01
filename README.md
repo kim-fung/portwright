@@ -141,6 +141,8 @@ None of them runs your code or changes your files. For a public repository, `che
 - **Preview:** worth a try, but we haven't tested it enough. Expect to fix something yourself.
 - **Recognized only:** Portwright sees which tool builds the app, but doesn't read its build files. It still checks the code and the scripts.
 
+[When does something leave preview?](docs/leaving-preview.md)
+
 `inspect` works on built apps in any language, once they're installed or unpacked. [See what each check covers](docs/quickstart.md#coverage).
 
 ## Does it get it right?

@@ -96,7 +96,7 @@ A new file in your release can confuse updaters, package managers and scripts th
 
 ## Coverage
 
-**Supported** means that it does what this table says, or tells you why it can't. It can still be wrong. **Preview** means that we haven't tested it enough. Build jobs for GitHub Actions are in preview for every kind of app.
+**Supported** means that it does what this table says, or tells you why it can't. It can still be wrong. **Preview** means that we haven't tested it enough. Build jobs for GitHub Actions are in preview for every kind of app. [See when something leaves preview](leaving-preview.md).
 
 | Your app | What `check` reads | What `suggest` changes |
 | --- | --- | --- |

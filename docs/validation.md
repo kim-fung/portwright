@@ -4,7 +4,7 @@ In our latest test, `check` named the right kind of change for **85 of 99 apps**
 
 Many of these apps are easy. A simple rule of thumb gets 78, and that gap could be luck too: if a download has "arm64" in its name, the app already ships, and otherwise it needs a build target. So treat the main answer as a good first guess. The files and lines in the report show why, and you can check them.
 
-We test in rounds, always with new apps, and we publish every miss.
+We test in rounds, always with new apps, and we publish every miss. The next tests also decide [what leaves preview](leaving-preview.md).
 
 | Test | Apps | New version | Version before | Rule of thumb |
 | --- | --- | --- | --- | --- |

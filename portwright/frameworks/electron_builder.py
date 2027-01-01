@@ -430,7 +430,7 @@ def _asks_for_32_bit(source, files) -> str | None:
         # A hook can compare with Arch.ia32 without asking for it.
         script = re.search(r"\.([cm]?js|ts)$", path) and _starts_builder(text)
         for command in re.split(r"[\n&|;]+", re.sub(r"[\\`^][ \t]*\n\s*", " ", text)):
-            asked = re.search(r"(?<![\w-])--ia32\b", command) or script and re.search(r"(?<!=)(?<!= )(?<!case )\bArch\.ia32\b(?!\s*[=:])|\bia32[\"']?\s*:\s*true\b", command)
+            asked = re.search(r"(?<![\w-])--ia32\b", command) or script and re.search(r"(?<!=)(?<!= )(?<!case )\bArch(?:\.|\[[\"'])ia32\b(?![\"']?\]?\s*[=:])|\bia32[\"']?\s*:\s*true\b", command)
             if asked and (not re.search(r"(?<![\w-])(--(mac(os)?|linux)|-[ml]+)\b", command) or re.search(r"(?<![\w-])--win(dows)?\b", command)):
                 return f"`{command.strip()[:90]}` in {path}"
     return None
@@ -613,7 +613,7 @@ def _other_kinds(commands, candidates, chosen) -> str | None:
 def _kind_elsewhere(source, files, named) -> str | None:
     """Where the build chooses the kind of package by itself. `named` says that the settings file names one, which only an option for this setting replaces."""
     override = re.compile(r"(?<![\w-])(?:-c|--config)\.win\.target\b")
-    kind = re.compile(r"""(?<![\w-])(?:--win(?:dows)?|-w)[= ]+["']?(?!nsis\b)(?:appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|nsis-web)(?![\w-])""")
+    kind = re.compile(r"""(?<![\w-])(?:--win(?:dows)?|-w)["']?[=, ]+["']?(?!nsis\b)(?:appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|nsis-web)(?![\w-])""")
     for path, text in _build_files(source, files, True).items():
         text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*)", line))
         if not named and re.search(r"\.([cm]?js|ts|py)$", path) and _starts_builder(text):
@@ -638,7 +638,9 @@ def _another_app(source, files, report, path) -> str | None:
 def _shared_native(before, report) -> str | None:
     """With npmRebuild off, one build gives both processors the same copy of a native package."""
     native = [name for item in report["technologies"] if item["id"] == "electron" for name in item["native"] if name in KNOWN_NATIVE]
-    if native and re.search(r"""^[^#/]*\bnpmRebuild["']?\s*:\s*false\b""", before, re.M):
+    # A hook can rebuild the packages instead, and `extraMetadata` is about the package.json of the app.
+    settings = re.sub(r"/\*.*?\*/|\bextraMetadata[\"']?\s*:\s*\{[^{}]*\}", "", before, flags=re.S)
+    if native and re.search(r"""^[^#/]*\bnpmRebuild["']?\s*:\s*false\b""", settings, re.M) and not re.search(r"\bbefore(Pack|Build)[\"']?\s*[:(]", settings):
         return (f"`npmRebuild` is off, so electron-builder doesn't prepare native packages such as {native[0]} for each processor. The Arm64 app can then get x64 files. "
                 "Turn it on, or build the Arm64 version in its own job on a Windows Arm64 machine.")
     return None

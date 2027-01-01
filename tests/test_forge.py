@@ -208,6 +208,16 @@ class ForgeTests(unittest.TestCase):
         self.write("electron-builder.yml", "win:\n  target:\n    - nsis\n")
         self.assertEqual(suggest(str(self.root))["path"], "electron-builder.yml")
 
+    def test_another_tool_reads_the_build_entry(self):
+        from portwright.frameworks.electron_forge import uses_forge
+        from portwright.sources import LocalSource
+        for packages, scripts, expected in (({'@electron-forge/cli': '8'}, {'make': 'electron-forge make'}, True), ({'@electron-forge/cli': '8', 'electron-builder': '26'}, {}, False),
+                                            ({'@electron-forge/cli': '8'}, {'dist': 'npx electron-builder --win'}, False)):
+            with self.subTest(packages=packages, scripts=scripts):
+                self.write('package.json', json.dumps({'name': 'app', 'build': {'publish': 'never'}, 'scripts': scripts, 'devDependencies': packages}))
+                source = LocalSource(self.root)
+                self.assertEqual(uses_forge(source, source.files), expected)
+
     def test_check_says_how_forge_builds(self):
         self.assertIn("Electron Forge builds for the processor it runs on", render_check(check(str(self.root))))
 

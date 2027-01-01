@@ -18,15 +18,12 @@ def uses_forge(source, files) -> bool:
     """True when Electron Forge makes the Windows app. A project can also have electron-builder settings, and then those come first."""
     if any(BUILDER_CONFIG.search(path) and windows_block(path, source.read(path)) for path in files):
         return False
-    forge = any(FORGE_CONFIG.search(path) for path in files)
-    for path in files:
-        if path.rsplit("/", 1)[-1] != "package.json":
-            continue
-        manifest = _manifest(source, path)
-        if isinstance(manifest.get("build"), dict):
-            return False
-        forge = forge or "@electron-forge/cli" in {**manifest.get("devDependencies", {}), **manifest.get("dependencies", {})}
-    return forge
+    manifests = [_manifest(source, path) for path in files if path.rsplit("/", 1)[-1] == "package.json"]
+    packages = {name for manifest in manifests for name in (*manifest.get("devDependencies", {}), *manifest.get("dependencies", {}))}
+    forge = any(FORGE_CONFIG.search(path) for path in files) or "@electron-forge/cli" in packages
+    # Other tools read the `build` entry of a package.json too.
+    builder = "electron-builder" in packages or not forge or any("electron-builder" in str(manifest.get("scripts")) for manifest in manifests)
+    return forge and not (builder and any(isinstance(manifest.get("build"), dict) for manifest in manifests))
 
 
 def _code(text: str) -> str:

@@ -559,7 +559,7 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn("ignores the architectures", " ".join(suggest(str(self.root))["steps"]))
 
     def test_suggest_warns_when_native_packages_are_not_prepared(self):
-        for native, setting, warns in ((True, "npmRebuild: false", True), (True, "npmRebuild: true", False), (True, "# npmRebuild: false", False), (False, "npmRebuild: false", False)):
+        for native, setting, warns in ((True, "npmRebuild: false", True), (True, "npmRebuild: true", False), (True, "# npmRebuild: false", False), (True, "extraMetadata: { npmRebuild: false }", False), (True, "npmRebuild: false\nbeforePack: ./rebuild.js", False), (False, "npmRebuild: false", False)):
             with self.subTest(native=native, setting=setting):
                 self.write("package.json", manifest(**({"dependencies": {"better-sqlite3": "12.0.0"}} if native else {})))
                 self.write("electron-builder.yml", f"{setting}\nwin:\n  target:\n    - nsis\n")
@@ -618,6 +618,7 @@ class CheckTests(unittest.TestCase):
             (".github/workflows/a.yml", step + "run: npm run dist\n      # - run: npm run dist -- --win --ia32\n", plain, False),
             ("scripts/build.js", "const { build, Arch, Platform } = require('electron-builder');\nbuild({ targets: Platform.WINDOWS.createTarget('nsis', Arch.x64, Arch.ia32) });\n", plain, True),
             ("scripts/build.js", "require('electron-builder').build({ win: [], ia32: true });\n", plain, True),
+            ("scripts/build.js", "const { build, Arch, Platform } = require('electron-builder');\nbuild({ targets: Platform.WINDOWS.createTarget('nsis', Arch['x64'], Arch['ia32']) });\n", plain, True),
             ("scripts/hook.js", "const { Arch } = require('electron-builder');\nexports.default = (context) => { if (context.arch === Arch.ia32) return; exec('sign'); };\n", plain, False),
             ("scripts/build.cmd", "npx electron-builder --win --ia32\n", {"win": {"target": ["nsis", {"target": "portable", "arch": ["x64", "ia32"]}]}}, True),
         ):
@@ -652,7 +653,7 @@ class CheckTests(unittest.TestCase):
         bare, named = "win:\n  icon: a.ico\n", "win:\n  target:\n    - nsis\n"
         for path, text, settings, stops in (
             (".github/workflows/a.yml", "npm run dist -- --win portable", bare, True), (".github/workflows/a.yml", "npm run dist -- --win portable", named, False),
-            ("Makefile", "npm run dist -- -w msi", bare, True), (".github/workflows/a.yml", "npm run dist -- --win --x64", bare, False),
+            (".github/workflows/a.yml", "npm run dist -- '--win' 'portable'", bare, True), ("Makefile", "npm run dist -- -w msi", bare, True), (".github/workflows/a.yml", "npm run dist -- --win --x64", bare, False),
             (".github/workflows/a.yml", "npm run dist -- -c.win.target=portable", bare, True), (".github/workflows/a.yml", "npm run dist -- -c.win.target=portable", named, True),
             ("scripts/release.js", "require('electron-builder').build({ win: ['portable'] });", bare, True),
         ):

@@ -58,6 +58,13 @@ def _only_x64_files(source, files) -> list[dict]:
     return [where for folder in found.values() if "arm64" not in folder for where in folder["x64"]]
 
 
+def _leaves_out_windows(text) -> bool:
+    """Whether the build condition at the top of a Go file is only for other systems."""
+    tag = re.search(r"^//go:build\s+([^\n\r]+)", text, re.M)
+    words = set(re.findall(r"!?\w+", tag[1])) if tag else set()
+    return "!windows" in words or bool(words & {"darwin", "linux", "freebsd", "android", "ios", "unix"}) and "windows" not in words
+
+
 def _releaser(source, files):
     """The settings of GoReleaser that leave out Windows Arm64."""
     return next((path for path in files if re.search(r"(^|/)\.?goreleaser[^/]*\.ya?ml$", path) and not THIRD_PARTY.search(path)
@@ -153,7 +160,7 @@ def assess(source, files, repository_name=""):
                                 [at(main, source.read(main), "package main")], "target"))
     native = [path for path in files if path.endswith(".go") and not path.endswith("_test.go") and not THIRD_PARTY.search(path) and not re.search(r"_(linux|darwin|freebsd|android|ios|unix)\.go$", path)]
     native = [path for path in native if not source.remote or path in getattr(source, "cache", {})][:3000]
-    c_files = [at(path, text, match[0].strip()) for path in native if (match := C_CODE.search(text := source.read(path)))]
+    c_files = [at(path, text, match[0].strip()) for path in native if (match := C_CODE.search(text := source.read(path))) and not _leaves_out_windows(text)]
     module_text = {path: source.read(path) for path in modules[:20]}
     c_files += [at(path, text, "mattn/go-sqlite3 ") for path, text in module_text.items() if "mattn/go-sqlite3 " in text]
     findings += _bundled(source, modules, main)

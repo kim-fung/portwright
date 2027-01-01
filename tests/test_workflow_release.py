@@ -339,6 +339,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('          host: windows_arm64', added)
         self.assertIn('Use a newer version for Arm64.', self.result(text.replace('VERSION', '${{ env.QT }}').replace('jobs:', 'env:\n  QT: 6.5.3\njobs:'))[2])
         self.assertNotIn('which has no files', self.result(text.replace('VERSION', '6.8.*'))[2])
+        self.assertIn("Qt's own files for Windows Arm64 are only for Visual Studio", self.result(text.replace('VERSION', '6.8.1\n          arch: win64_mingw'))[2])
+        self.assertNotIn('only for Visual Studio', self.result(text.replace('VERSION', '6.8.1\n          arch: win64_msvc2022_64'))[2])
+
+    def test_old_node(self):
+        text = BUILD.replace('      - run: cmake --build build\n', '      - uses: actions/setup-node@v4\n        with:\n          node-version: VERSION\n      - run: cmake --build build\n')
+        for version, old in (('18', True), ("'18.x'", True), ('v16.20.0', True), ('20', False), ('lts/*', False), ('${{ matrix.node }}', False)):
+            self.assertEqual('which has no files for Windows Arm64. Those start at version 20' in self.result(text.replace('VERSION', version))[2], old, version)
 
     def test_processors_from_a_list_that_something_else_makes(self):
         text = BUILD.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    strategy:\n      matrix:\n        arch: ${{ fromJSON(inputs.archs) }}\n').replace('- run: 7z', "- if: matrix.arch == 'x64'\n        run: 7z")

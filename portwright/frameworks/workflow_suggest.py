@@ -62,6 +62,7 @@ TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at 
          ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8."), ("aqt ", "Qt has Windows Arm64 builds from version 6.8. Use `windows_arm64` as the host for aqt."),
          ("gvsbuild", "gvsbuild can't build GTK for Arm64. MSYS2 has GTK for it, in its CLANGARM64 packages."))
 QT = (6, 8)
+NODE = 20
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # A step that should run once for the whole release. On a second machine it would do the same thing again.
 ONCE = re.compile(r"publish|deploy|announce|notif|sentry|\bonce\b|\b(make|create|draft|new)[-_ ]+(a )?release|release[-_ ]?notes|\bupload(?!-artifact|\w* \w*\s*artifact)", re.I)
@@ -466,7 +467,31 @@ def _old_qt(lines, block):
         if number and (int(number[1]), int(number[2])) < QT:
             return (f"The job installs Qt {given}, which has no files for Windows Arm64. Those start at Qt {QT[0]}.{QT[1]}. "
                     + ("Moving from Qt 5 to Qt 6 can need changes in the code, so find out first if the app builds with Qt 6." if number[1] == "5" else "Use a newer version for Arm64."))
+        mingw = next((match[0] for line in step if (match := re.search(r"\bwin64_(llvm_)?mingw\b", line))), None)
+        if mingw:
+            return (f"The job installs Qt for MinGW (`{mingw}`). Qt's own files for Windows Arm64 are only for Visual Studio. "
+                    "Use `win64_msvc2022_arm64` and build with Visual Studio, or take Qt from MSYS2's CLANGARM64 packages.")
     return None
+
+
+def _old_node(block):
+    """What to do when the job installs a version of Node.js that has no files for Windows Arm64."""
+    for first, last in _steps(block):
+        step = _code(block[first:last])
+        number = re.match(r"v?(\d+)(?![\w-])", _plain(_value(step, "node-version"))) if any("actions/setup-node@" in line for line in step) else None
+        if number and int(number[1]) < NODE:
+            return [f"The job installs Node.js {number[1]}, which has no files for Windows Arm64. Those start at version {NODE}. Use a newer one for Arm64."]
+    return []
+
+
+def _c_compiler(block, report):
+    """What to do when a Go app contains C code, and the job brings no compiler for it."""
+    text = "\n".join(_code(block))
+    found = next((item for item in report["findings"] if item["code"] == "cgo"), None)
+    if not found or re.search(r"CGO_ENABLED\W{1,4}0\b|llvm-mingw|clangarm64|\bzig\b", text, re.I):
+        return []
+    return [f"Go needs a C compiler for Windows Arm64 here, because of {found['evidence'][0]['path']}. GCC on GitHub's Windows machines only makes x64 programs. "
+            "Install llvm-mingw in the Arm64 build, and set `CC` to its `aarch64-w64-mingw32-clang`."]
 
 
 def _toolset(source, files, block, how):
@@ -920,7 +945,7 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
     elif unchanged:
         steps.insert(0, "Make the change that `suggest` gives without --ci first. This job builds the project as it is, so on its own it may give you an x64 app.")
     steps[:0] = first_steps(report["findings"], "Otherwise the build stops on them.")
-    steps += _python(new if how == "job" else block, how) + _toolset(source, files, block, how)
+    steps += _python(new if how == "job" else block, how) + (_old_node(block) if how != "entry" else []) + _c_compiler(block, report) + _toolset(source, files, block, how)
     old_qt = _old_qt(lines, new if how == "job" else block)
     steps[:0] = [old_qt] if old_qt else []
     steps += [note for tool, note in TOOLS if any(tool in line for line in _code(new if how == "job" else block)) and not (old_qt and note.startswith("Qt"))]

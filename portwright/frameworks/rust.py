@@ -10,8 +10,9 @@ INTEL = re.compile(r"x86_64-pc-windows-(msvc|gnu)", re.I)
 CHECKED = "25 December 2026"
 CHECKS = re.compile(r"\bcargo (\+\S+ )?(check|clippy|doc)\b")
 BUILDS = re.compile(r"\b(build|rustc|tauri|bundle|package|wix|dist|publish|xwin|zigbuild|cross|make|just|xtask|run)\b(?!s?[-_]?\w*:)", re.I)
-# The first version with a ready-made library for Windows Arm64. Read from their releases on the date above.
-CRATES = {"ring": ("0.17", "does not build for Windows Arm64"), "v8": ("145", "has no ready-made library for Windows Arm64")}
+# The first version that works for Windows Arm64. Read from the crates themselves.
+CRATES = {"ring": ("0.17", "does not build for Windows Arm64"), "v8": ("145", "has no ready-made library for Windows Arm64"), "winapi": ("0.3", "does not compile for Windows Arm64"),
+          "generator": ("0.8.9", "has no code for Windows Arm64"), "sherpa-onnx-sys": ("1.13.6", "has no ready-made library for Windows Arm64")}
 
 
 def _only_checks(source, where):
@@ -44,6 +45,12 @@ def _table(value, *names):
 def _list(value, *names):
     value = _table(value, *names)
     return value if isinstance(value, list) else []
+
+
+def _brought_by(text, name, version) -> list[str]:
+    """The packages in a Cargo.lock that use this version of a crate."""
+    blocks = [block for block in re.split(r"^\[\[package\]\]\s*$", text, flags=re.M) if re.search(rf'^ "{re.escape(name)}( {re.escape(version)}[^"]*)?",?\s*$', block, re.M)]
+    return [match[1] for block in blocks if (match := re.search(r'^name = "([^"]+)"', block, re.M))]
 
 
 def _only_x64_flags(source, files, main):
@@ -132,16 +139,21 @@ def assess(source, files, repository_name=""):
                                 intel[:4] or [at(main, source.read(main), "[package]")], "target"))
     for path in (path for path in files if path.rsplit("/", 1)[-1] == "Cargo.lock" and not THIRD_PARTY.search(path)):
         text = source.read(path)
-        for match in re.finditer(r'name = "(ring|v8|glslopt|openssl-sys)"\r?\nversion = "([^"]+)"', text):
+        for match in re.finditer(r'name = "(ring|v8|winapi|generator|sherpa-onnx-sys|glslopt|openssl-sys)"\r?\nversion = "([^"]+)"', text):
             where = [at(path, text, match[0].splitlines()[0])]
             first, problem = CRATES.get(match[1], ("0", ""))
             if match[1] == "glslopt":
                 # Only build scripts use it, so it is compiled for the PC that runs the build.
                 findings.append(finding("build-on-x64", "review", f"glslopt {match[2]} does not compile on Windows Arm64",
                                         f"Checked {CHECKED}, when 0.1.14 was the newest version. It only runs during the build, so build the Arm64 app on an x64 PC with --target aarch64-pc-windows-msvc.", where, "dependency"))
-            elif [int(part) for part in re.findall(r"\d+", match[2])[:2]] < [int(part) for part in first.split(".")]:
+            elif [int(part) for part in re.findall(r"\d+", match[2])[:max(2, first.count(".") + 1)]] < [int(part) for part in first.split(".")]:
+                users = _brought_by(text, match[1], match[2])
+                if users == ["loom"]:
+                    # Cargo lists it for tests of other crates, and doesn't build it for the app.
+                    continue
                 findings.append(finding("package-too-old", "review" if targets else "action", f"{match[1]} {match[2]} {problem}",
-                                        f"Update the crates that use it so they need {match[1]} {first} or later.", where, "dependency"))
+                                        f"Update {', '.join(users[:3]) or 'the crates that use it'} so that {match[1]} {first} or later is used"
+                                        + (", or remove it if the app doesn't need it." if match[1] == "winapi" else "."), where, "dependency"))
             elif match[1] == "openssl-sys":
                 findings.append(finding("native-crate", "review", "openssl-sys may need an Arm64 OpenSSL", "Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.", where, "dependency"))
     flags = _only_x64_flags(source, files, main)

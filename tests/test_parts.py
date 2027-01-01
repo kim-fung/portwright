@@ -300,6 +300,15 @@ class PartTests(Base):
             report = self.public()
             self.assertEqual((report['route'], {'package-too-old', 'package-without-arm64'} & set(self.levels(report))), (route, {code} - {None}), (name, version))
 
+        lock = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [\n "{}",\n]\n\n[[package]]\nname = "{}"\nversion = "{}"\n'
+        for user, needs, name, version, found in (('term', 'winapi 0.2.8', 'winapi', '0.2.8', True), ('winreg', 'winapi', 'winapi', '0.3.9', False), ('kiddo', 'generator', 'generator', '0.8.8', True),
+                                                  ('kiddo', 'generator', 'generator', '0.8.10', False), ('loom', 'generator', 'generator', '0.8.5', False),
+                                                  ('sherpa-onnx', 'sherpa-onnx-sys', 'sherpa-onnx-sys', '1.13.4', True), ('sherpa-onnx', 'sherpa-onnx-sys', 'sherpa-onnx-sys', '2.0.0', False)):
+            self.write('Cargo.lock', lock.format(user, needs, name, version))
+            findings = [item for item in self.public()['findings'] if item['code'] == 'package-too-old']
+            self.assertEqual([f'Update {user} so that' in item['fix'] for item in findings], [True] * found, (name, version))
+
+        self.write('Cargo.lock', '[[package]]\nname = "glslopt"\nversion = "0.1.14"\n')
         # Only build scripts use this one, so an x64 PC can still build the Arm64 app.
         self.assertEqual(self.parts(self.public(), 'build-on-x64'), [('review', 'glslopt 0.1.14 does not compile on Windows Arm64')])
 

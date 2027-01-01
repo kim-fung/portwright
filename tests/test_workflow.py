@@ -118,6 +118,19 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(result['support'], support)
             self.assertEqual('(preview, not applied)' in render_suggestion(result), support == 'preview')
 
+    def test_go_with_c_code_needs_a_compiler(self):
+        for name in ('CMakeLists.txt', 'main.c'):
+            (self.root / name).unlink()
+        self.write('go.mod', 'module example.com/app\n\ngo 1.26\n')
+        job = JOB.replace('cmake -B build -A x64', 'go build -o build/Release/app.exe .')
+        self.write('main.go', 'package main\n\nimport "C"\n\nfunc main() {}\n')
+        steps = ' '.join(self.added(job)[1])
+        self.assertIn('Go needs a C compiler for Windows Arm64 here, because of main.go', steps)
+        self.assertNotIn('needs a C compiler', ' '.join(self.added(job.replace('      - run: go build', '      - run: ./get-llvm-mingw.ps1\n      - run: go build'))[1]))
+        self.write('main.go', 'package main\n\nfunc main() {}\n')
+        self.write('media_mac.go', '//go:build darwin && !ios\n\npackage main\n\nimport "C"\n')
+        self.assertNotIn('needs a C compiler', ' '.join(self.added(job)[1]))
+
     def test_line_endings_stay(self):
         self.write('.github/workflows/build.yml', JOB.replace('\n', '\r\n'))
         self.assertIn('runs-on: windows-11-arm', suggest(str(self.root))['diff'])

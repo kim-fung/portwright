@@ -15,6 +15,8 @@
 - `suggest` reads an `electron-builder.yml` whose list items start right below `target:`. It says when the installer already has Arm64, and stops when electron-builder packs an app folder that is ready, because both installers would then hold the same app.
 - `check` says when package.json has Arm64 scripts that no workflow runs. It no longer takes a Tauri app for an Electron app because of an old `electron` package.
 - `check` no longer stops with an error on a very long `vcpkg install` line.
+- `check` names three more Rust crates that stop an Arm64 build in old versions: `winapi`, `generator` and `sherpa-onnx-sys`. It also says which crate brings them in.
+- `suggest` says when a job needs a C compiler for Go, installs Node.js older than version 20, or uses Qt for MinGW. None of these work for Windows Arm64 as they are.
 - New guide: [Release your first Arm64 version](docs/release-arm64.md).
 - **Clearer labels.** `check` and `suggest` now have labels of their own, and `suggest` says when its change is in preview. That is true for every build job in GitHub Actions. C++ apps with qmake, Meson, Make and similar tools are now called "recognized only", because Portwright doesn't read those build files. In `--json`, their `support` is `recognized`. [When does something leave preview?](docs/leaving-preview.md)
 - Every package listed without Arm64 files was checked again on 1 January 2027. SharpSevenZip has them from version 2.0.137 on. For ppy.SDL2-CS and the npm package `gl`, `check` names the test versions that have them.

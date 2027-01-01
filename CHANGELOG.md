@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Your x64 release stays safe.** When `suggest` adds an Arm64 build to a workflow that makes a release, a failed or very slow Arm64 build no longer stops that release. The release job also waits for the Arm64 files when their names show that they can't replace an x64 file. Otherwise `suggest` says what is left to do.
+- **Steps and names for both.** In a list of builds, `suggest` lets steps for the Windows machine run on the Arm64 machine too, and gives the Arm64 artifact its own name.
+- **No lost updates in Tauri apps.** Builds that write `latest.json` at the same moment can lose entries, so `suggest` runs them one after the other. `check` says when a script of your own writes that file without Arm64.
+- `check` finds updaters and install scripts that have no choice for Arm64, not only in Electron apps.
+- `check` and `suggest` notice when Cargo builds the C++ runtime only into the x64 app. Without it, the Arm64 app doesn't start on every PC.
+- `check` finds Go files that are only for x64 Windows. `suggest` removes the GoReleaser rule that leaves out Windows Arm64.
+- `suggest` says when a job installs a version of Qt without files for Windows Arm64, and sets `host` for `install-qt-action`.
+- `suggest` prefers a job for 64-bit Windows to one for 32-bit, and keeps the empty lines between steps.
+- For Electron apps, `suggest` no longer takes a `build` entry for electron-builder settings when only Electron Forge builds the app. It reads `npmRebuild`, `--win portable` and `Arch['ia32']` more exactly.
+- New guide: [Release your first Arm64 version](docs/release-arm64.md).
+
 ## 0.12.0
 
 - **No more dropped 32-bit versions.** `suggest` stops when your build also asks for a 32-bit version that the NSIS target in your settings doesn't list. Adding Arm64 there could have dropped that version.

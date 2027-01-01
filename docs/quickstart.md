@@ -58,7 +58,9 @@ For C++ projects with Visual Studio, read the steps after the patch. They tell y
 
 ### Let GitHub build it for you
 
-For CMake, Flutter, Rust, Go and Python apps, the processor is usually set in the build command. So `suggest` changes the GitHub Actions job that builds your Windows app: it adds a copy that builds for Arm64 on GitHub's `windows-11-arm` machine. If the job already builds a list of versions, it adds one for Arm64. Your other jobs stay as they are.
+For CMake, Flutter, Rust, Go and Python apps, the processor is usually set in the build command. So `suggest` changes the GitHub Actions job that builds your Windows app: it adds a copy that builds for Arm64 on GitHub's `windows-11-arm` machine. If the job already builds a list of versions, it adds one for Arm64. Your other jobs stay as they are, except for a release job that has to wait for the new build.
+
+If your workflow makes a release, the change also keeps your x64 version safe: a failed or very slow Arm64 build doesn't stop the release.
 
 For .NET and Visual Studio projects, `suggest` changes the project first. Add `--ci` to get the build job as well:
 
@@ -86,6 +88,10 @@ No Arm PC? The [install and start test](start-test.md) starts the app on GitHub'
 
 Start the app on a Windows on Arm PC and use its main features. In Task Manager's **Details** tab, add the **Architecture** column. It should show Arm64. Then test an update from an older version, if your app has them.
 
+## 5. Release it
+
+A new file in your release can confuse updaters, package managers and scripts that expect only one. [Release your first Arm64 version](release-arm64.md) shows what to look for, and how to keep the x64 release safe.
+
 ## Coverage
 
 | Your app | What `check` reads | What `suggest` changes |
@@ -95,17 +101,17 @@ Start the app on a Windows on Arm PC and use its main features. In Task Manager'
 | **.NET Framework** | The same, plus the settings that decide if Windows runs the app natively, and whether the solution builds the app that way | Turns on the native Arm64 setting, or edits the app's manifest |
 | **Electron** | Build targets, GitHub Actions, lockfiles, native packages, updaters | Adds Arm64 to electron-builder NSIS settings in JSON, JSON5, YAML, JavaScript and TypeScript files. It never runs a file, so it stops when the Windows settings are worked out by code. For Electron Forge, adds an Arm64 build in GitHub Actions |
 | **Flutter** (preview) | Build jobs, the Flutter version, and whether each Windows plugin has Arm64 files | Copies the build job in GitHub Actions, and sets up a Flutter version that builds for Arm64 |
-| **Rust and Tauri** (preview) | Cargo files, release targets, a few crates known to matter | Copies the build job in GitHub Actions |
+| **Rust and Tauri** (preview) | Cargo files and settings, release targets, Tauri's list of updates, a few crates known to matter | Copies the build job in GitHub Actions, and Cargo's setting for the C++ runtime |
 | **C++ with CMake** (preview) | Presets, build scripts, compiler flags, x86-only code | Copies the build job in GitHub Actions |
 | **C++ with qmake, Meson, Premake, xmake, SCons or Make** (preview) | Build scripts and x86-only code. The build files are only recognized. | Copies the build job in GitHub Actions |
 | **Python** (preview) | PyInstaller and similar scripts, or the app's start script, and packages without an Arm64 wheel, from requirement and lock files | Copies the build job in GitHub Actions |
-| **Go and Wails** (preview) | GoReleaser settings, build scripts, C code used from Go, modules that bring x64 libraries | Copies the build job in GitHub Actions |
+| **Go and Wails** (preview) | GoReleaser settings, build scripts, C code used from Go, files only for x64 Windows, modules that bring x64 libraries | Copies the build job in GitHub Actions, or removes the GoReleaser rule that leaves out Arm64 |
 
 For C++ apps, `check` also knows which vcpkg libraries can't be built for Windows Arm64.
 
 For public repositories, it opens the latest release to see if the app inside is Arm64, x64 or x86. It reads ZIP, MSIX and NuGet packages, single EXE files, Electron installers made with electron-builder, and Inno Setup and most Tauri installers with Arm64 in their name. Most other installers are not opened. The browser version can't open release files.
 
-For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, lists of downloads without Windows on Arm, drivers without an Arm64 version, installers that list x64 files by name or have rules only for x64, and Inno Setup scripts that refuse to install on Arm.
+For every app, `check` also looks for Windows binaries kept in the repository, x64 and x86 files that build scripts download, lists of downloads without Windows on Arm, drivers without an Arm64 version, installers that list x64 files by name or have rules only for x64, and Inno Setup scripts that refuse to install on Arm. It also says when the app's own updater or an install script has no choice for Arm64.
 
 When a project has no Arm64 build yet, `check` also lists the lines in its build and release scripts that name its x64 files, because an Arm64 build needs names of its own. When we tested it on new projects, 37 of 40 of these warnings were right. [See the list](release-checks.md). We tried four more warnings about releases and left them out, because they were wrong too often or never found anything.
 

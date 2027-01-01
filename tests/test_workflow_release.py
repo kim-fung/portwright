@@ -1,6 +1,7 @@
 """What keeps a new Arm64 build from holding back, replacing or spoiling the x64 release."""
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -227,6 +228,12 @@ class ReleaseTests(unittest.TestCase):
         added, _, steps = self.result('on: push\njobs:\n' + job.format('mac', 'macos-latest') + job.format('windows', 'windows-latest'))
         self.assertIn('    needs: [mac, windows]', added)
         self.assertIn('The Arm64 build now runs after the others, because', steps)
+
+    def test_the_guide_has_the_part_that_messages_point_to(self):
+        folder = Path(__file__).resolve().parents[1]
+        named = set(re.findall(r'docs/([\w-]+\.md)#([\w-]+)', (folder / 'portwright/frameworks/workflow_release.py').read_text(encoding='utf-8')))
+        self.assertEqual(named, {('release-arm64.md', 'tauri')})
+        self.assertIn('\n## Tauri\n', (folder / 'docs/release-arm64.md').read_text(encoding='utf-8'))
 
     def test_old_qt(self):
         text = BUILD.replace('      - run: cmake --build build\n', '      - uses: jurplel/install-qt-action@v4\n        with:\n          version: VERSION\n          host: windows\n      - run: cmake --build build\n')

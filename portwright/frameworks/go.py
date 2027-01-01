@@ -2,7 +2,7 @@
 
 import re
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, evidence, finding, is_comment, likeness, shipped, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, count, evidence, finding, first_steps, is_comment, likeness, shipped, simple, technology
 
 ARM = re.compile(r"GOOS=[\"']?windows\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOARCH=[\"']?arm64|GOARCH=[\"']?arm64\b(?:(?!GO(?:OS|ARCH)=|\bgo build\b).)*GOOS=[\"']?windows|(?<![a-z])windows[/_-]arm64", re.I)
 IGNORED_PAIR = re.compile(r"-\s*goos:\s*[\"']?windows[\"']?\s+goarch:\s*[\"']?arm64|-\s*goarch:\s*[\"']?arm64[\"']?\s+goos:\s*[\"']?windows", re.I)
@@ -38,6 +38,53 @@ def _builds_arm64(text):
         return False
     systems, processors = re.search(r"\bgoos:", text), re.search(r"\bgoarch:", text)
     return (not systems or bool(re.search(r"\bwindows\b", text))) and (not processors or bool(re.search(r"\barm64\b", text)))
+
+
+def _only_x64_files(source, files) -> list[dict]:
+    """Go files that are only built for x64 Windows, in folders without one for Arm64."""
+    found = {}
+    for path in files:
+        if not path.endswith(".go") or path.endswith("_test.go"):
+            continue
+        folder, _, name = path.rpartition("/")
+        tag = re.search(r"^//go:build\s+([^\n\r]+)", source.read(path), re.M)
+        words = set(re.findall(r"!?\w+", tag[1])) if tag else set()
+        # With other operators, a condition can mean anything.
+        plain = bool(tag) and not re.search(r"\|\||\(", tag[1])
+        arm = name.endswith("_windows_arm64.go") or "arm64" in words and not words & {"linux", "darwin"}
+        intel = name.endswith("_windows_amd64.go") or plain and "amd64" in words and ("windows" in words or name.endswith("_windows.go"))
+        if arm or intel:
+            found.setdefault(folder, {}).setdefault("arm64" if arm else "x64", []).append(at(path, source.read(path), tag[0].strip()) if tag else evidence(path, 1, name))
+    return [where for folder in found.values() if "arm64" not in folder for where in folder["x64"]]
+
+
+def _releaser(source, files):
+    """The settings of GoReleaser that leave out Windows Arm64."""
+    return next((path for path in files if re.search(r"(^|/)\.?goreleaser[^/]*\.ya?ml$", path) and not THIRD_PARTY.search(path)
+                 and "from_file:" not in source.read(path) and re.search(r"\bwindows\b", source.read(path)) and not _goreleaser(source.read(path))), None)
+
+
+def suggest(source, files, report):
+    """Let GoReleaser build for Windows Arm64, when one of its rules leaves that out. None when it isn't used."""
+    path = _releaser(source, files)
+    if not path or report["targets"]:
+        return None
+    before = source.read_bytes(path).decode("utf-8")
+    lines = before.splitlines(keepends=True)
+    pairs = [number for number in range(len(lines) - 1) if IGNORED_PAIR.fullmatch("".join(lines[number:number + 2]).strip())]
+    if len(pairs) != 1:
+        raise ValueError(f"GoReleaser builds every version in one job, so no workflow needs a copy. Let {path} build arm64 for Windows: see `goos`, `goarch` and `ignore` there.")
+    first, last = pairs[0], pairs[0] + 2
+    depth = len(lines[first]) - len(lines[first].lstrip())
+    beside = [line for line in (lines[first - 1], lines[last] if last < len(lines) else "") if line.lstrip().startswith("-") and len(line) - len(line.lstrip()) == depth or len(line) - len(line.lstrip()) > depth]
+    if not beside and re.match(r"\s*ignore:\s*$", lines[first - 1]):
+        first -= 1
+    after = "".join(lines[:first] + lines[last:])
+    if not _goreleaser(after):
+        raise ValueError(f"GoReleaser builds every version in one job, so no workflow needs a copy. Let {path} build arm64 for Windows: see `goos`, `goarch` and `ignore` there.")
+    return {"path": path, "edits": [(path, before, after)], "effect": "GoReleaser builds every version in one job. This removes the rule that leaves out Windows Arm64. The other builds are not changed.",
+            "steps": [*first_steps(report["findings"], "Otherwise the build stops on them."), "Run `goreleaser release --snapshot --clean`. It builds everything and publishes nothing.",
+                      "Run `portwright inspect` on the new file, then try it on a Windows on Arm PC."]}
 
 
 def _bundled(source, modules, main) -> list[dict]:
@@ -113,5 +160,9 @@ def assess(source, files, repository_name=""):
     if c_files:
         findings.append(finding("cgo", "review", f"{count(len(c_files), 'place uses', 'places use')} C code from Go",
                                 "Building it for Arm64 needs a C compiler for Windows Arm64, such as llvm-mingw, and Arm64 versions of the C libraries.", c_files, "dependency"))
+    fixed = _only_x64_files(source, native)
+    if fixed:
+        findings.append(finding("go-x64-files", "review", f"{count(len(fixed), 'Go file is', 'Go files are')} only built for x64 Windows",
+                                "Go leaves them out of an Arm64 build without a message, and what they do is then missing. Write the same for Arm64, or find out what the app does without them.", fixed, "code"))
     return technology("go", "Go (Wails)" if wails else "Go", "preview", [main, *(path for path in programs if path != main)], targets, findings,
                       app=main, desktop=wails, program=True, shell=wails, shipped=score(main)[0])

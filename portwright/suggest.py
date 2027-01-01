@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .check import check_source, choice, render_check, visible
-from .frameworks import cpp_suggest, dotnet_suggest, electron_builder, electron_forge, workflow_suggest
+from .frameworks import cpp_suggest, dotnet_suggest, electron_builder, electron_forge, go, rust, workflow_suggest
 from .sources import LocalSource
 
 
@@ -41,11 +41,17 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     if ci and report["app"]["id"] == "electron" and not electron_forge.uses_forge(source, source.checked):
         raise ValueError("Electron apps can build x64 and Arm64 in the same job. Use `suggest` without --ci.")
     maker = MAKERS.get(report["app"]["id"])
-    if (ci or not maker) and report["app"]["id"] != "electron":
+    change = go.suggest(source, source.checked, report) if report["app"]["id"] == "go" else None
+    if change:
+        pass
+    elif (ci or not maker) and report["app"]["id"] != "electron":
         # Other apps set the processor in the build command, so their build job is what has to change.
         change = workflow_suggest.suggest(source, source.checked, report, unchanged=bool(maker) and _needs_change(maker, source, report))
     else:
         change = maker(source, source.checked, report)
+    flags = rust.with_flags(source, source.checked, report["app"]["app"]) if report["app"]["id"] == "rust" else None
+    if flags:
+        change = {**change, "edits": [*change["edits"], flags], "effect": f"{change['effect']} It also copies the setting for the C++ runtime in {flags[0]} to Arm64."}
     result = {"combined_reason": None, "steps": [], **change}
     for path, before, after in result.get("edits", ()):
         if path.lower().endswith(("proj", ".manifest", ".slnx")):

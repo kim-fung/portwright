@@ -662,6 +662,11 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(jobs=jobs):
                 self.assertEqual('timeout-minutes' in ' '.join(self.added(MATRIX + jobs, ['name: app-NAME'])[0]), held)
 
+    def test_a_job_for_64_bit_comes_before_one_for_32_bit(self):
+        job = '  windows-{}:\n    runs-on: windows-2022\n    steps:\n      - uses: actions/setup-python@v6\n        with:\n          architecture: {}\n      - run: cmake --build build\n      - uses: actions/upload-artifact@v7\n        with:\n          name: app-{}\n'
+        lines, _ = self.added('jobs:\n' + job.format('32', 'x86', '32') + job.format('64', 'x64', '64'))
+        self.assertIn('          architecture: arm64', lines)
+
     def test_a_later_job_with_its_own_list(self):
         later = MATRIX[MATRIX.index('  build:'):].replace('  build:', '  package:\n    needs: build', 1)
         self.assertIn('package has a list of its own with x64 Windows', self.steps_of(MATRIX + later))

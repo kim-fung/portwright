@@ -3,7 +3,7 @@
 import re
 import tomllib
 
-from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, finding, script_lines, shipped, simple, technology
+from .common import HELPER, NOT_AN_APP, THIRD_PARTY, arm_runner_jobs, at, build_lines, choose, evidence, finding, script_lines, shipped, simple, technology
 
 ARM = re.compile(r"aarch64-pc-windows-(msvc|gnullvm)", re.I)
 INTEL = re.compile(r"x86_64-pc-windows-(msvc|gnu)", re.I)
@@ -44,6 +44,43 @@ def _table(value, *names):
 def _list(value, *names):
     value = _table(value, *names)
     return value if isinstance(value, list) else []
+
+
+def _only_x64_flags(source, files, main):
+    """The Cargo settings that build the C++ runtime into the x64 app but not into an Arm64 one, as (path, first line, line after the last), counted from 0."""
+    folder = f"{main.rpartition('/')[0]}/"
+    for path in files:
+        above = re.fullmatch(r"(.*/)?\.cargo/config(\.toml)?", path)
+        if not above or not folder.startswith(above[1] or ""):
+            continue
+        text = source.read(path)
+        # A section for every Windows counts for Arm64 too.
+        if "aarch64-pc-windows-msvc" in text or re.search(r"^\s*\[target\.[^\]\n]*(windows|cfg\()(?!-)", text, re.M):
+            continue
+        lines = text.splitlines()
+        first = next((number for number, line in enumerate(lines) if re.match(r"\s*\[target\.[\"']?x86_64-pc-windows-msvc[\"']?\]\s*(#.*)?$", line)), None)
+        if first is None:
+            continue
+        last = next((number for number in range(first + 1, len(lines)) if lines[number].lstrip().startswith("[")), len(lines))
+        kept = [number for number in range(first + 1, last) if lines[number].strip() and not lines[number].lstrip().startswith("#")]
+        flags = lines[kept[0]] if len(kept) == 1 else ""
+        if re.match(r"\s*rustflags\s*=\s*\[.*\]\s*(#.*)?$", flags) and "+crt-static" in flags and not re.search(r"target-cpu|sse|avx|x86", flags):
+            return path, first, kept[0] + 1
+    return None
+
+
+def with_flags(source, files, main):
+    """The change that gives Arm64 the Cargo settings of x64, as (path, before, after). None when nothing is missing."""
+    found = _only_x64_flags(source, files, main)
+    if not found:
+        return None
+    path, first, last = found
+    before = source.read_bytes(path).decode("utf-8")
+    lines = before.splitlines(keepends=True)
+    newline = "\r\n" if lines[first].endswith("\r\n") else "\n"
+    head, tail = "".join(lines[:last]), "".join(lines[last:])
+    section = [line.rstrip("\r\n").replace("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc") for line in lines[first:last] if not line.lstrip().startswith("#")]
+    return path, before, head + ("" if head.endswith("\n") else newline) + newline + newline.join(section) + newline + tail
 
 
 def assess(source, files, repository_name=""):
@@ -107,6 +144,11 @@ def assess(source, files, repository_name=""):
                                         f"Update the crates that use it so they need {match[1]} {first} or later.", where, "dependency"))
             elif match[1] == "openssl-sys":
                 findings.append(finding("native-crate", "review", "openssl-sys may need an Arm64 OpenSSL", "Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.", where, "dependency"))
+    flags = _only_x64_flags(source, files, main)
+    if flags:
+        findings.append(finding("x64-cargo-flags", "action", "Cargo builds the C++ runtime into the x64 app, but not into an Arm64 app",
+                                "Copy the setting to [target.aarch64-pc-windows-msvc]. Otherwise the Arm64 app doesn't start on PCs without the Visual C++ runtime.",
+                                [evidence(flags[0], flags[2], source.read(flags[0]).splitlines()[flags[2] - 1])], "setting"))
     result = technology("rust", "Tauri (Rust)" if tauri else "Rust", "preview", [main, *(path for path in programs if path != main)],
                         targets, findings, app=main, desktop=tauri, program=True, shell=tauri and not part, shipped=score(main)[0])
     result["limits"].append("Crates with C or C++ code were not checked one by one. The first Arm64 build will show them.")

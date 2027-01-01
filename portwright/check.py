@@ -6,6 +6,7 @@ import re
 from .frameworks import cpp, dotnet, electron, flutter, go, python, rust
 from .frameworks.common import bundled_finding, count, download_findings, driver_findings, driver_library_findings, finding, installer_findings, source_files, unread_manifests, updates
 from .frameworks.release import release_findings
+from .frameworks.updater import updater_findings
 from .frameworks.vcpkg import vcpkg_findings
 from .inspection import label
 from .sources import open_source, release_state, store_listing
@@ -152,7 +153,7 @@ def check_source(source) -> dict:
     if primary:
         # An app that already ships Arm64 has solved its installer somehow.
         shared = [item for item in installer_findings(source, files) if not (ships and item["code"] == "installer-x64-rules")]
-        shared += driver_findings(source, files) + driver_library_findings(source, files) + bundled_finding(source, files)
+        shared += driver_findings(source, files) + driver_library_findings(source, files) + bundled_finding(source, files) + updater_findings(source, files, name, primary["id"])
         if primary["id"] in ("msbuild", "cmake", "cpp"):
             shared += vcpkg_findings(source, files)
         if not ships and not primary["targets"]:

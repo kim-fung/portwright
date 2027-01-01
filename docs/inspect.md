@@ -56,7 +56,7 @@ Next: Set PreferNativeArm64 to true in the project and rebuild. ...
 | `has another copy` | Another architecture's copy is there too, for example `lib/x64` beside `lib/arm64`. Shown only in `--json`. |
 | `uses Windows copy` | Windows skips this copy and uses its own, for example `version.dll`. Shown only in `--json`. |
 
-Portwright follows the import tables from the app's EXE through the DLLs beside it. Windows skips a DLL built for another processor and keeps searching, so the app starts only if a matching copy is installed somewhere else. Don't rely on that: ship the right one. When the app needs the Visual C++ runtime and its files aren't included, the report says so. That doesn't fail a strict check, because your installer may install them. To also check the DLLs that an addon or plug-in needs, list it with `--require`:
+Portwright follows the import tables from the app's EXE through the DLLs beside it. Windows skips a DLL built for another processor and keeps searching, so the app starts only if a matching copy is installed somewhere else. Don't rely on that: ship the right one. When the app needs the Visual C++ runtime and its files aren't in the app's folder, the report says so. That doesn't fail a strict check, because your installer may install them. To also check the DLLs that an addon or plug-in needs, list it with `--require`:
 
 ```powershell
 portwright inspect .\dist\win-arm64-unpacked --require 'resources\addon.node' --strict

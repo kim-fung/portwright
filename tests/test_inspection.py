@@ -130,7 +130,7 @@ class InspectionTests(unittest.TestCase):
         self.write('engine.dll', imports=['MSVCP140.dll', 'vcruntime140.dll'])
         status, output, _ = self.cli('--strict')
         self.assertEqual(status, 0)
-        self.assertIn('The app needs msvcp140.dll, vcruntime140.dll from the Visual C++ runtime, and they are not included.', output)
+        self.assertIn("The app needs msvcp140.dll, vcruntime140.dll from the Visual C++ runtime, and they are not in the app's folder.", output)
         # One EXE can have its DLLs beside it.
         self.write('vcruntime140.dll')
         self.assertNotIn('The app needs', self.cli(target=self.app)[1])
@@ -143,6 +143,27 @@ class InspectionTests(unittest.TestCase):
         (self.root / 'msvcp140.dll').unlink()
         self.write(self.app.name, 'x64', imports=['msvcp140.dll'])
         self.assertNotIn('The app needs', self.cli()[1])
+
+    def test_runtime_in_another_folder(self):
+        self.write(self.app.name, imports=['vcruntime140.dll'])
+        self.write('python/vcruntime140.dll')
+        self.write('python/python.exe', imports=['vcruntime140.dll'])
+        self.assertIn('The app needs vcruntime140.dll', self.cli()[1])
+        self.assertNotIn('The app needs', self.cli('--main', 'python/python.exe')[1])
+
+    def test_runtime_of_an_msix_package(self):
+        self.write(self.app.name, imports=['vcruntime140.dll'])
+        manifest = self.root / 'AppxManifest.xml'
+        needs = '<Package><Dependencies>{}<PackageDependency MinVersion="14.0.0.0" Name="Microsoft.{}" /></Dependencies></Package>'
+        for text, missing in ((needs.format('', 'VCLibs.140.00.UWPDesktop'), False), (needs.format('<!-- Microsoft.VCLibs -->', 'WindowsAppRuntime.1.8'), True)):
+            manifest.write_text(text, 'utf-8')
+            archive = self.root.parent / f'{self.root.name}.msix'
+            self.addCleanup(archive.unlink, True)
+            with zipfile.ZipFile(archive, 'w') as package:
+                package.write(self.app, self.app.name)
+                package.write(manifest, manifest.name)
+            for target in (self.root, archive, self.app):
+                self.assertEqual('The app needs' in self.cli(target=target)[1], missing, (target, text))
 
     def test_msi(self):
         package = self.root / 'App.msi'

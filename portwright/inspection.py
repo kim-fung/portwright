@@ -38,6 +38,8 @@ EC_RUNTIME = 'vcruntime140_1.dll'
 VC_RUNTIME = re.compile(r'(vcruntime|msvcp|concrt|vccorlib|vcomp|mfc)\d+\w*\.dll')
 # The first bytes of a Linux file, and of the kinds of macOS files.
 OTHER_SYSTEMS = (b'\x7fELF', b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xca\xfe\xba\xbe')
+# The settings of an MSIX package. Windows installs the runtime for it when they ask for that.
+PACKAGE = 'appxmanifest.xml'
 MAX_MEMBER = 512 << 20
 MAX_TOTAL = 4 << 30
 NET_DOCS = 'https://devblogs.microsoft.com/visualstudio/how-to-run-net-apps-natively-on-arm64-devices/'
@@ -91,7 +93,7 @@ class _Folder:
             if name.casefold() in self.files:
                 raise ValueError(f'Ambiguous Windows path: {name!r}')
             self.files[name.casefold()] = (name, entry)
-        elif name.casefold().endswith('.exe.manifest'):
+        elif name.casefold().endswith('.exe.manifest') or PureWindowsPath(name).name.casefold() == PACKAGE:
             self.manifests[name.casefold()] = entry
 
     def open(self, key):
@@ -101,9 +103,9 @@ class _Folder:
 class _File(_Folder):
     def __init__(self, path: Path):
         self.files, self.manifests, self.skipped = {path.name.casefold(): (path.name, path)}, {}, []
-        manifest = path.with_name(path.name + '.manifest')
-        if manifest.is_file() and not manifest.is_symlink():
-            self.manifests[manifest.name.casefold()] = manifest
+        for manifest in (path.with_name(path.name + '.manifest'), path.with_name(PACKAGE)):
+            if manifest.is_file() and not manifest.is_symlink():
+                self.manifests[manifest.name.casefold()] = manifest
 
 
 class _Archive(_Folder):
@@ -115,7 +117,7 @@ class _Archive(_Folder):
         total = 0
         for info in self.archive.infolist():
             name = info.filename.replace('\\', '/')
-            if info.is_dir() or PureWindowsPath(name).suffix.lower() not in MODULES | {'.exe', '.manifest'}:
+            if info.is_dir() or PureWindowsPath(name).suffix.lower() not in MODULES | {'.exe', '.manifest'} and PureWindowsPath(name).name.casefold() != PACKAGE:
                 continue
             total += info.file_size
             if PureWindowsPath(name).anchor or '..' in name.split('/') or ':' in name:
@@ -151,12 +153,28 @@ def _container(target):
     return _File(path)
 
 
-def _missing_runtime(container, binaries, keys):
-    """Files of the Visual C++ runtime that these programs and DLLs import, and that aren't with the app."""
-    names = {PureWindowsPath(key).name for key in container.files}
+def _missing_runtime(container, binaries, main, keys):
+    """Files of the Visual C++ runtime that the app and its DLLs import, and that aren't where Windows looks for them."""
+    home = main.rpartition('/')[0]
+    for key in container.manifests:
+        folder, _, name = key.rpartition('/')
+        if name == PACKAGE and (not folder or f'{home}/'.startswith(f'{folder}/')):
+            try:
+                with container.open(key) as stream:
+                    text = stream.read(MAX_MANIFEST).decode('utf-8-sig', 'replace')
+            except OSError:
+                continue
+            if re.search(r'<(\w+:)?PackageDependency\b[^>]*\bName\s*=\s*["\']Microsoft\.VCLibs\.', re.sub(r'<!--.*?-->', '', text, flags=re.S), re.I):
+                return []
+    files = set(container.files)
     if isinstance(container, _File):
-        names |= {item.name.casefold() for _, path in container.files.values() for item in path.parent.glob('*.dll')}
-    return sorted({name for key in keys if key in binaries for name in binaries[key].imports if VC_RUNTIME.fullmatch(name)} - names)
+        files |= {item.name.casefold() for _, path in container.files.values() for item in path.parent.glob('*.dll')}
+    missing = set()
+    for key in {main, *keys} & set(binaries):
+        # The same folders as in `_linked`.
+        folders = {home, key.rpartition('/')[0]}
+        missing |= {name for name in binaries[key].imports if VC_RUNTIME.fullmatch(name) and not any((f'{folder}/{name}' if folder else name) in files for folder in folders)}
+    return sorted(missing)
 
 
 def _for_another_system(container, key):
@@ -362,7 +380,7 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         'unreadable_needed': any(PureWindowsPath(path).name.casefold() in needed for path in unread),
         'review': sum(item['code'] in ('review-architecture', 'invalid-pe') for item in entries),
         'installers': {files[key][0]: found for key, found in installers.items()},
-        'missing_runtime': _missing_runtime(container, binaries, {selected, *linked}) if entries[0]['role'] == 'main' and entries[0]['code'] == 'match' else [],
+        'missing_runtime': _missing_runtime(container, binaries, selected, linked) if entries[0]['role'] == 'main' and entries[0]['code'] == 'match' else [],
         'broken_installers': sum(item['code'] == 'leaves-out-app' for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }
@@ -408,7 +426,7 @@ def _summary(report):
     if number := found.count('unknown'):
         lines.append(f"The contents of {number} installer{'' if number == 1 else 's'} are unknown.")
     if missing := report['missing_runtime']:
-        lines.append(f"The app needs {', '.join(missing)} from the Visual C++ runtime, and {'it is' if len(missing) == 1 else 'they are'} not included. It won't start on a PC without that. "
+        lines.append(f"The app needs {', '.join(missing)} from the Visual C++ runtime, and {'it is' if len(missing) == 1 else 'they are'} not in the app's folder. It won't start on a PC without that. "
                      f"Add the {expect} {'file' if len(missing) == 1 else 'files'}, or let your installer install the runtime.")
     return lines
 

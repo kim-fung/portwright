@@ -144,9 +144,19 @@ def _container(target):
         magic = stream.read(2)
     if magic == b'PK' and zipfile.is_zipfile(path):
         return _Archive(path)
+    if path.suffix.lower() == '.msi':
+        raise ValueError(f"Portwright can't look inside an MSI file. Unpack it with `msiexec /a \"{path.name}\" TARGETDIR=\"C:\\unpacked\"`, then inspect that folder.")
     if magic != b'MZ' or path.suffix.lower() not in MODULES | {'.exe'}:
         raise ValueError('Pass an app folder, a ZIP, or one EXE, DLL, .node or .pyd file.')
     return _File(path)
+
+
+def _missing_runtime(container, binaries, keys):
+    """Files of the Visual C++ runtime that these programs and DLLs import, and that aren't with the app."""
+    names = {PureWindowsPath(key).name for key in container.files}
+    if isinstance(container, _File):
+        names |= {item.name.casefold() for _, path in container.files.values() for item in path.parent.glob('*.dll')}
+    return sorted({name for key in keys if key in binaries for name in binaries[key].imports if VC_RUNTIME.fullmatch(name)} - names)
 
 
 def _for_another_system(container, key):
@@ -352,6 +362,7 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         'unreadable_needed': any(PureWindowsPath(path).name.casefold() in needed for path in unread),
         'review': sum(item['code'] in ('review-architecture', 'invalid-pe') for item in entries),
         'installers': {files[key][0]: found for key, found in installers.items()},
+        'missing_runtime': _missing_runtime(container, binaries, {selected, *linked}) if entries[0]['role'] == 'main' and entries[0]['code'] == 'match' else [],
         'broken_installers': sum(item['code'] == 'leaves-out-app' for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }
@@ -396,6 +407,9 @@ def _summary(report):
             lines.append(f"{number} installer{'' if number == 1 else 's'} {one if number == 1 else many}")
     if number := found.count('unknown'):
         lines.append(f"The contents of {number} installer{'' if number == 1 else 's'} are unknown.")
+    if missing := report['missing_runtime']:
+        lines.append(f"The app needs {', '.join(missing)} from the Visual C++ runtime, and {'it is' if len(missing) == 1 else 'they are'} not included. It won't start on a PC without that. "
+                     f"Add the {expect} {'file' if len(missing) == 1 else 'files'}, or let your installer install the runtime.")
     return lines
 
 

@@ -123,7 +123,7 @@ If a script of your own writes the file, add `windows-aarch64` there.
 - **Renaming or deleting an x64 program right after it ends.** Windows on Arm can keep its files open for a moment. Wait and try again.
 - **Paths in later steps.** electron-builder puts the Arm64 app in `win-arm64-unpacked`, not in `win-unpacked`.
 - **Qt 5** has no official files for Windows Arm64. Qt 6.8 and later do.
-- **The Visual C++ runtime.** Does the x64 ZIP contain `vcruntime140.dll`? Then the Arm64 ZIP needs the Arm64 version, or the app doesn't start on some PCs. GitHub's machines always have these files, so a test there can't show that they're missing. `inspect` only warns when they are for x64.
+- **The Visual C++ runtime.** Does the x64 ZIP contain `vcruntime140.dll`? Then the Arm64 ZIP needs the Arm64 version, or the app doesn't start on some PCs. GitHub's machines always have these files, so a test there can't show that they're missing. `inspect` says when the app needs them and they aren't there, or are for x64.
 
 ## C and C++ code
 

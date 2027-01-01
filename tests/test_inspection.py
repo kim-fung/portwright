@@ -125,6 +125,32 @@ class InspectionTests(unittest.TestCase):
             Path(folder, 'my app', 'a.exe').write_bytes(make_pe())
             self.assertEqual(main(['inspect', str(Path(folder, 'my app')) + '"']), 0)
 
+    def test_runtime_that_is_not_included(self):
+        self.write(self.app.name, imports=['KERNEL32.dll', 'VCRUNTIME140.dll', 'engine.dll'])
+        self.write('engine.dll', imports=['MSVCP140.dll', 'vcruntime140.dll'])
+        status, output, _ = self.cli('--strict')
+        self.assertEqual(status, 0)
+        self.assertIn('The app needs msvcp140.dll, vcruntime140.dll from the Visual C++ runtime, and they are not included.', output)
+        # One EXE can have its DLLs beside it.
+        self.write('vcruntime140.dll')
+        self.assertNotIn('The app needs', self.cli(target=self.app)[1])
+        self.assertIn('The app needs msvcp140.dll from', self.cli()[1])
+        self.write('msvcp140.dll')
+        self.assertNotIn('The app needs', self.cli()[1])
+        # A copy for x64 is a problem of its own, and an emulated app says enough.
+        self.write('msvcp140.dll', 'x64')
+        self.assertNotIn('The app needs', self.cli()[1])
+        (self.root / 'msvcp140.dll').unlink()
+        self.write(self.app.name, 'x64', imports=['msvcp140.dll'])
+        self.assertNotIn('The app needs', self.cli()[1])
+
+    def test_msi(self):
+        package = self.root / 'App.msi'
+        package.write_bytes(bytes.fromhex('d0cf11e0a1b11ae1') + bytes(512))
+        status, _, errors = self.cli(target=package)
+        self.assertEqual(status, 1)
+        self.assertIn('msiexec /a "App.msi" TARGETDIR=', errors)
+
     def test_mixed_mode_app_reports_its_native_imports(self):
         self.write(self.app.name, clr=0, imports=['engine.dll'])
         self.write('engine.dll', 'x64')

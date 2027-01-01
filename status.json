@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-31",
+ "checked": "2027-01-01",
  "apps": [
   {
    "repo": "clash-verge-rev/clash-verge-rev",
@@ -16,7 +16,7 @@
    "version": "v2.6.0",
    "link": "https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/v2.6.0",
    "date": "2026-12-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "microsoft/PowerToys",
@@ -33,7 +33,7 @@
    "version": "v0.103.3622",
    "link": "https://github.com/microsoft/PowerToys/releases/tag/v0.103.3622",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "rustdesk/rustdesk",
@@ -50,7 +50,7 @@
    "version": "1.5.5",
    "link": "https://github.com/rustdesk/rustdesk/releases/tag/1.5.5",
    "date": "2026-12-08",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "godotengine/godot",
@@ -67,7 +67,7 @@
    "version": "4.8-stable",
    "link": "https://github.com/godotengine/godot/releases/tag/4.8-stable",
    "date": "2026-12-10",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "microsoft/terminal",
@@ -84,7 +84,7 @@
    "version": "v1.25.3551.0",
    "link": "https://github.com/microsoft/terminal/releases/tag/v1.25.3551.0",
    "date": "2026-12-22",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Stirling-Tools/Stirling-PDF",
@@ -101,7 +101,7 @@
    "version": "v3.6.3",
    "link": "https://github.com/Stirling-Tools/Stirling-PDF/releases/tag/v3.6.3",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "zed-industries/zed",
@@ -118,7 +118,7 @@
    "version": "v1.33.0",
    "link": "https://github.com/zed-industries/zed/releases/tag/v1.33.0",
    "date": "2026-12-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ChatGPTNextWeb/NextChat",
@@ -131,7 +131,7 @@
    "version": "v2.15.8",
    "link": "https://github.com/ChatGPTNextWeb/NextChat/releases/tag/v2.15.8",
    "date": "2024-11-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "toeverything/AFFiNE",
@@ -148,7 +148,7 @@
    "version": "v0.27.5",
    "link": "https://github.com/toeverything/AFFiNE/releases/tag/v0.27.5",
    "date": "2026-12-26",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ventoy/Ventoy",
@@ -161,7 +161,7 @@
    "version": "v1.1.19",
    "link": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.19",
    "date": "2026-12-04",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "AppFlowy-IO/AppFlowy",
@@ -174,7 +174,7 @@
    "version": "0.16.0",
    "link": "https://github.com/AppFlowy-IO/AppFlowy/releases/tag/0.16.0",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Eugeny/tabby",
@@ -191,7 +191,7 @@
    "version": "v1.0.238",
    "link": "https://github.com/Eugeny/tabby/releases/tag/v1.0.238",
    "date": "2026-10-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "BurntSushi/ripgrep",
@@ -208,7 +208,7 @@
    "version": "16.0.0",
    "link": "https://github.com/BurntSushi/ripgrep/releases/tag/16.0.0",
    "date": "2026-11-22",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "alacritty/alacritty",
@@ -221,7 +221,7 @@
    "version": "v0.17.0",
    "link": "https://github.com/alacritty/alacritty/releases/tag/v0.17.0",
    "date": "2026-04-06",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "marktext/marktext",
@@ -238,7 +238,7 @@
    "version": "v0.24.0",
    "link": "https://github.com/marktext/marktext/releases/tag/v0.24.0",
    "date": "2026-12-01",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "jgraph/drawio-desktop",
@@ -255,7 +255,7 @@
    "version": "v33.0.9",
    "link": "https://github.com/jgraph/drawio-desktop/releases/tag/v33.0.9",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "agalwood/Motrix",
@@ -272,7 +272,7 @@
    "version": "v2.7.3",
    "link": "https://github.com/agalwood/Motrix/releases/tag/v2.7.3",
    "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "laurent22/joplin",
@@ -285,7 +285,7 @@
    "version": "v3.7.27",
    "link": "https://github.com/laurent22/joplin/releases/tag/v3.7.27",
    "date": "2026-12-20",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "WerWolv/ImHex",
@@ -298,7 +298,7 @@
    "version": "v1.38.1",
    "link": "https://github.com/WerWolv/ImHex/releases/tag/v1.38.1",
    "date": "2025-12-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "upscayl/upscayl",
@@ -311,7 +311,7 @@
    "version": "v2.15.0",
    "link": "https://github.com/upscayl/upscayl/releases/tag/v2.15.0",
    "date": "2024-12-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "CherryHQ/cherry-studio",
@@ -328,7 +328,7 @@
    "version": "v2.2.12",
    "link": "https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.12",
    "date": "2026-12-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "x64dbg/x64dbg",
@@ -341,7 +341,7 @@
    "version": "2026.05.27",
    "link": "https://github.com/x64dbg/x64dbg/releases/tag/2026.05.27",
    "date": "2026-05-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "usebruno/bruno",
@@ -358,7 +358,7 @@
    "version": "v4.4.0",
    "link": "https://github.com/usebruno/bruno/releases/tag/v4.4.0",
    "date": "2026-11-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "siyuan-note/siyuan",
@@ -375,7 +375,7 @@
    "version": "v3.9.1",
    "link": "https://github.com/siyuan-note/siyuan/releases/tag/v3.9.1",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mifi/lossless-cut",
@@ -392,7 +392,7 @@
    "version": "v3.70.2",
    "link": "https://github.com/mifi/lossless-cut/releases/tag/v3.70.2",
    "date": "2026-10-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "oobabooga/textgen",
@@ -405,7 +405,7 @@
    "version": "v4.9",
    "link": "https://github.com/oobabooga/textgen/releases/tag/v4.9",
    "date": "2026-05-20",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "janhq/jan",
@@ -422,7 +422,7 @@
    "version": "v0.8.8",
    "link": "https://github.com/janhq/jan/releases/tag/v0.8.8",
    "date": "2026-10-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "logseq/logseq",
@@ -439,7 +439,7 @@
    "version": "2.0.4",
    "link": "https://github.com/logseq/logseq/releases/tag/2.0.4",
    "date": "2026-12-04",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "SunshineStream/Sunshine",
@@ -456,7 +456,7 @@
    "version": "v2026.914.233613",
    "link": "https://github.com/SunshineStream/Sunshine/releases/tag/v2026.914.233613",
    "date": "2026-09-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "GyulyVGC/sniffnet",
@@ -469,7 +469,7 @@
    "version": "v1.6.0",
    "link": "https://github.com/GyulyVGC/sniffnet/releases/tag/v1.6.0",
    "date": "2026-11-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "cjpais/Handy",
@@ -486,7 +486,7 @@
    "version": "v0.10.3",
    "link": "https://github.com/cjpais/Handy/releases/tag/v0.10.3",
    "date": "2026-12-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "qbittorrent/qBittorrent",
@@ -499,7 +499,7 @@
    "version": "release-5.3.2",
    "link": "https://github.com/qbittorrent/qBittorrent/releases/tag/release-5.3.2",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ShareX/ShareX",
@@ -512,7 +512,7 @@
    "version": "v22.5.0",
    "link": "https://github.com/ShareX/ShareX/releases/tag/v22.5.0",
    "date": "2026-11-26",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Kong/insomnia",
@@ -525,7 +525,7 @@
    "version": "core@13.5.0",
    "link": "https://github.com/Kong/insomnia/releases/tag/core%4013.5.0",
    "date": "2026-11-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "spacedriveapp/spacedrive",
@@ -538,7 +538,7 @@
    "version": "0.4.3",
    "link": "https://github.com/spacedriveapp/spacedrive/releases/tag/0.4.3",
    "date": "2025-03-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "TriliumNext/Trilium",
@@ -555,7 +555,7 @@
    "version": "v0.109.1",
    "link": "https://github.com/TriliumNext/Trilium/releases/tag/v0.109.1",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "RSSNext/Folo",
@@ -568,7 +568,7 @@
    "version": "desktop/v1.20.0",
    "link": "https://github.com/RSSNext/Folo/releases/tag/desktop/v1.20.0",
    "date": "2026-12-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "lapce/lapce",
@@ -581,7 +581,7 @@
    "version": "v0.4.6",
    "link": "https://github.com/lapce/lapce/releases/tag/v0.4.6",
    "date": "2026-01-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "pbatard/rufus",
@@ -598,7 +598,7 @@
    "version": "v4.16",
    "link": "https://github.com/pbatard/rufus/releases/tag/v4.16",
    "date": "2026-11-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "DayuanJiang/next-ai-draw-io",
@@ -615,7 +615,7 @@
    "version": "v0.5.3",
    "link": "https://github.com/DayuanJiang/next-ai-draw-io/releases/tag/v0.5.3",
    "date": "2026-12-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "FreeCAD/FreeCAD",
@@ -632,7 +632,7 @@
    "version": "26.3",
    "link": "https://github.com/FreeCAD/FreeCAD/releases/tag/26.3",
    "date": "2026-12-03",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "t8y2/dbx",
@@ -654,7 +654,7 @@
    "version": "v0.6.86",
    "link": "https://github.com/t8y2/dbx/releases/tag/v0.6.86",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "balena-io/etcher",
@@ -667,7 +667,7 @@
    "version": "v2.1.12",
    "link": "https://github.com/balena-io/etcher/releases/tag/v2.1.12",
    "date": "2026-12-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "qishibo/AnotherRedisDesktopManager",
@@ -684,7 +684,7 @@
    "version": "v1.7.6",
    "link": "https://github.com/qishibo/AnotherRedisDesktopManager/releases/tag/v1.7.6",
    "date": "2026-12-03",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "VSCodium/vscodium",
@@ -701,7 +701,7 @@
    "version": "1.143.17232",
    "link": "https://github.com/VSCodium/vscodium/releases/tag/1.143.17232",
    "date": "2026-10-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "telegramdesktop/tdesktop",
@@ -718,7 +718,7 @@
    "version": "v7.6.0",
    "link": "https://github.com/telegramdesktop/tdesktop/releases/tag/v7.6.0",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Zackriya-Solutions/meetily",
@@ -731,7 +731,7 @@
    "version": "v0.5.1",
    "link": "https://github.com/Zackriya-Solutions/meetily/releases/tag/v0.5.1",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "barry-ran/QtScrcpy",
@@ -744,7 +744,7 @@
    "version": "v4.2.1",
    "link": "https://github.com/barry-ran/QtScrcpy/releases/tag/v4.2.1",
    "date": "2026-09-19",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "DevToys-app/DevToys",
@@ -757,7 +757,7 @@
    "version": "v1.0.13.0",
    "link": "https://github.com/DevToys-app/DevToys/releases/tag/v1.0.13.0",
    "date": "2023-07-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "flameshot-org/flameshot",
@@ -770,7 +770,7 @@
    "version": "v15.0.0",
    "link": "https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0",
    "date": "2026-11-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "keepassxreboot/keepassxc",
@@ -787,7 +787,7 @@
    "version": "2.8.0",
    "link": "https://github.com/keepassxreboot/keepassxc/releases/tag/2.8.0",
    "date": "2026-10-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "4ian/GDevelop",
@@ -800,7 +800,7 @@
    "version": "v5.7.290",
    "link": "https://github.com/4ian/GDevelop/releases/tag/v5.7.290",
    "date": "2026-12-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "GopeedLab/gopeed",
@@ -813,11 +813,11 @@
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547555"
    },
    "status": "native",
-   "reason": "We opened Gopeed-v2.0.0-windows-arm64-portable.zip. The program in it is Arm64.",
-   "version": "v2.0.0",
-   "link": "https://github.com/GopeedLab/gopeed/releases/tag/v2.0.0",
-   "date": "2026-11-25",
-   "checked": "2026-12-31"
+   "reason": "We opened Gopeed-v2.1.0-windows-arm64-portable.zip. The program in it is Arm64.",
+   "version": "v2.1.0",
+   "link": "https://github.com/GopeedLab/gopeed/releases/tag/v2.1.0",
+   "date": "2027-01-01",
+   "checked": "2027-01-01"
   },
   {
    "repo": "notepad-plus-plus/notepad-plus-plus",
@@ -834,7 +834,7 @@
    "version": "v8.9.9.1",
    "link": "https://github.com/notepad-plus-plus/notepad-plus-plus/releases/tag/v8.9.9.1",
    "date": "2026-11-12",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "wezterm/wezterm",
@@ -847,7 +847,7 @@
    "version": "20240203-110809-5046fc22",
    "link": "https://github.com/wezterm/wezterm/releases/tag/20240203-110809-5046fc22",
    "date": "2024-02-03",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "koodo-reader/koodo-reader",
@@ -860,11 +860,11 @@
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341547529"
    },
    "status": "native",
-   "reason": "We opened Koodo-Reader-2.5.1-arm64.exe. The program in it is Arm64.",
-   "version": "v2.5.1",
-   "link": "https://github.com/koodo-reader/koodo-reader/releases/tag/v2.5.1",
-   "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "reason": "We opened Koodo-Reader-2.5.2-arm64.exe. The program in it is Arm64.",
+   "version": "v2.5.2",
+   "link": "https://github.com/koodo-reader/koodo-reader/releases/tag/v2.5.2",
+   "date": "2027-01-01",
+   "checked": "2027-01-01"
   },
   {
    "repo": "OtterMind/Chat2DB",
@@ -877,7 +877,7 @@
    "version": "v5.3.8",
    "link": "https://github.com/OtterMind/Chat2DB/releases/tag/v5.3.8",
    "date": "2026-10-09",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Devolutions/UniGetUI",
@@ -894,7 +894,7 @@
    "version": "v2027.1.0",
    "link": "https://github.com/Devolutions/UniGetUI/releases/tag/v2027.1.0",
    "date": "2026-12-09",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "NickeManarin/ScreenToGif",
@@ -911,7 +911,7 @@
    "version": "2.43.4",
    "link": "https://github.com/NickeManarin/ScreenToGif/releases/tag/2.43.4",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "readest/readest",
@@ -928,7 +928,7 @@
    "version": "v0.12.36",
    "link": "https://github.com/readest/readest/releases/tag/v0.12.36",
    "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Wox-launcher/Wox",
@@ -941,7 +941,7 @@
    "version": "v2.5.4",
    "link": "https://github.com/Wox-launcher/Wox/releases/tag/v2.5.4",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mihomo-party-org/clash-party",
@@ -958,7 +958,7 @@
    "version": "v2.0.6",
    "link": "https://github.com/mihomo-party-org/clash-party/releases/tag/v2.0.6",
    "date": "2026-12-20",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "oldj/SwitchHosts",
@@ -975,7 +975,7 @@
    "version": "v5.0.4",
    "link": "https://github.com/oldj/SwitchHosts/releases/tag/v5.0.4",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Molunerfinn/PicGo",
@@ -992,7 +992,7 @@
    "version": "v3.1.0",
    "link": "https://github.com/Molunerfinn/PicGo/releases/tag/v3.1.0",
    "date": "2026-12-13",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "icsharpcode/ILSpy",
@@ -1009,7 +1009,7 @@
    "version": "v11.3",
    "link": "https://github.com/icsharpcode/ILSpy/releases/tag/v11.3",
    "date": "2026-12-12",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "kovidgoyal/calibre",
@@ -1022,11 +1022,11 @@
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52772780282/job/163341550951"
    },
    "status": "native",
-   "reason": "calibre-arm64-9.21.0.msi is labelled Arm64. We could not look inside it.",
-   "version": "v9.21.0",
-   "link": "https://github.com/kovidgoyal/calibre/releases/tag/v9.21.0",
-   "date": "2026-12-18",
-   "checked": "2026-12-31"
+   "reason": "calibre-arm64-9.22.0.msi is labelled Arm64. We could not look inside it.",
+   "version": "v9.22.0",
+   "link": "https://github.com/kovidgoyal/calibre/releases/tag/v9.22.0",
+   "date": "2027-01-01",
+   "checked": "2027-01-01"
   },
   {
    "repo": "zhouxiaoka/autoclip",
@@ -1039,7 +1039,7 @@
    "version": "v1.8.5",
    "link": "https://github.com/zhouxiaoka/autoclip/releases/tag/v1.8.5",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ayangweb/BongoCat",
@@ -1052,7 +1052,7 @@
    "version": "v2.4.2",
    "link": "https://github.com/ayangweb/BongoCat/releases/tag/v2.4.2",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "nextai-translator/nextai-translator",
@@ -1065,7 +1065,7 @@
    "version": "v0.6.87",
    "link": "https://github.com/nextai-translator/nextai-translator/releases/tag/v0.6.87",
    "date": "2026-12-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "super-productivity/super-productivity",
@@ -1082,7 +1082,7 @@
    "version": "v21.0.0",
    "link": "https://github.com/super-productivity/super-productivity/releases/tag/v21.0.0",
    "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "sqlitebrowser/sqlitebrowser",
@@ -1099,7 +1099,7 @@
    "version": "v3.13.1",
    "link": "https://github.com/sqlitebrowser/sqlitebrowser/releases/tag/v3.13.1",
    "date": "2024-10-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "brave/brave-browser",
@@ -1116,7 +1116,7 @@
    "version": "v1.101.68",
    "link": "https://github.com/brave/brave-browser/releases/tag/v1.101.68",
    "date": "2026-12-22",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "beekeeper-studio/beekeeper-studio",
@@ -1133,7 +1133,7 @@
    "version": "v6.3.7",
    "link": "https://github.com/beekeeper-studio/beekeeper-studio/releases/tag/v6.3.7",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "BCUninstaller/Bulk-Crap-Uninstaller",
@@ -1146,7 +1146,7 @@
    "version": "v6.3",
    "link": "https://github.com/BCUninstaller/Bulk-Crap-Uninstaller/releases/tag/v6.3",
    "date": "2026-09-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "wavetermdev/waveterm",
@@ -1159,7 +1159,7 @@
    "version": "v0.14.5",
    "link": "https://github.com/wavetermdev/waveterm/releases/tag/v0.14.5",
    "date": "2026-04-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "nashsu/llm_wiki",
@@ -1172,7 +1172,7 @@
    "version": "v0.6.13",
    "link": "https://github.com/nashsu/llm_wiki/releases/tag/v0.6.13",
    "date": "2026-10-22",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "desktop/desktop",
@@ -1189,7 +1189,7 @@
    "version": "release-4.0.1",
    "link": "https://github.com/desktop/desktop/releases/tag/release-4.0.1",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "TranslucentTB/TranslucentTB",
@@ -1206,7 +1206,7 @@
    "version": "2026.4",
    "link": "https://github.com/TranslucentTB/TranslucentTB/releases/tag/2026.4",
    "date": "2026-11-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "refactoringhq/tolaria",
@@ -1219,7 +1219,7 @@
    "version": "v2026-12-24",
    "link": "https://github.com/refactoringhq/tolaria/releases/tag/v2026-12-24",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "lively-community/lively",
@@ -1232,7 +1232,7 @@
    "version": "v2.2.1.0",
    "link": "https://github.com/lively-community/lively/releases/tag/v2.2.1.0",
    "date": "2025-09-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "moonlight-stream/moonlight-qt",
@@ -1249,7 +1249,7 @@
    "version": "v6.2.0",
    "link": "https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0",
    "date": "2026-10-04",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ActivityWatch/activitywatch",
@@ -1266,7 +1266,7 @@
    "version": "v0.14.6",
    "link": "https://github.com/ActivityWatch/activitywatch/releases/tag/v0.14.6",
    "date": "2026-12-26",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "amir1376/ab-download-manager",
@@ -1283,7 +1283,7 @@
    "version": "v1.12.0",
    "link": "https://github.com/amir1376/ab-download-manager/releases/tag/v1.12.0",
    "date": "2026-12-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "simplex-chat/simplex-chat",
@@ -1296,7 +1296,7 @@
    "version": "v7.1.10",
    "link": "https://github.com/simplex-chat/simplex-chat/releases/tag/v7.1.10",
    "date": "2026-12-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mountain-loop/yaak",
@@ -1313,7 +1313,7 @@
    "version": "v2026.9.1",
    "link": "https://github.com/mountain-loop/yaak/releases/tag/v2026.9.1",
    "date": "2026-11-01",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "audacity/audacity",
@@ -1330,7 +1330,7 @@
    "version": "Audacity-4.0.2",
    "link": "https://github.com/audacity/audacity/releases/tag/Audacity-4.0.2",
    "date": "2026-11-02",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "eythaann/Seelen-UI",
@@ -1347,7 +1347,7 @@
    "version": "v2.9.0",
    "link": "https://github.com/eythaann/Seelen-UI/releases/tag/v2.9.0",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ruffle-rs/ruffle",
@@ -1360,7 +1360,7 @@
    "version": "v0.8.0",
    "link": "https://github.com/ruffle-rs/ruffle/releases/tag/v0.8.0",
    "date": "2026-11-19",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "louis-e/arnis",
@@ -1373,7 +1373,7 @@
    "version": "v3.6.0",
    "link": "https://github.com/louis-e/arnis/releases/tag/v3.6.0",
    "date": "2026-12-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "nukeop/nuclear",
@@ -1386,7 +1386,7 @@
    "version": "player@1.59.1",
    "link": "https://github.com/nukeop/nuclear/releases/tag/player%401.59.1",
    "date": "2026-12-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Foundry376/Mailspring",
@@ -1399,7 +1399,7 @@
    "version": "2.0.3",
    "link": "https://github.com/Foundry376/Mailspring/releases/tag/2.0.3",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "OpenRA/OpenRA",
@@ -1412,7 +1412,7 @@
    "version": "release-20250330",
    "link": "https://github.com/OpenRA/OpenRA/releases/tag/release-20250330",
    "date": "2025-03-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "denisidoro/navi",
@@ -1425,7 +1425,7 @@
    "version": "v2.24.0",
    "link": "https://github.com/denisidoro/navi/releases/tag/v2.24.0",
    "date": "2025-01-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "M2Team/NanaZip",
@@ -1438,7 +1438,7 @@
    "version": "7.0.1935.0",
    "link": "https://github.com/M2Team/NanaZip/releases/tag/7.0.1935.0",
    "date": "2026-12-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "OrcaSlicer/OrcaSlicer",
@@ -1455,7 +1455,7 @@
    "version": "v2.5.5",
    "link": "https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.5",
    "date": "2026-12-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Blinue/Magpie",
@@ -1472,7 +1472,7 @@
    "version": "v0.13.1",
    "link": "https://github.com/Blinue/Magpie/releases/tag/v0.13.1",
    "date": "2026-12-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "winsiderss/systeminformer",
@@ -1485,7 +1485,7 @@
    "version": "v4.0.26241.138",
    "link": "https://github.com/winsiderss/systeminformer/releases/tag/v4.0.26241.138",
    "date": "2026-08-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Sjj1024/PakePlus",
@@ -1502,7 +1502,7 @@
    "version": "PakePlus-v2.2.8",
    "link": "https://github.com/Sjj1024/PakePlus/releases/tag/PakePlus-v2.2.8",
    "date": "2026-06-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "OpenRCT2/OpenRCT2",
@@ -1519,7 +1519,7 @@
    "version": "v0.5.8",
    "link": "https://github.com/OpenRCT2/OpenRCT2/releases/tag/v0.5.8",
    "date": "2026-12-06",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Flow-Launcher/Flow.Launcher",
@@ -1532,7 +1532,7 @@
    "version": "v2.1.4",
    "link": "https://github.com/Flow-Launcher/Flow.Launcher/releases/tag/v2.1.4",
    "date": "2026-09-20",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "EasyTier/EasyTier",
@@ -1549,7 +1549,7 @@
    "version": "v2.7.2",
    "link": "https://github.com/EasyTier/EasyTier/releases/tag/v2.7.2",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mltframework/shotcut",
@@ -1566,7 +1566,7 @@
    "version": "v26.11.15",
    "link": "https://github.com/mltframework/shotcut/releases/tag/v26.11.15",
    "date": "2026-11-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "electerm/electerm",
@@ -1583,7 +1583,7 @@
    "version": "v7.0.6",
    "link": "https://github.com/electerm/electerm/releases/tag/v7.0.6",
    "date": "2026-12-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "xournalpp/xournalpp",
@@ -1600,7 +1600,7 @@
    "version": "v1.3.8",
    "link": "https://github.com/xournalpp/xournalpp/releases/tag/v1.3.8",
    "date": "2026-09-26",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "d2phap/ImageGlass",
@@ -1617,7 +1617,7 @@
    "version": "10.1.0.1221",
    "link": "https://github.com/d2phap/ImageGlass/releases/tag/10.1.0.1221",
    "date": "2026-12-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "muesli/duf",
@@ -1634,7 +1634,7 @@
    "version": "v0.9.1",
    "link": "https://github.com/muesli/duf/releases/tag/v0.9.1",
    "date": "2025-09-08",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "duplicati/duplicati",
@@ -1651,7 +1651,7 @@
    "version": "v2.4.1.2_stable_2026-11-30",
    "link": "https://github.com/duplicati/duplicati/releases/tag/v2.4.1.2_stable_2026-11-30",
    "date": "2026-11-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "srwi/EverythingToolbar",
@@ -1668,7 +1668,7 @@
    "version": "3.6.0",
    "link": "https://github.com/srwi/EverythingToolbar/releases/tag/3.6.0",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "kopia/kopia",
@@ -1681,7 +1681,7 @@
    "version": "v0.23.1",
    "link": "https://github.com/kopia/kopia/releases/tag/v0.23.1",
    "date": "2026-06-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "tonhowtf/omniget",
@@ -1689,17 +1689,12 @@
    "about": "Video and music downloader",
    "group": "Photo, video and audio",
    "stars": 15154,
-   "answer": {
-    "version": "v1.0.5",
-    "status": "none",
-    "reason": "This version has none. The project has added an Arm64 build for its next release."
-   },
-   "status": "none",
-   "reason": "Every Windows download in this release is labelled x64 or x86.",
-   "version": "v1.0.5",
-   "link": "https://github.com/tonhowtf/omniget/releases/tag/v1.0.5",
-   "date": "2026-12-26",
-   "checked": "2026-12-31"
+   "status": "native",
+   "reason": "We opened omniget_1.0.6_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v1.0.6",
+   "link": "https://github.com/tonhowtf/omniget/releases/tag/v1.0.6",
+   "date": "2027-01-01",
+   "checked": "2027-01-01"
   },
   {
    "repo": "streetwriters/notesnook",
@@ -1713,7 +1708,7 @@
    "version": "v3.4.15",
    "link": "https://github.com/streetwriters/notesnook/releases/tag/v3.4.15",
    "date": "2026-12-12",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "espanso/espanso",
@@ -1726,7 +1721,7 @@
    "version": "v2.4.1",
    "link": "https://github.com/espanso/espanso/releases/tag/v2.4.1",
    "date": "2026-09-02",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "dail8859/NotepadNext",
@@ -1743,7 +1738,7 @@
    "version": "v0.15",
    "link": "https://github.com/dail8859/NotepadNext/releases/tag/v0.15",
    "date": "2026-09-22",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "JosefNemec/Playnite",
@@ -1756,7 +1751,7 @@
    "version": "10.68",
    "link": "https://github.com/JosefNemec/Playnite/releases/tag/10.68",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "bitwarden/clients",
@@ -1774,7 +1769,7 @@
    "version": "desktop-v2026.11.2",
    "link": "https://github.com/bitwarden/clients/releases/tag/desktop-v2026.11.2",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Zettlr/Zettlr",
@@ -1787,7 +1782,7 @@
    "version": "v4.11.1",
    "link": "https://github.com/Zettlr/Zettlr/releases/tag/v4.11.1",
    "date": "2026-12-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "AutoHotkey/AutoHotkey",
@@ -1800,7 +1795,7 @@
    "version": "v2.0.36",
    "link": "https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.36",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "libnyanpasu/clash-nyanpasu",
@@ -1817,7 +1812,7 @@
    "version": "v2.0.1",
    "link": "https://github.com/libnyanpasu/clash-nyanpasu/releases/tag/v2.0.1",
    "date": "2026-10-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "codexu/note-gen",
@@ -1830,7 +1825,7 @@
    "version": "note-gen-v0.43.0",
    "link": "https://github.com/codexu/note-gen/releases/tag/note-gen-v0.43.0",
    "date": "2026-12-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "vnotex/vnote",
@@ -1847,7 +1842,7 @@
    "version": "v5.0.0",
    "link": "https://github.com/vnotex/vnote/releases/tag/v5.0.0",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Heroic-Games-Launcher/HeroicGamesLauncher",
@@ -1864,7 +1859,7 @@
    "version": "v2.22.4",
    "link": "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/releases/tag/v2.22.4",
    "date": "2026-10-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "zealdocs/zeal",
@@ -1881,7 +1876,7 @@
    "version": "v0.9.2",
    "link": "https://github.com/zealdocs/zeal/releases/tag/v0.9.2",
    "date": "2026-10-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Kareadita/Kavita",
@@ -1894,7 +1889,7 @@
    "version": "v0.9.2",
    "link": "https://github.com/Kareadita/Kavita/releases/tag/v0.9.2",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "open-pencil/open-pencil",
@@ -1911,7 +1906,7 @@
    "version": "v0.19.0",
    "link": "https://github.com/open-pencil/open-pencil/releases/tag/v0.19.0",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "nexmoe/VidBee",
@@ -1924,7 +1919,7 @@
    "version": "v2.6.1",
    "link": "https://github.com/nexmoe/VidBee/releases/tag/v2.6.1",
    "date": "2026-12-13",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mRemoteNG/mRemoteNG",
@@ -1937,7 +1932,7 @@
    "version": "v1.76.20",
    "link": "https://github.com/mRemoteNG/mRemoteNG/releases/tag/v1.76.20",
    "date": "2019-04-12",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "openscad/openscad",
@@ -1950,7 +1945,7 @@
    "version": "openscad-2021.01",
    "link": "https://github.com/openscad/openscad/releases/tag/openscad-2021.01",
    "date": "2021-02-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "vicinaehq/vicinae",
@@ -1967,7 +1962,7 @@
    "version": "v0.31.3",
    "link": "https://github.com/vicinaehq/vicinae/releases/tag/v0.31.3",
    "date": "2026-12-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "aandrew-me/ytDownloader",
@@ -1985,7 +1980,7 @@
    "version": "v4.3.0",
    "link": "https://github.com/aandrew-me/ytDownloader/releases/tag/v4.3.0",
    "date": "2026-12-13",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "tonyantony300/dashbeam",
@@ -2002,7 +1997,7 @@
    "version": "v0.7.4",
    "link": "https://github.com/tonyantony300/dashbeam/releases/tag/v0.7.4",
    "date": "2026-12-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ScottSloan/Bili23-Downloader",
@@ -2015,7 +2010,7 @@
    "version": "v2.22.1",
    "link": "https://github.com/ScottSloan/Bili23-Downloader/releases/tag/v2.22.1",
    "date": "2026-12-05",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "0x7c13/Notepads",
@@ -2028,7 +2023,7 @@
    "version": "v1.5.6.0",
    "link": "https://github.com/0x7c13/Notepads/releases/tag/v1.5.6.0",
    "date": "2025-03-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "getopenscreen/openscreen",
@@ -2045,7 +2040,7 @@
    "version": "v2.5.0",
    "link": "https://github.com/getopenscreen/openscreen/releases/tag/v2.5.0",
    "date": "2026-12-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "wealthfolio/wealthfolio",
@@ -2062,7 +2057,7 @@
    "version": "v3.14.1",
    "link": "https://github.com/wealthfolio/wealthfolio/releases/tag/v3.14.1",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "AutoDarkMode/Windows-Auto-Night-Mode",
@@ -2079,7 +2074,7 @@
    "version": "11.1.1.1",
    "link": "https://github.com/AutoDarkMode/Windows-Auto-Night-Mode/releases/tag/11.1.1.1",
    "date": "2026-08-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "jely2002/youtube-dl-gui",
@@ -2096,7 +2091,7 @@
    "version": "app-v3.2.1",
    "link": "https://github.com/jely2002/youtube-dl-gui/releases/tag/app-v3.2.1",
    "date": "2026-07-05",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "IridiumIO/CompactGUI",
@@ -2113,7 +2108,7 @@
    "version": "v4.0.0-beta.12",
    "link": "https://github.com/IridiumIO/CompactGUI/releases/tag/v4.0.0-beta.12",
    "date": "2026-09-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Abdenasser/neohtop",
@@ -2126,7 +2121,7 @@
    "version": "v1.3.0",
    "link": "https://github.com/Abdenasser/neohtop/releases/tag/v1.3.0",
    "date": "2026-10-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "WinMerge/winmerge",
@@ -2143,7 +2138,7 @@
    "version": "v2.16.60.2",
    "link": "https://github.com/WinMerge/winmerge/releases/tag/v2.16.60.2",
    "date": "2026-11-27",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "crynta/terax-ai",
@@ -2156,7 +2151,7 @@
    "version": "v1.0.2",
    "link": "https://github.com/crynta/terax-ai/releases/tag/v1.0.2",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mediago-dev/mediago",
@@ -2169,7 +2164,7 @@
    "version": "v3.6.0",
    "link": "https://github.com/mediago-dev/mediago/releases/tag/v3.6.0",
    "date": "2026-12-14",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "opengeos/GeoLibre",
@@ -2186,7 +2181,7 @@
    "version": "v3.17.0",
    "link": "https://github.com/opengeos/GeoLibre/releases/tag/v3.17.0",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "canonical/multipass",
@@ -2199,7 +2194,7 @@
    "version": "v1.17.2",
    "link": "https://github.com/canonical/multipass/releases/tag/v1.17.2",
    "date": "2026-11-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "STranslate/STranslate",
@@ -2212,7 +2207,7 @@
    "version": "v2.0.12",
    "link": "https://github.com/STranslate/STranslate/releases/tag/v2.0.12",
    "date": "2026-11-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "builtbybel/FluentCleaner",
@@ -2225,7 +2220,7 @@
    "version": "27.01.02",
    "link": "https://github.com/builtbybel/FluentCleaner/releases/tag/27.01.02",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "thewh1teagle/vibe",
@@ -2238,7 +2233,7 @@
    "version": "v3.4.0",
    "link": "https://github.com/thewh1teagle/vibe/releases/tag/v3.4.0",
    "date": "2026-12-01",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mumble-voip/mumble",
@@ -2251,7 +2246,7 @@
    "version": "v1.5.939",
    "link": "https://github.com/mumble-voip/mumble/releases/tag/v1.5.939",
    "date": "2026-10-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "xingkongliang/skills-manager",
@@ -2264,7 +2259,7 @@
    "version": "v1.51.0",
    "link": "https://github.com/xingkongliang/skills-manager/releases/tag/v1.51.0",
    "date": "2026-12-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "podman-desktop/podman-desktop",
@@ -2281,7 +2276,7 @@
    "version": "v1.31.0",
    "link": "https://github.com/podman-desktop/podman-desktop/releases/tag/v1.31.0",
    "date": "2026-11-18",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "4gray/iptvnator",
@@ -2294,7 +2289,7 @@
    "version": "v0.26.0",
    "link": "https://github.com/4gray/iptvnator/releases/tag/v0.26.0",
    "date": "2026-12-10",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "snapcast/snapcast",
@@ -2307,7 +2302,7 @@
    "version": "v0.35.0",
    "link": "https://github.com/snapcast/snapcast/releases/tag/v0.35.0",
    "date": "2026-03-10",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "smacke/ffsubsync",
@@ -2320,7 +2315,7 @@
    "version": "0.5.1",
    "link": "https://github.com/smacke/ffsubsync/releases/tag/0.5.1",
    "date": "2026-07-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "HuLaSpark/HuLa",
@@ -2333,7 +2328,7 @@
    "version": "v3.0.9",
    "link": "https://github.com/HuLaSpark/HuLa/releases/tag/v3.0.9",
    "date": "2026-01-19",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ayangweb/EcoPaste",
@@ -2350,7 +2345,7 @@
    "version": "v2.4.2",
    "link": "https://github.com/ayangweb/EcoPaste/releases/tag/v2.4.2",
    "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "xushengfeng/eSearch",
@@ -2367,7 +2362,7 @@
    "version": "15.8.0",
    "link": "https://github.com/xushengfeng/eSearch/releases/tag/15.8.0",
    "date": "2026-11-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "dbgate/dbgate",
@@ -2381,7 +2376,7 @@
    "version": "v7.4.0",
    "link": "https://github.com/dbgate/dbgate/releases/tag/v7.4.0",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Diorser/LiteMonitor",
@@ -2394,7 +2389,7 @@
    "version": "v1.3.6",
    "link": "https://github.com/Diorser/LiteMonitor/releases/tag/v1.3.6",
    "date": "2026-05-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "massCodeIO/massCode",
@@ -2407,7 +2402,7 @@
    "version": "v6.5.1",
    "link": "https://github.com/massCodeIO/massCode/releases/tag/v6.5.1",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "luckjiawei/frpc-desktop",
@@ -2425,7 +2420,7 @@
    "version": "v2.2.0",
    "link": "https://github.com/luckjiawei/frpc-desktop/releases/tag/v2.2.0",
    "date": "2026-12-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "rullerzhou-afk/clawd-on-desk",
@@ -2442,7 +2437,7 @@
    "version": "v1.8.1",
    "link": "https://github.com/rullerzhou-afk/clawd-on-desk/releases/tag/v1.8.1",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "supercollider/supercollider",
@@ -2455,7 +2450,7 @@
    "version": "Version-3.14.1",
    "link": "https://github.com/supercollider/supercollider/releases/tag/Version-3.14.1",
    "date": "2025-11-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "purocean/yn",
@@ -2468,7 +2463,7 @@
    "version": "v3.93.1",
    "link": "https://github.com/purocean/yn/releases/tag/v3.93.1",
    "date": "2026-10-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Lymphatus/caesium-image-compressor",
@@ -2481,7 +2476,7 @@
    "version": "v2.8.5",
    "link": "https://github.com/Lymphatus/caesium-image-compressor/releases/tag/v2.8.5",
    "date": "2025-05-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "josStorer/RWKV-Runner",
@@ -2494,7 +2489,7 @@
    "version": "v1.9.12",
    "link": "https://github.com/josStorer/RWKV-Runner/releases/tag/v1.9.12",
    "date": "2026-07-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ThinkInAIXYZ/deepchat",
@@ -2511,7 +2506,7 @@
    "version": "v1.2.1",
    "link": "https://github.com/ThinkInAIXYZ/deepchat/releases/tag/v1.2.1",
    "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "JannisX11/blockbench",
@@ -2528,7 +2523,7 @@
    "version": "v5.2.4",
    "link": "https://github.com/JannisX11/blockbench/releases/tag/v5.2.4",
    "date": "2026-11-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Sylinko/Everywhere",
@@ -2541,7 +2536,7 @@
    "version": "v0.9.0",
    "link": "https://github.com/Sylinko/Everywhere/releases/tag/v0.9.0",
    "date": "2026-11-25",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "caamer20/Telegram-Drive",
@@ -2554,7 +2549,7 @@
    "version": "v4.7.2",
    "link": "https://github.com/caamer20/Telegram-Drive/releases/tag/v4.7.2",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "1Remote/1Remote",
@@ -2567,7 +2562,7 @@
    "version": "1.3.2",
    "link": "https://github.com/1Remote/1Remote/releases/tag/1.3.2",
    "date": "2026-12-17",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "amnweb/yasb",
@@ -2584,7 +2579,7 @@
    "version": "v2.1.0",
    "link": "https://github.com/amnweb/yasb/releases/tag/v2.1.0",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Breakthrough/PySceneDetect",
@@ -2597,7 +2592,7 @@
    "version": "v0.7.4",
    "link": "https://github.com/Breakthrough/PySceneDetect/releases/tag/v0.7.4",
    "date": "2026-12-05",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "TabularisDB/tabularis",
@@ -2610,7 +2605,7 @@
    "version": "v0.39.0",
    "link": "https://github.com/TabularisDB/tabularis/releases/tag/v0.39.0",
    "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "jrsoftware/issrc",
@@ -2623,7 +2618,7 @@
    "version": "is-7_1_1",
    "link": "https://github.com/jrsoftware/issrc/releases/tag/is-7_1_1",
    "date": "2026-10-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Achilng/floral-notepaper",
@@ -2640,7 +2635,7 @@
    "version": "v1.2.0",
    "link": "https://github.com/Achilng/floral-notepaper/releases/tag/v1.2.0",
    "date": "2026-09-03",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Mzying2001/CefFlashBrowser",
@@ -2653,7 +2648,7 @@
    "version": "2.1.2",
    "link": "https://github.com/Mzying2001/CefFlashBrowser/releases/tag/2.1.2",
    "date": "2026-12-19",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Splode/pomotroid",
@@ -2666,7 +2661,7 @@
    "version": "v1.7.1",
    "link": "https://github.com/Splode/pomotroid/releases/tag/v1.7.1",
    "date": "2026-05-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "AtomicBot-ai/Atomic-Chat",
@@ -2683,7 +2678,7 @@
    "version": "v3.0.2",
    "link": "https://github.com/AtomicBot-ai/Atomic-Chat/releases/tag/v3.0.2",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "woijfwefw/Tai",
@@ -2696,7 +2691,7 @@
    "version": "v2.13.0",
    "link": "https://github.com/woijfwefw/Tai/releases/tag/v2.13.0",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "spacering-net/codeg",
@@ -2709,11 +2704,11 @@
     "run": "https://github.com/kim-fung/portwright-builds/actions/runs/52921129248/job/163841231132"
    },
    "status": "native",
-   "reason": "We opened codeg_0.62.0_arm64-setup.exe. The program in it is Arm64.",
-   "version": "v0.62.0",
-   "link": "https://github.com/spacering-net/codeg/releases/tag/v0.62.0",
-   "date": "2026-12-30",
-   "checked": "2026-12-31"
+   "reason": "We opened codeg_0.62.1_arm64-setup.exe. The program in it is Arm64.",
+   "version": "v0.62.1",
+   "link": "https://github.com/spacering-net/codeg/releases/tag/v0.62.1",
+   "date": "2027-01-01",
+   "checked": "2027-01-01"
   },
   {
    "repo": "windirstat/windirstat",
@@ -2730,7 +2725,7 @@
    "version": "release/v2.9.3",
    "link": "https://github.com/windirstat/windirstat/releases/tag/release/v2.9.3",
    "date": "2026-10-11",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ferdium/ferdium-app",
@@ -2747,7 +2742,7 @@
    "version": "v7.2.3",
    "link": "https://github.com/ferdium/ferdium-app/releases/tag/v7.2.3",
    "date": "2026-09-07",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "clangen/musikcube",
@@ -2760,7 +2755,7 @@
    "version": "3.0.5",
    "link": "https://github.com/clangen/musikcube/releases/tag/3.0.5",
    "date": "2025-09-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "SteveTheKiller/KillerPDF",
@@ -2773,7 +2768,7 @@
    "version": "v2.0.2",
    "link": "https://github.com/SteveTheKiller/KillerPDF/releases/tag/v2.0.2",
    "date": "2026-12-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "vaibhavpandeyvpz/apkstudio",
@@ -2786,7 +2781,7 @@
    "version": "v7.0.1",
    "link": "https://github.com/vaibhavpandeyvpz/apkstudio/releases/tag/v7.0.1",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "graphif/project-graph",
@@ -2799,7 +2794,7 @@
    "version": "v4.3.8",
    "link": "https://github.com/graphif/project-graph/releases/tag/v4.3.8",
    "date": "2026-12-03",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "meowtec/imgo",
@@ -2816,7 +2811,7 @@
    "version": "v1.1.0",
    "link": "https://github.com/meowtec/imgo/releases/tag/v1.1.0",
    "date": "2026-10-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mausimus/ShaderGlass",
@@ -2829,7 +2824,7 @@
    "version": "v1.3.2",
    "link": "https://github.com/mausimus/ShaderGlass/releases/tag/v1.3.2",
    "date": "2026-11-01",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "xemu-project/xemu",
@@ -2846,7 +2841,7 @@
    "version": "v0.8.141",
    "link": "https://github.com/xemu-project/xemu/releases/tag/v0.8.141",
    "date": "2026-12-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Open-Less/openless",
@@ -2859,7 +2854,7 @@
    "version": "v2.0.4-tauri",
    "link": "https://github.com/Open-Less/openless/releases/tag/v2.0.4-tauri",
    "date": "2026-12-02",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "Ruben2776/PicView",
@@ -2876,7 +2871,7 @@
    "version": "5.3.1",
    "link": "https://github.com/Ruben2776/PicView/releases/tag/5.3.1",
    "date": "2026-12-22",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "MisterTea/EternalTerminal",
@@ -2889,7 +2884,7 @@
    "version": "et-v7.1.1",
    "link": "https://github.com/MisterTea/EternalTerminal/releases/tag/et-v7.1.1",
    "date": "2026-10-29",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "SurgeDM/Surge",
@@ -2906,7 +2901,7 @@
    "version": "v0.13.1",
    "link": "https://github.com/SurgeDM/Surge/releases/tag/v0.13.1",
    "date": "2026-12-04",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "directvt/vtm",
@@ -2923,7 +2918,7 @@
    "version": "v2026.12.29",
    "link": "https://github.com/directvt/vtm/releases/tag/v2026.12.29",
    "date": "2026-12-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "derceg/explorerplusplus",
@@ -2941,7 +2936,7 @@
    "version": "version-1.4.0",
    "link": "https://github.com/derceg/explorerplusplus/releases/tag/version-1.4.0",
    "date": "2024-01-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "saga-soft/novelWriter",
@@ -2951,10 +2946,10 @@
    "stars": 3306,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
-   "version": "v26.3",
-   "link": "https://github.com/saga-soft/novelWriter/releases/tag/v26.3",
-   "date": "2026-11-30",
-   "checked": "2026-12-31"
+   "version": "v26.3.1",
+   "link": "https://github.com/saga-soft/novelWriter/releases/tag/v26.3.1",
+   "date": "2026-12-31",
+   "checked": "2027-01-01"
   },
   {
    "repo": "zrythm/zrythm",
@@ -2967,7 +2962,7 @@
    "version": "v1.0.0",
    "link": "https://github.com/zrythm/zrythm/releases/tag/v1.0.0",
    "date": "2024-11-21",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "contour-terminal/contour",
@@ -2977,10 +2972,10 @@
    "stars": 3134,
    "status": "none",
    "reason": "Every Windows download in this release is labelled x64 or x86.",
-   "version": "v0.8.0.9335",
-   "link": "https://github.com/contour-terminal/contour/releases/tag/v0.8.0.9335",
-   "date": "2026-10-23",
-   "checked": "2026-12-31"
+   "version": "v0.9.0",
+   "link": "https://github.com/contour-terminal/contour/releases/tag/v0.9.0",
+   "date": "2026-12-31",
+   "checked": "2027-01-01"
   },
   {
    "repo": "TASEmulators/BizHawk",
@@ -2993,7 +2988,7 @@
    "version": "2.11.1",
    "link": "https://github.com/TASEmulators/BizHawk/releases/tag/2.11.1",
    "date": "2026-05-01",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "roslynpad/roslynpad",
@@ -3010,7 +3005,7 @@
    "version": "22.1",
    "link": "https://github.com/roslynpad/roslynpad/releases/tag/22.1",
    "date": "2026-08-04",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ntsc-rs/ntsc-rs",
@@ -3023,7 +3018,7 @@
    "version": "v0.9.7",
    "link": "https://github.com/ntsc-rs/ntsc-rs/releases/tag/v0.9.7",
    "date": "2026-10-15",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ilius/pyglossary",
@@ -3036,7 +3031,7 @@
    "version": "5.6.0",
    "link": "https://github.com/ilius/pyglossary/releases/tag/5.6.0",
    "date": "2026-12-08",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "OpenLiveWriter/OpenLiveWriter",
@@ -3049,7 +3044,7 @@
    "version": "v0.7.0",
    "link": "https://github.com/OpenLiveWriter/OpenLiveWriter/releases/tag/v0.7.0",
    "date": "2026-08-05",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "badabing2005/PixelFlasher",
@@ -3066,7 +3061,7 @@
    "version": "v12.6.0.0",
    "link": "https://github.com/badabing2005/PixelFlasher/releases/tag/v12.6.0.0",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "IENT/YUView",
@@ -3083,7 +3078,7 @@
    "version": "v2.16",
    "link": "https://github.com/IENT/YUView/releases/tag/v2.16",
    "date": "2026-11-19",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "jayfunc/BetterLyrics",
@@ -3096,7 +3091,7 @@
    "version": "v1.3.571.0",
    "link": "https://github.com/jayfunc/BetterLyrics/releases/tag/v1.3.571.0",
    "date": "2026-12-31",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "LIJI32/SameBoy",
@@ -3109,7 +3104,7 @@
    "version": "v1.0.5",
    "link": "https://github.com/LIJI32/SameBoy/releases/tag/v1.0.5",
    "date": "2026-11-02",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "UnderminersTeam/UndertaleModTool",
@@ -3122,7 +3117,7 @@
    "version": "0.9.2.0",
    "link": "https://github.com/UnderminersTeam/UndertaleModTool/releases/tag/0.9.2.0",
    "date": "2026-08-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "pixop/video-compare",
@@ -3135,7 +3130,7 @@
    "version": "20261224",
    "link": "https://github.com/pixop/video-compare/releases/tag/20261224",
    "date": "2026-12-24",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "KirillOsenkov/MSBuildStructuredLog",
@@ -3148,7 +3143,7 @@
    "version": "v2.3.285",
    "link": "https://github.com/KirillOsenkov/MSBuildStructuredLog/releases/tag/v2.3.285",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "xland/ScreenCapture",
@@ -3161,7 +3156,7 @@
    "version": "2.6.0",
    "link": "https://github.com/xland/ScreenCapture/releases/tag/2.6.0",
    "date": "2026-12-28",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "eibols/ffmpeg_batch",
@@ -3170,11 +3165,11 @@
    "group": "Photo, video and audio",
    "stars": 1627,
    "status": "none",
-   "reason": "No Windows download is labelled Arm64. We opened FFmpeg_Batch_AV_Converter_Portable_3.4.0_x64.zip, and the program in it is x64. We could not look inside FFBatch_AV_Converter_3.4.0_64bit.exe.",
-   "version": "3.4.0",
-   "link": "https://github.com/eibols/ffmpeg_batch/releases/tag/3.4.0",
-   "date": "2026-12-06",
-   "checked": "2026-12-31"
+   "reason": "No Windows download is labelled Arm64. We opened FFmpeg_Batch_AV_Converter_Portable_3.4.1_x64.zip, and the program in it is x64. We could not look inside FFBatch_AV_Converter_3.4.1_64bit.exe.",
+   "version": "3.4.1",
+   "link": "https://github.com/eibols/ffmpeg_batch/releases/tag/3.4.1",
+   "date": "2027-01-01",
+   "checked": "2027-01-01"
   },
   {
    "repo": "sakura-editor/sakura",
@@ -3187,7 +3182,7 @@
    "version": "v2.4.3",
    "link": "https://github.com/sakura-editor/sakura/releases/tag/v2.4.3",
    "date": "2026-08-08",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "ProwlEngine/Prowl",
@@ -3200,7 +3195,7 @@
    "version": "v1.0-preview-5",
    "link": "https://github.com/ProwlEngine/Prowl/releases/tag/v1.0-preview-5",
    "date": "2026-10-20",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "mukunku/ParquetViewer",
@@ -3213,7 +3208,7 @@
    "version": "v4.4.0.0",
    "link": "https://github.com/mukunku/ParquetViewer/releases/tag/v4.4.0.0",
    "date": "2026-11-08",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "LogExperts/LogExpert",
@@ -3226,7 +3221,7 @@
    "version": "v1.60.0",
    "link": "https://github.com/LogExperts/LogExpert/releases/tag/v1.60.0",
    "date": "2026-12-23",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "HEnquist/camilladsp",
@@ -3239,7 +3234,7 @@
    "version": "v4.1.3",
    "link": "https://github.com/HEnquist/camilladsp/releases/tag/v4.1.3",
    "date": "2026-04-09",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "neelabo/NeeView",
@@ -3252,7 +3247,7 @@
    "version": "46.3",
    "link": "https://github.com/neelabo/NeeView/releases/tag/46.3",
    "date": "2026-08-09",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   },
   {
    "repo": "juzzlin/Heimer",
@@ -3265,7 +3260,7 @@
    "version": "4.5.0",
    "link": "https://github.com/juzzlin/Heimer/releases/tag/4.5.0",
    "date": "2025-03-16",
-   "checked": "2026-12-31"
+   "checked": "2027-01-01"
   }
  ]
 }

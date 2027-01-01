@@ -315,6 +315,9 @@ class LookupTests(unittest.TestCase):
         self.write('vcpkg.json', json.dumps({'dependencies': ['zlib', 'minhook', {'name': 'gtk', 'platform': '!arm64'}, {'name': 'easyhook', 'platform': 'windows'}, {'name': 'gtk', 'host': True}]}))
         report = check(str(self.root))
         self.assertEqual((report['route'], [item['title'].split()[4] for item in report['findings'] if item['level'] == 'blocker']), ('dependency', ['easyhook', 'minhook']))
+        # The command can stand at the start of a very long line.
+        self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    steps:\n      - run: vcpkg install minhook ' + 'zlib ' * 60 + '--triplet x64-windows\n')
+        self.assertIn('minhook', str(check(str(self.root))['findings']))
         for expression, value in (('!(arm & windows)', False), ('windows & !arm', False), ('x64 | arm64', True), ('!uwp', True), ('(windows & x64) | (linux & arm64)', False), ('((', True), ('', True)):
             self.assertEqual(applies(expression), value, expression)
 

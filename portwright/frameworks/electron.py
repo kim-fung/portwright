@@ -4,7 +4,7 @@ import json
 import re
 
 from ..sources import ARM64
-from .common import choose, count, evidence as _evidence, finding, is_comment as _comment, line_of as _line_of, manifest as _manifest, technology, workflow_targets
+from .common import SCRIPTS, choose, count, evidence as _evidence, finding, is_comment as _comment, line_of as _line_of, manifest as _manifest, technology, workflow_targets
 
 BUILDER_CONFIG = re.compile(r"(^|/)electron-builder(\.[\w-]+)*\.(ya?ml|json5?|toml|[cm]?js|ts)$", re.I)
 FORGE_CONFIG = re.compile(r"(^|/)forge\.config\.([cm]?js|[cm]?ts)$", re.I)
@@ -42,6 +42,8 @@ INSTALLER_NAME = re.compile(
     r"""endsWith\(\s*["'`]\.(?:exe|msi)["'`]|\\\.(?:exe|msi)\$/""", re.I
 )
 UPDATERS = {"electron-updater", "update-electron-app"}
+STARTS = re.compile(r"(?<![\w@/.-])electron(-builder|-forge|-packager|-vite|mon)?(?![\w/.-])")
+TAURI_CONFIG = re.compile(r"(^|/)tauri(\.\w+)?\.conf\.json5?$|(^|/)Tauri\.toml$")
 
 
 def windows_block(path: str, text: str) -> list[tuple[int, str]]:
@@ -176,6 +178,33 @@ def _electron_packages(source, files: list[str]) -> tuple[list[str], set[str], l
     return packages, tools, native, scripts, updates
 
 
+def _left_over(source, files, packages, tools) -> bool:
+    """Whether a Tauri app only has the Electron package left from an earlier version: nothing starts or packs it."""
+    if tools or not any(TAURI_CONFIG.search(path) for path in files) or any(BUILDER_CONFIG.search(path) or FORGE_CONFIG.search(path) for path in files):
+        return False
+    lines = [line for path in files if SCRIPTS.search(path) or path.rsplit("/", 1)[-1].lower() == "makefile" for line in source.read(path).splitlines() if not _comment(line)]
+    lines += [line for path in packages for line in _manifest(source, path).get("scripts", {}).values() if isinstance(line, str)]
+    return not any(STARTS.search(line) for line in lines)
+
+
+def _unused(source, files, packages, scripts) -> list[dict]:
+    """The Arm64 scripts of package.json, when workflows build the app for Windows with other scripts."""
+    workflows = [source.read(path) for path in files if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path)]
+    commands = {name: line for path in packages for name, line in _manifest(source, path).get("scripts", {}).items() if isinstance(line, str)}
+    others = [source.read(path) for path in files if SCRIPTS.search(path) and not path.startswith(".github/") or re.search(r"(^|/)(makefile|justfile)$|(^|/)scripts?/[^/]+\.([cm]?[jt]s|sh|py)$", path, re.I)]
+    text = "\n".join(line for part in (*workflows, *others) for line in part.splitlines() if not _comment(line)) + "\n" + "\n".join(commands.values())
+
+    def runs(name):
+        return re.search(rf"(?<![\w:-]){re.escape(name)}(?![\w:-])", text)
+
+    packs = any(re.search(r"electron-(builder|forge)|@electron/packager", line) and runs(name) for name, line in commands.items())
+    # A name that is put together can be any of them.
+    if not packs or not re.search(r"\bwindows-(latest|20\d\d)", "\n".join(workflows)) or re.search(r"\b(npm|pnpm|yarn|bun)( -\S+)*( run)?( -\S+)* [\"']?[\w:-]*\$", text):
+        return []
+    names = [re.match(r'"([^"]+)"', item["excerpt"]) for item in scripts]
+    return [] if not all(names) or any(runs(name[1]) for name in names) else scripts
+
+
 def custom_updaters(source, files: list[str]) -> list[dict]:
     """Find update code that picks a Windows installer without considering the processor."""
     found = []
@@ -203,10 +232,10 @@ def assess(source, files, repository_name=""):
                        key=lambda p: (p.rpartition("/")[0] not in packaged, p.count("/"), p))[:40]
     source.prefetch(manifests)
     packages, tools, native, scripts, updates = _electron_packages(source, manifests)
-    if not packages:
+    if not packages or _left_over(source, files, packages, tools):
         return None
     limits = ["Programs that the build downloads, such as ffmpeg or Pandoc, are not detected."]
-    configured, workflow, blockers, compiled = scripts, [], [], []
+    configured, workflow, blockers, compiled = [*scripts], [], [], []
     delivery = []
     # electron-builder reads the file without an extra word in its name, unless a command names another one.
     configs = sorted((p for p in files if BUILDER_CONFIG.search(p) or FORGE_CONFIG.search(p)), key=lambda p: not re.search(r"(^|/)electron-builder\.\w+$", p))
@@ -269,6 +298,9 @@ def assess(source, files, repository_name=""):
         findings.append(finding("add-electron-target", "action", "No Windows Arm64 build was found" if forge else "No Windows Arm64 target was found",
                                 "Electron Forge builds for the processor it runs on. Run the build job on a Windows Arm64 machine too. `portwright suggest` can often write that change." if forge
                                 else "Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.", where, "target"))
+    elif not workflow and len(configured) == len(scripts) and (unused := _unused(source, files, packages, scripts)):
+        findings.append(finding("unused-arm64-script", "action", "No workflow runs the Arm64 scripts in package.json",
+                                "The workflows build the x64 version with other scripts. Run the Arm64 ones there too, and check that they still work.", unused, "target"))
     for item in blockers:
         confirmed = item["runtime_confirmed"]
         findings.append(finding("x64-only-package", "blocker" if confirmed else "review", f"{item['package']} has no Arm64 version locked",

@@ -17,6 +17,8 @@ NO_BUILD_FILE = re.compile(r"(^|/)(tests?|__tests__|docs?|node_modules|vendor|lo
 BUILD_SERVICE = re.compile(r"^\.github/.+\.ya?ml$|(^|/)(\.?appveyor\.ya?ml|\.gitlab-ci\.yml|azure-pipelines[\w.-]*\.ya?ml|makefile|justfile|taskfile\.ya?ml)$|^\.circleci/", re.I)
 # A settings file for another edition than the one that most people download.
 VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
+ALREADY = ("The NSIS target already has Arm64, so there is nothing to add. Unless `buildUniversalInstaller` is false, electron-builder puts both versions in one installer. "
+           "Build it, then run `portwright inspect` on it.")
 FIRST_EXE = re.compile(r"\*\.exe\b.*(\bhead\s+-(n\s*)?1(?!\d)|-first\s+1(?!\d))", re.I)
 ARCH_AWARE_UPDATER = (6, 6, 4)  # an earlier electron-updater installs the first .exe listed
 
@@ -34,6 +36,8 @@ def _add_arm64(targets) -> tuple[list, bool]:
             raise ValueError('Expected literal Windows targets.')
         entry = {"target": target} if isinstance(target, str) else dict(target)
         arches = _arches(entry.get("arch")) or ["x64"]
+        if entry.get('target') == 'nsis' and not changed and 'arm64' in arches:
+            raise ValueError(ALREADY)
         if entry.get('target') == 'nsis' and (changed or 'arm64' in arches or not set(arches) <= {'x64', 'ia32'}):
             raise ValueError('Expected one NSIS target without Arm64.')
         if entry.get("target") == "nsis" and "arm64" not in arches:
@@ -320,22 +324,23 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
         if not match:
             continue
         pad = match.group(1)
-        parent = next((s for _, s in reversed(block[:position]) if re.match(r'^  \S', s)), '')
-        if changed or pad != '    ' or parent.strip() != 'target:':
+        parent = next((s for _, s in reversed(block[:position]) if re.match(r'^  [^\s-]', s)), '')
+        # YAML allows the items of a list right below its name, without more space in front.
+        if changed or len(pad) not in (2, 4) or "\t" in pad or parent.strip() != 'target:':
             raise ValueError('Ambiguous NSIS target list.')
         following = block[position + 1][1] if position + 1 < len(block) else ""
         children = []
         for _, child in block[position + 1:]:
-            if child.strip() and not child.startswith('     '):
+            if child.strip() and not child.startswith(f'{pad} '):
                 break
             if child.strip():
                 children.append(child)
         before = '\n'.join(children)
         arch = r'''(?:x64|ia32|arm64)'''
-        inline = re.fullmatch(rf'      arch: *(?:\[({arch}(?:, *{arch})*)\]|({arch})) *', following)
+        inline = re.fullmatch(rf'{pad}  arch: *(?:\[({arch}(?:, *{arch})*)\]|({arch})) *', following)
         if children:
             multiline = (following.strip() == 'arch:' and len(children) > 1 and
-                         all(re.fullmatch(rf'        - {arch} *', c) for c in children[1:]) and
+                         all(re.fullmatch(rf'{pad}    - {arch} *', c) for c in children[1:]) and
                          lines[number:number + len(children)] == children)
             if ('target:' not in line or children[0] != following or
                     not (multiline or (inline and len(children) == 1))):
@@ -345,7 +350,7 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
         elif inline:
             arches = [item.strip(" \"'") for item in (inline.group(1) or inline.group(2)).split(",") if item.strip()]
             if "arm64" in arches:
-                raise ValueError('Expected an NSIS target without Arm64.')
+                raise ValueError(ALREADY)
             lines[number] = f"{pad}  arch: [{', '.join([*arches, 'arm64'])}]"
         elif re.match(r"\s+arch:\s*$", following):
             items = []
@@ -353,8 +358,10 @@ def _yaml(path: str, text: str, versions) -> tuple[str, str | None]:
                 if not re.match(r"\s+-\s*[\"']?(x64|ia32|arm64|armv7l)[\"']?\s*$", item):
                     break
                 items.append((item_number, item))
-            if not items or any("arm64" in item for _, item in items):
-                raise ValueError('Expected an NSIS target without Arm64.')
+            if any("arm64" in item for _, item in items):
+                raise ValueError(ALREADY)
+            if not items:
+                raise ValueError('Expected a literal NSIS architecture list.')
             last, item = items[-1]
             lines[last - 1] = item + "\n" + re.match(r"\s*", item).group() + "- arm64"
         else:
@@ -441,7 +448,8 @@ def _nsis_arches(path, text, load) -> set[str]:
     if path.endswith((".yml", ".yaml")):
         lines = [re.sub(r"(^|\s)#.*$", "", line) for _, line in windows_block(path, text)]
         start = next((number for number, line in enumerate(lines) if re.match(r"\s*-\s*target:\s*[\"']?nsis[\"']?\s*$", line)), len(lines))
-        end = next((number for number in range(start + 1, len(lines)) if lines[number].strip() and len(lines[number]) - len(lines[number].lstrip()) <= 4), len(lines))
+        depth = len(lines[start]) - len(lines[start].lstrip()) if start < len(lines) else 0
+        end = next((number for number in range(start + 1, len(lines)) if lines[number].strip() and len(lines[number]) - len(lines[number].lstrip()) <= depth), len(lines))
         return set(re.findall(r"\b(?:x64|ia32|arm64)\b", "\n".join(lines[start:end])))
     build = json.loads(text)["build"] if path.endswith("package.json") else _read(text).value if path.endswith((".json", ".json5")) else javascript.read(text, load)[0].value
     targets = build["win"]["target"]
@@ -597,6 +605,11 @@ def _ignored(commands, candidates, chosen) -> str | None:
     return None
 
 
+def _packed_before(commands) -> str | None:
+    """The command that makes an installer from a folder that is ready. With two processors in the settings, it would put the same app in both installers."""
+    return next((f"`electron-builder{options.rstrip()[:90]}` in {path}" for path, options in commands or () if re.search(r"\s(--prepackaged|--pd)\b", options)), None)
+
+
 def _other_kinds(commands, candidates, chosen) -> str | None:
     """The command, when every one for these settings names other kinds of packages than the default installer."""
     found = []
@@ -694,6 +707,10 @@ def suggest(source, files, report) -> dict:
             app = _another_app(source, files, report, path)
             if app:
                 raise ValueError(f"These settings are for another app than {app}, and Portwright found none for that one. If you want to change this app, choose it with `--app {path.rpartition('/')[0]}/package.json`.")
+            packed = _packed_before(commands)
+            if packed:
+                raise ValueError(f"{packed} makes the installer from an app folder that is ready. With arm64 in this file, x64 and Arm64 installers would hold the same app. "
+                                 "Leave the file as it is. Build the app for arm64 first, then run that command a second time with `--arm64` and the Arm64 folder.")
             place = None if other and not named else _kind_elsewhere(source, files, bool(named))
             if place:
                 raise ValueError(f"{'' if named else 'The file names no kind of package, and '}{place} can choose {'the kind of package instead of this file' if named else 'another kind than the NSIS installer'}. "

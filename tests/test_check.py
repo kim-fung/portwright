@@ -309,6 +309,58 @@ class CheckTests(unittest.TestCase):
                 self.assertIn(expected, result["diff"])
                 self.assertIn("+  buildUniversalInstaller: false", result["diff"])
 
+    def test_suggest_reads_a_list_right_below_its_name(self):
+        for target, expected in (('  - nsis\n', '+  - target: nsis\n+    arch: [x64, arm64]'), ('  - zip\n  - target: nsis\n    arch: [x64]\n', '+    arch: [x64, arm64]'),
+                                 ('  - target: nsis\n    arch:\n      - x64\n  artifactName: "app-${arch}.exe"\n', '+      - arm64')):
+            with self.subTest(target=target):
+                self.write('package.json', manifest())
+                self.write('electron-builder.yml', 'win:\n  target:\n' + target + '  icon: a.ico\n')
+                self.assertIn(expected, suggest(str(self.root))['diff'])
+        # The list names 32-bit too, so nothing gets lost.
+        self.write('package.json', manifest(scripts={'dist': 'electron-builder --win --ia32'}))
+        self.write('electron-builder.yml', 'win:\n  target:\n  - target: nsis\n    arch: [x64, ia32]\n')
+        self.assertIn('+    arch: [x64, ia32, arm64]', suggest(str(self.root))['diff'])
+
+    def test_suggest_says_when_the_installer_already_has_arm64(self):
+        for target in ('    - target: nsis\n      arch: [x64, arm64]\n', '    - target: nsis\n      arch:\n        - x64\n        - arm64\n'):
+            self.write('package.json', manifest())
+            self.write('electron-builder.yml', 'win:\n  target:\n' + target)
+            with self.assertRaisesRegex(ValueError, 'already has Arm64, so there is nothing to add'):
+                suggest(str(self.root))
+        (self.root / 'electron-builder.yml').unlink()
+        self.write('package.json', manifest(build={'win': {'target': [{'target': 'nsis', 'arch': ['x64', 'arm64']}]}}))
+        with self.assertRaisesRegex(ValueError, 'already has Arm64, so there is nothing to add'):
+            suggest(str(self.root))
+
+    def test_suggest_leaves_an_installer_from_a_ready_folder_alone(self):
+        self.write('package.json', manifest(scripts={'release': 'electron-builder --win --x64 --prepackaged out/app-win32-x64'}, build={'win': {'target': 'nsis'}}))
+        with self.assertRaisesRegex(ValueError, 'would hold the same app'):
+            suggest(str(self.root))
+
+    def test_arm64_script_that_no_workflow_runs(self):
+        scripts = {'dist:x64': 'electron-builder --win --x64', 'dist:arm': 'electron-builder --win --arm64'}
+        job = 'jobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: yarn {}\n'
+        self.write('package.json', manifest(scripts=scripts))
+        for command, found in (('dist:x64', True), ('dist:arm', False), ('dist:${{ matrix.arch }}', False), ('test', False)):
+            self.write('.github/workflows/build.yml', job.format(command))
+            report = check(str(self.root))
+            self.assertEqual((report['route'], 'unused-arm64-script' in codes(report, 'action')), ('publish', found), command)
+            self.assertEqual('Finish the Arm64 build' in report['smallest_change'], found)
+        self.write('.github/workflows/build.yml', job.format('dist:x64'))
+        self.write('package.json', manifest(scripts={**scripts, 'dist:all': 'yarn dist:arm'}))
+        self.assertNotIn('unused-arm64-script', codes(check(str(self.root))))
+
+    def test_electron_left_over_in_a_tauri_app(self):
+        left = {'name': 'sample', 'scripts': {'build': 'tauri build'}, 'devDependencies': {'electron': '23.1.3', '@tauri-apps/cli': '2.0.0'}, 'build': {'win': {'target': ['zip']}}}
+        self.write('package.json', left)
+        self.write('src-tauri/tauri.conf.json', {})
+        self.write('src-tauri/Cargo.toml', '[package]\nname = "sample"\nversion = "1.0.0"\n')
+        self.write('src-tauri/src/main.rs', 'fn main() {}\n')
+        self.assertEqual([item['id'] for item in check(str(self.root))['technologies']], ['rust'])
+        for extra in ({'scripts': {'start': 'electron .'}}, {'devDependencies': {**left['devDependencies'], 'electron-builder': '26.0.0'}}):
+            self.write('package.json', {**left, **extra})
+            self.assertIn('electron', [item['id'] for item in check(str(self.root))['technologies']], extra)
+
     def test_suggest_protects_x64_users_of_self_updating_apps(self):
         build = {"win": {"target": "nsis"}}
         self.write("package.json", manifest(build=build, dependencies={"electron-updater": "^6.8.0"}))
@@ -826,7 +878,7 @@ class CheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No supported app"):
             suggest(str(self.root))
         self.write("package.json", manifest())
-        with self.assertRaisesRegex(ValueError, "without Arm64"):
+        with self.assertRaisesRegex(ValueError, "already has Arm64"):
             suggest(str(self.root))
 
 

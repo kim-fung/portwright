@@ -68,7 +68,9 @@ def vcpkg_findings(source, files) -> list[dict]:
             if name in WITHOUT_ARM64 and not (isinstance(item, dict) and (item.get("host") or not applies(str(item.get("platform") or "windows")))) and not any(file.endswith(f"/{name}/portfile.cmake") for file in source.files):
                 found.setdefault(name, at(path, text, f'"{name}"'))
     for item in script_lines(source, files, INSTALLS):
-        for word in INSTALLS.search(item["excerpt"])["names"].split():
+        # The excerpt of a long line can begin after the command.
+        line = source.read(item["path"]).splitlines()[item["line"] - 1]
+        for word in INSTALLS.search(line)["names"].split():
             name = re.split(r"[:\[]", word.strip("\"'"))[0].lower()
             if name in WITHOUT_ARM64:
                 found.setdefault(name, item)

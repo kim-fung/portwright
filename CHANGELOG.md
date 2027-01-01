@@ -12,6 +12,9 @@
 - `suggest` says when a job installs a version of Qt without files for Windows Arm64, and sets `host` for `install-qt-action`.
 - `suggest` prefers a job for 64-bit Windows to one for 32-bit, and keeps the empty lines between steps.
 - For Electron apps, `suggest` no longer takes a `build` entry for electron-builder settings when only Electron Forge builds the app. It reads `npmRebuild`, `--win portable` and `Arch['ia32']` more exactly, and accepts electron-updater from version 6.6.4 on, which already chooses by processor.
+- `suggest` reads an `electron-builder.yml` whose list items start right below `target:`. It says when the installer already has Arm64, and stops when electron-builder packs an app folder that is ready, because both installers would then hold the same app.
+- `check` says when package.json has Arm64 scripts that no workflow runs. It no longer takes a Tauri app for an Electron app because of an old `electron` package.
+- `check` no longer stops with an error on a very long `vcpkg install` line.
 - New guide: [Release your first Arm64 version](docs/release-arm64.md).
 - **Clearer labels.** `check` and `suggest` now have labels of their own, and `suggest` says when its change is in preview. That is true for every build job in GitHub Actions. C++ apps with qmake, Meson, Make and similar tools are now called "recognized only", because Portwright doesn't read those build files. In `--json`, their `support` is `recognized`. [When does something leave preview?](docs/leaving-preview.md)
 - Every package listed without Arm64 files was checked again on 1 January 2027. SharpSevenZip has them from version 2.0.137 on. For ppy.SDL2-CS and the npm package `gl`, `check` names the test versions that have them.

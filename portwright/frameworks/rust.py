@@ -11,8 +11,8 @@ CHECKED = "25 December 2026"
 CHECKS = re.compile(r"\bcargo (\+\S+ )?(check|clippy|doc)\b")
 BUILDS = re.compile(r"\b(build|rustc|tauri|bundle|package|wix|dist|publish|xwin|zigbuild|cross|make|just|xtask|run)\b(?!s?[-_]?\w*:)", re.I)
 # The first version that works for Windows Arm64. Read from the crates themselves.
-CRATES = {"ring": ("0.17", "does not build for Windows Arm64"), "v8": ("145", "has no ready-made library for Windows Arm64"), "winapi": ("0.3", "does not compile for Windows Arm64"),
-          "generator": ("0.8.9", "has no code for Windows Arm64"), "sherpa-onnx-sys": ("1.13.6", "has no ready-made library for Windows Arm64")}
+CRATES = {"ring": ("0.17", "does not build for Windows Arm64"), "v8": ("145", "has no ready-made library for Windows Arm64"), "winapi": ("0.3.7", "does not compile for Windows Arm64"),
+          "generator": ("0.8.9", "has no code for Windows Arm64"), "sherpa-onnx-sys": ("1.13.6", "can't download its library for Windows Arm64")}
 
 
 def _only_checks(source, where):
@@ -151,9 +151,15 @@ def assess(source, files, repository_name=""):
                 if users == ["loom"]:
                     # Cargo lists it for tests of other crates, and doesn't build it for the app.
                     continue
-                findings.append(finding("package-too-old", "review" if targets else "action", f"{match[1]} {match[2]} {problem}",
-                                        f"Update {', '.join(users[:3]) or 'the crates that use it'} so that {match[1]} {first} or later is used"
-                                        + (", or remove it if the app doesn't need it." if match[1] == "winapi" else "."), where, "dependency"))
+                if match[1] == "sherpa-onnx-sys" and any("SHERPA_ONNX_LIB_DIR" in source.read(name) for name in files if name.startswith(".github/") or re.search(r"(^|/)\.cargo/config(\.toml)?$", name)):
+                    # The build gets the library from a folder instead.
+                    continue
+                least = first.split(".")
+                close = match[2].split(".")[:2 if least[0] == "0" else 1] == least[:2 if least[0] == "0" else 1]
+                fix = (f"Run `cargo update -p {match[1]}@{match[2]}`. It needs {first} or later." if close
+                       else f"Update {', '.join(users[:3]) or 'the crates that use it'} so that {match[1]} {first} or later is used"
+                       + (", or remove it if the app doesn't need it." if match[1] == "winapi" else "."))
+                findings.append(finding("package-too-old", "review" if targets else "action", f"{match[1]} {match[2]} {problem}", fix, where, "dependency"))
             elif match[1] == "openssl-sys":
                 findings.append(finding("native-crate", "review", "openssl-sys may need an Arm64 OpenSSL", "Check whether Windows builds use it. If so, use its vendored feature or an Arm64 OpenSSL.", where, "dependency"))
     flags = _only_x64_flags(source, files, main)

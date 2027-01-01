@@ -301,12 +301,18 @@ class PartTests(Base):
             self.assertEqual((report['route'], {'package-too-old', 'package-without-arm64'} & set(self.levels(report))), (route, {code} - {None}), (name, version))
 
         lock = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [\n "{}",\n]\n\n[[package]]\nname = "{}"\nversion = "{}"\n'
-        for user, needs, name, version, found in (('term', 'winapi 0.2.8', 'winapi', '0.2.8', True), ('winreg', 'winapi', 'winapi', '0.3.9', False), ('kiddo', 'generator', 'generator', '0.8.8', True),
+        for user, needs, name, version, found in (('term', 'winapi 0.2.8', 'winapi', '0.2.8', True), ('winreg', 'winapi', 'winapi', '0.3.6', True), ('winreg', 'winapi', 'winapi', '0.3.7', False),
+                                                  ('winreg', 'winapi', 'winapi', '0.3.9', False), ('kiddo', 'generator', 'generator', '0.8.8', True),
                                                   ('kiddo', 'generator', 'generator', '0.8.10', False), ('loom', 'generator', 'generator', '0.8.5', False),
                                                   ('sherpa-onnx', 'sherpa-onnx-sys', 'sherpa-onnx-sys', '1.13.4', True), ('sherpa-onnx', 'sherpa-onnx-sys', 'sherpa-onnx-sys', '2.0.0', False)):
             self.write('Cargo.lock', lock.format(user, needs, name, version))
             findings = [item for item in self.public()['findings'] if item['code'] == 'package-too-old']
-            self.assertEqual([f'Update {user} so that' in item['fix'] for item in findings], [True] * found, (name, version))
+            fix = f'Update {user} so that' if version == '0.2.8' else f'`cargo update -p {name}@{version}`'
+            self.assertEqual([fix in item['fix'] for item in findings], [True] * found, (name, version))
+        self.write('Cargo.lock', lock.format('sherpa-onnx', 'sherpa-onnx-sys', 'sherpa-onnx-sys', '1.13.4'))
+        self.assertIn("sherpa-onnx-sys 1.13.4 can't download its library for Windows Arm64", str(self.public()['findings']))
+        self.write('.github/workflows/build.yml', 'jobs:\n  build:\n    runs-on: windows-latest\n    env:\n      SHERPA_ONNX_LIB_DIR: lib\n    steps:\n      - run: cargo build --release\n')
+        self.assertNotIn('sherpa-onnx-sys', str(self.public()['findings']))
 
         self.write('Cargo.lock', '[[package]]\nname = "glslopt"\nversion = "0.1.14"\n')
         # Only build scripts use this one, so an x64 PC can still build the Arm64 app.

@@ -5,7 +5,7 @@ import re
 
 from .common import NOT_AN_APP, THIRD_PARTY, at, finding, script_lines
 
-CHECKED = "25 December 2026"
+CHECKED = "1 January 2027"
 # Ports whose "supports" line allowed Windows x64 but not Windows Arm64 on the date above.
 WITHOUT_ARM64 = set("""
     3fd activemq-cpp aeron arrayfire asmtk audioengine avisynthplus azure-kinect-depth-engine bde binlog blitz blpapi boinc boost-coroutine boost-fiber

@@ -810,6 +810,15 @@ class FrameworkTests(unittest.TestCase):
         self.write('App.csproj', csproj(properties, '  <ItemGroup><PackageReference Include="Magick.NET-Q16-x64" Version="14.0.0" /></ItemGroup>\n'))
         self.assertEqual(self.codes('blocker'), ['x64-only-package'])
 
+    def test_packages_with_arm64_files_only_in_some_versions(self):
+        for package, version, codes in (('SharpSevenZip', '2.0.135', ['package-too-old']), ('SharpSevenZip', '2.0.137', []), ('ppy.SDL2-CS', '1.0.82', ['package-without-arm64']),
+                                        ('ppy.SDL2-CS', '1.0.200-alpha', ['package-without-arm64']), ('ppy.SDL2-CS', '1.0.741-alpha', [])):
+            self.write('App.csproj', csproj(['<OutputType>WinExe</OutputType>', '<TargetFramework>net9.0-windows</TargetFramework>'],
+                                            f'  <ItemGroup><PackageReference Include="{package}" Version="{version}" /></ItemGroup>\n'))
+            found = [item for item in self.check()['findings'] if item['needs'] == 'dependency']
+            self.assertEqual([item['code'] for item in found], codes, (package, version))
+            self.assertEqual('from 1.0.256-alpha on' in str(found), 'package-without-arm64' in codes)
+
     def test_anycpu_libraries_in_the_repository_are_not_a_problem(self):
         self.write('App.csproj', csproj(['<OutputType>Exe</OutputType>', '<TargetFramework>net8.0</TargetFramework>']))
         self.write('lib/managed.dll', make_pe('x86', clr=1))

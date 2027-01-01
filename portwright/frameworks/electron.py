@@ -27,8 +27,11 @@ HARMLESS_SCRIPTS = {
 KNOWN_PROBLEMS = {
     "ps-list": "throws on Windows Arm64 through version 9.0.0; https://github.com/sindresorhus/ps-list/issues/60",
 }
-# Packages whose newest version only loads x64 or x86 files on Windows. Read from the packages themselves on 25 December 2026.
+# Packages whose newest version only loads x64 or x86 files on Windows. Read from the packages themselves on the date below.
+CHECKED = "1 January 2027"
 KNOWN_X64 = {"steamworks.js", "greenworks", "ibm_db", "gl", "headless-gl", "naudiodon", "beamcoder", "@tensorflow/tfjs-node", "@nut-tree-fork/nut-js", "@nut-tree-fork/libnut-win32"}
+# The first test version that has Arm64 files.
+TEST_VERSIONS = {"gl": "10.0.0-rc.1"}
 # Fixed in 26.15.6: https://github.com/electron-userland/electron-builder/pull/9988
 LOSES_FILES = re.compile(r"""(?:^[ \t]*["']?/?electron-builder@|\["electron-builder@|node_modules/electron-builder"\s*:\s*\{\s*"version"\s*:\s*")(26\.15\.[0-5])(?!\d)"""
                          r"""|^["']?electron-builder@[^\n]*:\r?\n\s+version:?\s+["']?(26\.15\.[0-5])(?!\d)""", re.M)
@@ -280,9 +283,12 @@ def assess(source, files, repository_name=""):
                                         f"Test features that need it, or replace it. {problem.split('; ')[1]}",
                                         [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
         for package in sorted(KNOWN_X64 & set(_manifest(source, path).get("dependencies", {}))):
+            first = TEST_VERSIONS.get(package)
+            if first and re.match(rf"[\^~]?{first.partition('-')[0]}-", str(_manifest(source, path)["dependencies"][package])):
+                continue
             number = _line_of(text, f'"{package}"')
             findings.append(finding("x64-only-package", "blocker", f"{package} has no Windows Arm64 version",
-                                    "Its newest version was checked on 25 December 2026. Replace it, or leave out the feature that uses it.",
+                                    f"Its newest version was checked on {CHECKED}. {f'Its test versions have Arm64 files, from {first} on. Try one, replace' if first else 'Replace'} it, or leave out the feature that uses it.",
                                     [_evidence(path, number, text.splitlines()[number - 1])], "dependency"))
     settings = "\n".join(source.read(path) for path in [*configs, *packages, *actions])
     if "ELECTRON_BUILDER_7Z_FILTER" not in settings and ("nsis" in settings.lower() or not any("target" in line for path in configs + packages for _, line in windows_block(path, source.read(path)))):

@@ -7,14 +7,14 @@ from ..sources import release_state
 from .common import NOT_AN_APP, THIRD_PARTY, at, build_lines, count, finding, script_lines, simple, technology
 
 PACKAGER = re.compile(r"(?<![\w-])(pyinstaller|nuitka|cx[_-]?freeze|py2exe|briefcase|pynsist)(?![\w-])", re.I)
-CHECKED = "25 December 2026"
+CHECKED = "1 January 2027"
 # The newest release had Windows x64 wheels but no Windows Arm64 wheel on PyPI on the date above, and is hard or impossible to build from source.
 WITHOUT_ARM64 = {
     "pyqt5", "pyqtwebengine", "qscintilla", "pyside2", "tensorflow", "pygame", "kivy", "pyaudio", "grpcio", "pyarrow", "moderngl", "dearpygui",
     "windows-curses", "onnxruntime-gpu", "onnxruntime-directml", "cefpython3", "paddlepaddle", "vosk", "libtorrent", "panda3d", "pyzbar",
     "pylibdmtx", "python-magic-bin", "pysdl2-dll", "psycopg-binary", "psycopg2-binary", "py-mini-racer", "fiona", "tesserocr",
 }
-# These have a source package, but it stops with an error when Visual Studio compiles it for Arm64.
+# These have a source package, but it stops with an error when Visual Studio compiles it for Arm64. Tried on 25 December 2026, and there was no newer version on the date above.
 NOT_BUILDABLE = {"webrtcvad", "webrtcvad-wheels"}
 ELSEWHERE = {"torch", "torchvision", "torchaudio"}
 # Speed-ups for NVIDIA cards. The app usually works without them.

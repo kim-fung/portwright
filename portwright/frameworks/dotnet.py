@@ -16,9 +16,9 @@ MSBUILD_BUG = "https://github.com/dotnet/msbuild/issues/15543"
 WINDOWS_ARM = re.compile(r"(?<![a-z0-9])win[\d.]*-arm64(?![a-z0-9])", re.I)
 ARM_WORD = re.compile(r"(?<![a-z0-9])arm64(?![a-z0-9])", re.I)
 OTHER_SYSTEM = re.compile(r"-(android|ios|maccatalyst|macos|tvos|browser)", re.I)
-CHECKED = "25 December 2026"
+CHECKED = "1 January 2027"
 # First version whose package contains Windows Arm64 files. None: the newest version had none.
-# Read from the packages themselves on the date above.
+# Read from the packages themselves: those with None on the date above, the others on 25 December 2026.
 NATIVE_PACKAGES = {
     "stub.system.data.sqlite.core.netframework": None, "stub.system.data.sqlite.core.netstandard": None,
     "system.data.sqlite.core": None, "system.data.sqlite": "2.0.1", "sqlitepclraw.lib.e_sqlite3": "2.0.0", "skiasharp.nativeassets.win32": "2.88.0",
@@ -34,23 +34,26 @@ NATIVE_PACKAGES = {
     "microsoft.cognitiveservices.speech": "1.15.0", "keralua": "1.3.0", "magick.net-q8-anycpu": "9.0.0", "magick.net-q16-anycpu": "9.0.0",
     "magick.net-q16-hdri-anycpu": "9.0.0", "lightningdb": "0.19.0", "realm": "10.11.0", "gee.external.capstone": "2.2.0",
     "silk.net.openal.soft.native": "1.23.1", "ultz.native.glfw": "3.3.9.1", "ultz.native.sdl": "2.24.3.1", "ultz.native.assimp": "5.3.1.1",
-    "libsodium": "1.0.19.1", "mediainfo.native": "26.10.0", "tesseractocr": "5.5.4",
+    "libsodium": "1.0.19.1", "mediainfo.native": "26.10.0", "tesseractocr": "5.5.4", "sharpsevenzip": "2.0.137",
     **dict.fromkeys("""
         7z.libs assimpnet bass brotli.net confluent.kafka dlibdotnet docnet.core easyhook emgucv facerecognitiondotnet ffmpeg.native freeimage-dotnet-core
         freeimage.standard gdal.native geckofx60.64 grpc.core haukcode.wkhtmltopdfdotnet leveldb.standard librdkafka.redist lz4.net
         maxrev.gdal.windowsruntime.minimal microsoft.azure.kinect.sensor microsoft.mixedreality.webrtc microsoft.ml.fasttree microsoft.sqlserver.compact
         naudio.lame nhunspell opencvsharp3-anycpu opentk.redist.glfw opentk.windowing.desktop opentk.windowing.graphicslibraryframework pdfium.windows
         pdfiumviewer.native.x86_64.v8-xfa ppy.sdl2-cs reloaded.assembler rocksdb scintilla.net scisharp.tensorflow.redist
-        sdcb.paddleinference.runtime.win64.mkl sevenzipsharp.interop sharpsevenzip sipsorcerymedia.encoders steamworks.net steamworks.net.anycpu
+        sdcb.paddleinference.runtime.win64.mkl sevenzipsharp.interop sipsorcerymedia.encoders steamworks.net steamworks.net.anycpu
         tesseract.net.sdk ultralightnet.binaries veldrid.spirv viveport vosk webrtcvadsharp windivertsharp winpty.net
     """.split()),
 }
+# Packages with Arm64 files only in their test versions: the first one that has them.
+TEST_VERSIONS = {"ppy.sdl2-cs": "1.0.256-alpha"}
 # The Arm64 files are in a package of their own.
 SEPARATE = {"opencvsharp4.runtime.win": "OpenCvSharp4.runtime.win-arm64", "opencvsharp4.windows": "OpenCvSharp4.runtime.win-arm64"}
 # Common packages with only .NET code.
 MANAGED = re.compile(r"microsoft\.|system\.|newtonsoft\.|nlog|serilog|log4net|xunit|nunit|moq|communitytoolkit\.|avalonia(\.|$)|autofac|humanizer|polly|csvhelper|commandlineparser|yamldotnet|fody|costura|markdig|dapper|mvvmlight|prism\.|reactiveui|nuget\.|stylecop|roslynator|gitversion|minver", re.I)
 CAN_WRITE = " `portwright suggest` can write this."
-NOTES = {"system.data.sqlite.core": " System.Data.SQLite 2 with SourceGear.sqlite3 has them.", "system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3."}
+NOTES = {"system.data.sqlite.core": " System.Data.SQLite 2 with SourceGear.sqlite3 has them.", "system.data.sqlite": " Version 2 also needs a native SQLite package, such as SourceGear.sqlite3.",
+         "ppy.sdl2-cs": f" Its test versions have them, from {TEST_VERSIONS['ppy.sdl2-cs']} on."}
 
 
 def _runtime(name):
@@ -282,6 +285,8 @@ def _package_findings(packages, used):
                                       f"Add {SEPARATE[key]} for the Arm64 build.{note}", [where], "dependency"))
         elif key in NATIVE_PACKAGES:
             first, current = NATIVE_PACKAGES[key], _version(version)
+            if key in TEST_VERSIONS and "-" in (version or "") and current and current >= _version(TEST_VERSIONS[key]):
+                continue
             if first is None:
                 result.append(finding("package-without-arm64", level, f"{package} has no Windows Arm64 files",
                                       f"The newest version had none when checked on {CHECKED}. Find a replacement, build it yourself, or ask its maintainers.{NOTES.get(key, '')}{note}",
@@ -342,7 +347,7 @@ def _sensor_findings(source, files, used, packages):
     sensors = [at(path, text, match[0]) for path in _code(source, files, used, re.compile(r"hardware|sensor|monitor|computer|cpu|temperature", re.I).search)
                if (match := CPU_SENSORS.search(text := _without_comments(source.read(path))))]
     return [finding("sensor-library", "blocker" if sensors else "review", "LibreHardwareMonitorLib crashes a native Arm64 app when CPU sensors are on",
-                    f"It runs x64 machine code to identify the processor. Version 0.9.6 was tried on {CHECKED}. Turn CPU sensors off in the Arm64 build, or wait for a version with Arm64 support.",
+                    f"It runs x64 machine code to identify the processor. Version 0.9.6 was tried on 25 December 2026. Turn CPU sensors off in the Arm64 build, or wait for a version with Arm64 support.",
                     [packages["librehardwaremonitorlib"][3], *sensors[:3]], "dependency")]
 
 

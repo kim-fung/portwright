@@ -13,6 +13,7 @@
 - `suggest` prefers a job for 64-bit Windows to one for 32-bit, and keeps the empty lines between steps.
 - For Electron apps, `suggest` no longer takes a `build` entry for electron-builder settings when only Electron Forge builds the app. It reads `npmRebuild`, `--win portable` and `Arch['ia32']` more exactly, and accepts electron-updater from version 6.6.4 on, which already chooses by processor.
 - New guide: [Release your first Arm64 version](docs/release-arm64.md).
+- Every package listed without Arm64 files was checked again on 1 January 2027. SharpSevenZip has them from version 2.0.137 on. For ppy.SDL2-CS and the npm package `gl`, `check` names the test versions that have them.
 
 ## 0.12.0
 

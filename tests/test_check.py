@@ -65,6 +65,13 @@ class CheckTests(unittest.TestCase):
         self.assertIn('A label can be wrong', render_check(report))
         self.assertIn('ps-list', render_check(report))
 
+    def test_packages_with_arm64_files_only_in_test_versions(self):
+        for version, codes in (('^8.1.6', ['x64-only-package']), ('^10.0.0-rc.3', [])):
+            self.write('package.json', manifest(dependencies={'gl': version}))
+            found = [item for item in check(str(self.root))['findings'] if item['level'] == 'blocker']
+            self.assertEqual([item['code'] for item in found], codes, version)
+            self.assertEqual('from 10.0.0-rc.1 on' in str(found), bool(codes))
+
     def test_partial_metadata_never_implies_a_clean_scan(self):
         self.write('package.json', manifest())
         for name in ('yarn.lock', 'bun.lock', 'pnpm-lock.yaml', 'package-lock.json'):

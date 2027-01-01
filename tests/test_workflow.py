@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -605,6 +606,52 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'YAML anchor'):
             suggest(str(self.root))
 
+    def test_anchors_with_other_characters_in_their_name(self):
+        text = JOB.replace('      - run: cmake -B build -A x64\n', '      - run: cmake -B build -A x64\n        env: &sig.env\n          TOKEN: x\n      - run: ./sign.ps1\n        env: *sig.env\n')
+        text = text.replace('      - run: gh release create v1\n', '      - run: gh release create v1\n        env: *sig.env\n')
+        self.assertEqual([line.strip() for line in self.added(text)[0] if 'env:' in line], ['env: &sig.env_arm64', 'env: *sig.env_arm64'])
+
+    def test_cmake_preset_that_is_fixed_to_x64(self):
+        def presets(*configure, build='base'):
+            return json.dumps({'version': 6, 'configurePresets': [{'name': 'base', 'hidden': True}, *configure], 'buildPresets': [{'name': 'ship', 'configurePreset': build}]})
+        fixed = {'name': 'win', 'inherits': ['base'], 'cacheVariables': {'VCPKG_TARGET_TRIPLET': 'x64-windows'}}
+        for command, included, stops in (
+            ('cmake --preset win', presets(fixed), True),
+            ('cmake --preset win-release', presets(fixed, {'name': 'win-release', 'inherits': 'win'}), True),
+            ('cmake --build --preset ship', presets({'name': 'win', 'architecture': 'x64'}, build='win'), True),
+            ('cmake --preset win', presets({'name': 'win', 'architecture': {'value': 'x64', 'strategy': 'external'}}), False),
+            ('cmake --preset win', presets({'name': 'win', 'generator': 'Ninja'}), False),
+            ('cmake --preset win', presets(fixed, {'name': 'win-arm', 'inherits': 'win', 'architecture': 'arm64'}), False),
+            ('cmake --preset other', presets(fixed, {'name': 'other'}), False),
+            ('cmake -B build', presets(fixed), False),
+        ):
+            with self.subTest(command=command, included=included):
+                self.write('CMakePresets.json', '{ "version": 6, "include": ["cmake/windows.json"] }\n')
+                self.write('cmake/windows.json', included)
+                text = self.steps_job(f'run: {command}')
+                if stops:
+                    self.write('.github/workflows/build.yml', text)
+                    with self.assertRaisesRegex(ValueError, 'CMake preset `.*cmake/windows.json, line 1, sets that to x64'):
+                        suggest(str(self.root))
+                else:
+                    self.assertTrue(self.added(text)[0])
+
+    def test_a_new_entry_can_hold_up_the_release(self):
+        text = MATRIX.replace('NAME', '${{ matrix.target }}').replace('./sign.ps1', 'azuresigntool sign app.exe')
+        steps = ' '.join(self.added(text + '  release:\n    needs: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create v1\n')[1])
+        self.assertIn('The job release waits for every build in build', steps)
+        self.assertIn('unsigned Arm64 app', steps)
+        steps = ' '.join(self.added(text.replace('azuresigntool sign app.exe', './pack.ps1'))[1])
+        self.assertNotIn('waits for every build', steps)
+        self.assertNotIn('unsigned', steps)
+        # Signing for a Mac says nothing about Windows.
+        steps = ' '.join(self.added(text.replace('run: azuresigntool sign app.exe', 'run: security find-identity -p codesigning "${{ matrix.target }}"'))[1])
+        self.assertNotIn('unsigned', steps)
+        for condition, held in (('always()', False), ('failure()', False), ("always() && needs.build.result == 'success'", True), ("github.ref_type == 'tag'", True)):
+            with self.subTest(condition=condition):
+                steps = ' '.join(self.added(text + f'  notify:\n    needs:\n      [\n        build,\n      ]\n    if: {condition}\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./tell.sh\n')[1])
+                self.assertEqual('The job notify waits for every build in build' in steps, held)
+
     def test_node_names_for_windows_say_nothing_about_the_processor(self):
         text = ('jobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - os: macos-15\n            node_platform: darwin\n'
                 '          - os: windows-latest\n            node_platform: win32\n            file: desktop-windows\n    steps:\n      - run: cmake --build build\n      - uses: actions/upload-artifact@v7\n        with:\n          name: ${{ matrix.file }}\n')
@@ -638,6 +685,27 @@ class WorkflowTests(unittest.TestCase):
                     suggest(str(self.root))
                 for path in paths:
                     (self.root / path).unlink()
+
+    def test_says_when_a_windows_job_is_not_recognised(self):
+        text = 'jobs:\n  ship:\n    runs-on: windows-latest\n    steps:\n      - run: ./gradlew packageMsi\n'
+        self.write('.github/workflows/a.yml', text)
+        with self.assertRaisesRegex(ValueError, "The job ship in .github/workflows/a.yml uses a Windows machine, but Portwright can't tell if the app is built there"):
+            suggest(str(self.root))
+
+    def test_points_to_the_machines_of_the_release(self):
+        self.write('.github/actions/publish/action.yml', 'runs:\n  steps:\n    - run: cmake --build .\n')
+        lists = 'jobs:\n  build:\n    uses: some/where/.github/workflows/ci.yml@main\n    with:\n      custom_test_matrix: |\n        { "os": ["windows-2022"] }\n      %s: |\n        { "os": ["windows-2022"] }\n'
+        for name, expected in (('custom_publish_matrix', 'in .github/workflows/a.yml, line 8'), ('other_matrix', 'in .github/workflows/a.yml, with')):
+            with self.subTest(name=name):
+                self.write('.github/workflows/a.yml', lists % name)
+                with self.assertRaisesRegex(ValueError, expected):
+                    suggest(str(self.root))
+
+    def test_points_to_the_list_in_the_same_workflow_first(self):
+        self.write('.github/workflows/a.yml', 'jobs:\n  lint:\n    strategy:\n      matrix:\n        os: [windows-latest]\n    runs-on: ${{ matrix.os }}\n    steps:\n      - run: ./lint\n')
+        self.write('.github/workflows/b.yml', 'jobs:\n  app:\n    strategy:\n      matrix:\n        include: >-\n          ${{ fromJSON(inputs.all && \'[\n            {"os": "windows-latest"}\n          ]\') }}\n    runs-on: ${{ matrix.os }}\n    steps:\n      - run: cmake --build .\n')
+        with self.assertRaisesRegex(ValueError, 'The job app in .github/workflows/b.yml takes its machines from .*next to the Windows machine in .github/workflows/b.yml, line 7'):
+            suggest(str(self.root))
 
     def test_a_job_for_one_part_is_no_model_for_the_app(self):
         self.write('.github/workflows/helper.yml', JOB)

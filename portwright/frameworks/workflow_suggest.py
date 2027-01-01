@@ -5,9 +5,11 @@ understood stops the suggestion.
 """
 
 import itertools
+import json
+import posixpath
 import re
 
-from .common import ARM64, IGNORED, THIRD_PARTY, X64_WORD, count, first_steps
+from .common import ARM64, IGNORED, THIRD_PARTY, X64_WORD, count, first_steps, line_of
 from ..sources import OTHER_SYSTEM, WINDOWS_WORD
 
 JOB = re.compile(r"^( +)([\"']?)([\w-]+)\2:[ \t]*(#.*)?$")
@@ -75,6 +77,8 @@ CHECK = "kim-fung/portwright@25b80d48aa161cf9927598d4afe0d87666c3c9ed # v0.5.1"
 SEVERAL = re.compile(r"^(dist|out|output|releases?|artifacts?|packages?|installers?|signed|upload|target|bin|build)$|setup|install|test|result|report|symbols|\bpdbs?\b|packages?$|\blogs?\b|\bmsi\b|nuget", re.I)
 # Tools that make a Windows app on another system.
 CROSS = re.compile(r"\bpynsist\b|mingw|\bmakensis\b|\bwine(64)?\b|pc-windows-|--platform[= ]win32|\belectron-builder\b[^\n]*\s(--win(dows)?|-w)\b|\bpackaging/win[\w./-]*", re.I)
+WINDOWS_SIGNS = re.compile(r"signtool\b|trusted-signing|submit-signing-request", re.I)
+ANCHOR = r"[^\s&,\[\]{}]+"
 OTHER_SERVICE = re.compile(r"^(\.?appveyor\.ya?ml|\.gitlab-ci\.ya?ml|azure-pipelines[\w.-]*\.ya?ml|\.cirrus\.ya?ml|\.circleci/config\.ya?ml|Jenkinsfile)$", re.I)
 WINDOWS_SCRIPT = re.compile(r"^(?!.*(test|setup|install|dep(s|end)|upload|sign))(.*/)?([^/]*(?<![a-z])win(dows|32|64)?(?![a-z])[^/]*\.(bat|cmd|ps1|sh)|Dockerfile[.-]win(dows|32|64)?)$", re.I)
 FREEZERS = re.compile(r"\b(pyinstaller|nuitka|cx_freeze|briefcase)\b", re.I)
@@ -179,14 +183,98 @@ def _node_names(block):
     return {"win32", "darwin"} in names.values()
 
 
+def _x64_preset(source, files, lines, block):
+    """The CMake preset of the job that is fixed to x64, as (name, path, line number), when the project has none for Arm64."""
+    code = [line for line in [*(line for _, line in _shared(lines)), *_code(block)] if line.strip()]
+    if not any(re.search("preset", line, re.I) for line in code):
+        return None
+    presets, pending, seen = {}, [path for path in files if re.search(r"(^|/)CMake(User)?Presets\.json$", path)], set()
+    while pending:
+        path = pending.pop()
+        try:
+            content = json.loads(source.read(path)) if path in files and path not in seen else None
+        except ValueError:
+            content = None
+        seen.add(path)
+        if not isinstance(content, dict):
+            continue
+        pending += [posixpath.normpath(posixpath.join(posixpath.dirname(path), name)) for name in content.get("include") or [] if isinstance(name, str)]
+        for kind in ("configurePresets", "buildPresets", "packagePresets", "testPresets", "workflowPresets"):
+            for item in content.get(kind) or []:
+                if isinstance(item, dict) and isinstance(item.get("name"), str):
+                    presets[kind, item["name"]] = path, item
+
+    def chain(kind, name, known=()):
+        """The preset and everything that it takes its settings from, nearest first."""
+        if (kind, name) not in presets or (kind, name) in known:
+            return
+        path, item = presets[kind, name]
+        yield path, item
+        above = item.get("inherits") or []
+        for other in [above] if isinstance(above, str) else above:
+            yield from chain(kind, other, (*known, (kind, name)))
+        if isinstance(item.get("configurePreset"), str):
+            yield from chain("configurePresets", item["configurePreset"], known)
+        for step in item.get("steps") or []:
+            if isinstance(step, dict):
+                yield from chain(f"{step.get('type')}Presets", step.get("name"), (*known, (kind, name)))
+
+    def processor(kind, name):
+        """What the nearest setting for the processor says, and where."""
+        for path, item in chain(kind, name):
+            architecture, variables = item.get("architecture"), item.get("cacheVariables")
+            # With `external`, CMake leaves the choice to the developer prompt.
+            given = None if isinstance(architecture, dict) and architecture.get("strategy") == "external" else architecture.get("value") if isinstance(architecture, dict) else architecture
+            variables = variables if isinstance(variables, dict) else {}
+            for value in (given, *(variables.get(key) for key in ("VCPKG_TARGET_TRIPLET", "CMAKE_GENERATOR_PLATFORM"))):
+                value = value.get("value") if isinstance(value, dict) else value
+                match = re.match(r"(x64|arm64)(?=-windows|$)", value, re.I) if isinstance(value, str) else None
+                if match:
+                    return match[1].lower(), path, line_of(source.read(path), f'"{value}"')
+        return None
+
+    found = {key: processor(*key) for key in presets}
+    if any(item and item[0] == "arm64" for item in found.values()):
+        return None
+    for part in ([line for line in code if re.search("preset", line, re.I)], code):
+        names = [key for key in presets if re.search(rf"(?<![\w.-]){re.escape(key[1])}(?![\w.-])", "\n".join(part))]
+        if names:
+            return next(((key[1], *found[key][1:]) for key in names if found[key]), None)
+    return None
+
+
+def _held_up(block, name) -> bool:
+    """True when the job can only run after every build in the job `name` went well."""
+    needs, condition = ("\n".join(_code(block[slice(*_region(block, key))])) for key in ("needs", "if"))
+    if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", needs.partition(":")[2]):
+        return False
+    return not re.search(r"always\(\)|(?<!!)failure\(\)|!\s*cancelled\(\)", condition) or bool(re.search(rf"\bneeds(\.|\[['\"]){re.escape(name)}(?![\w-])", condition))
+
+
+def _entry_risks(lines, block, name):
+    """What a new entry in the build matrix can do to the release."""
+    steps = []
+    for a, b in _steps(block):
+        step = "\n".join(_code(block[a:b]))
+        # Signing for a Mac is no concern here.
+        if SIGNS.search(step) and "matrix." in step and (WINDOWS_SIGNS.search(step) or not re.search(r"\bapple|macos|darwin|keychain|developer id|find-identity", step, re.I)):
+            steps.append(f"The step `{_title(block[a:b])}` signs, and depends on the values in the list. Make sure that it runs for the new entry too, or the release can get an unsigned Arm64 app.")
+            break
+    waiting = [] if _value(block, "continue-on-error") == "true" else [other for other, a, b in _blocks(lines) if other != name and _held_up(lines[a:b], name)]
+    if waiting:
+        one = len(waiting) == 1
+        steps.append(f"The {'job' if one else 'jobs'} {', '.join(waiting[:4])} {'waits' if one else 'wait'} for every build in {name}. If the Arm64 build fails, the release for x64 can be held up too, so try it on a branch first.")
+    return steps
+
+
 def _own_anchors(lines, new):
     """The copied job with names of its own for the YAML anchors that it defines. Later parts of the workflow keep using those of the first job."""
     # In a script, a line can start with `&` too. There it runs a command.
     place = r"^(\s*(?:-\s+|(?:-\s+)?[\"']?[\w-]+[\"']?:\s+)"
-    anchor = re.compile(place + r")&([\w-]+)(?=\s|$)")
+    anchor = re.compile(place + rf")&({ANCHOR})(?=\s|$)")
     names = {match[2] for line in _code(new) if (match := anchor.match(line))}
     text = "\n".join(lines)
-    if any(re.search(rf"[&*]{re.escape(name)}_arm64(?![\w-])", text) for name in names):
+    if any(re.search(rf"[&*]{re.escape(name)}_arm64(?=[\s,\[\]{{}}]|$)", text) for name in names):
         return new
     for name in names:
         new = [line if _comment(line) else re.sub(rf"{place}[&*]){re.escape(name)}(?=\s|$)", rf"\g<1>{name}_arm64", line) for line in new]
@@ -637,30 +725,60 @@ def _listed(source, files, builds=None):
                 continue
             for name, first, last in blocks:
                 text = "\n".join(_code(lines[first + 1:last]))
-                given = re.search(r"^\s*(?:matrix|include):\s*[\"']?\$\{\{\s*(.*?)\s*\}\}", text, re.M)
+                given = re.search(r"^\s*(?:matrix|include):\s*(?:[|>][+-]?\s*\n\s*)?[\"']?\$\{\{\s*([\s\S]*?)\s*\}\}", text, re.M)
                 if given and "matrix." in _value(lines[first + 1:last], "runs-on") and WINDOWS_WORD.search(text) and (BUILD.search(text) or builds and builds.search(text)) \
                         and not OTHER.search(name) and not TRIES.search(f"{path.rsplit('/', 1)[-1]} {name}"):
-                    found.append((path, name, given[1]))
+                    found.append((path, name, " ".join(given[1].split())))
     return found
 
 
-def _machine_list(source, files):
-    """Where a file other than the job itself names GitHub's Windows machine, as (path, line number)."""
+def _machine_list(source, files, first=None):
+    """Where a file names GitHub's Windows machine outside `runs-on`, as (path, line number). Looks in the file `first` before the others. The number is None when several lines do and none is clearly for the release."""
     paths = [path for path in files if re.search(r"^\.github/workflows/[^/]+\.ya?ml$", path)]
     paths += [path for path in files if path not in paths and not IGNORED.search(path) and re.search(r"\.(py|[cm]?js|ts|json|ya?ml|sh|ps1)$", path)
               and re.search(r"^\.github/(actions|scripts)/|^(?!\.github/)(.*/)?(scripts?|ci|build|tools?)/", path) and source.sizes.get(path, 0) < 200_000]
-    return next(((path, number) for path in paths for number, line in enumerate(source.read(path).splitlines(), 1)
-                 if RUNNER.search(line) and not _comment(line) and not re.search(r"\b(runs-on|if|name|key):|==", line)), None)
+    for path in sorted(paths, key=lambda path: path != first):
+        found, key = [], ""
+        for number, line in enumerate(source.read(path).splitlines(), 1):
+            named = re.match(r"\s*(?:- +)?[\"']?([\w-]+)[\"']?\s*[:=]", line)
+            if RUNNER.search(line) and not _comment(line) and not re.search(r"\b(runs-on|if|name|key):|==", line):
+                found.append((number, key))
+            # The lists inside JSON have keys such as "os" that say nothing.
+            key = named[1] if named and not line.lstrip().startswith(("\"", "'")) else key
+        release = [number for number, key in found if re.search(r"publish|release|deploy", key, re.I)]
+        if found:
+            return path, release[0] if len(release) == 1 else found[0][0] if len(found) == 1 else None
+    return None
+
+
+def _unknown_jobs(source, paths) -> str | None:
+    """A job on a Windows machine whose commands Portwright doesn't know. One that saves a file is the best guess."""
+    found = []
+    for path in paths:
+        lines = source.read(path).splitlines()
+        number = next((number for number, line in enumerate(lines, 1) if RUNNER.search(line) and not _comment(line)), None)
+        if number:
+            found.append((0, f"{path}, line {number},"))
+        try:
+            blocks = _blocks(lines)
+        except ValueError:
+            continue
+        for name, first, last in blocks:
+            text = "\n".join(_code(lines[first + 1:last]))
+            if RUNNER.search(text):
+                found.append((1 + bool(RELEASES.search(text) or "actions/upload-artifact@" in text) - 2 * bool(OTHER.search(f"{path} {name}")), f"The job {name} in {path}"))
+    return max(found, key=lambda item: item[0])[1] if found else None
 
 
 def _nothing(source, files, builds=None) -> str:
     """Why there is no job to copy, and what to do instead."""
     message = "Portwright found no GitHub Actions job that it can copy for Windows Arm64. "
-    listed, place = _listed(source, files, builds), _machine_list(source, files)
-    where = f"next to the Windows machine in {place[0]}, line {place[1]}" if place else "where that list is made"
+    listed = _listed(source, files, builds)
+    place = _machine_list(source, files, listed[0][0] if listed else None)
+    where = f"next to the Windows machine in {place[0]}{f', line {place[1]}' if place[1] else ''}" if place else "where that list is made"
     if listed:
         path, name, expression = listed[0]
-        return f"{message}The job {name} in {path} takes its machines from `{expression[:60]}`. Add `{ARM_RUNNER}` {where}, with names of its own for the files."
+        return f"{message}The job {name} in {path} takes its machines from `{expression if len(expression) <= 60 else expression[:57] + '...'}`. Add `{ARM_RUNNER}` {where}, with names of its own for the files."
     action = next((path for path in files if re.fullmatch(r"\.github/actions/.+\.ya?ml", path) and place and (builds or BUILD).search("\n".join(_code(source.read(path).splitlines())))), None)
     if action:
         return f"{message}{action} builds the app, on machines that a workflow chooses. Add `{ARM_RUNNER}` {where}, with names of its own for the files."
@@ -680,6 +798,9 @@ def _nothing(source, files, builds=None) -> str:
     service = next((path for path in files if OTHER_SERVICE.match(path) and (re.search("appveyor", path, re.I) or re.search(r"\bwindows|msbuild|win(32|64)\b", source.read(path), re.I))), None)
     if service:
         return f"{message}{service} builds the Windows app, on another service. Add a GitHub Actions job on `{ARM_RUNNER}` that takes the same steps, with the Arm64 version of each tool and library."
+    used = _unknown_jobs(source, paths)
+    if used:
+        return f"{message}{used} uses a Windows machine, but Portwright can't tell if the app is built there. If it is, add the same build on `{ARM_RUNNER}`, with names of its own for the files."
     script = next((path for path in sorted(files, key=lambda path: "dockerfile" in path.lower()) if WINDOWS_SCRIPT.match(path) and not THIRD_PARTY.search(path) and not IGNORED.search(path)), None)
     return (f"{message}No workflow {'here ' if paths else ''}builds the app for Windows. Add a job on `{ARM_RUNNER}` that builds it and saves the result"
             + (f". {script} may show the steps." if script else ", with the commands that you use on your own PC."))
@@ -723,15 +844,19 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
     block = lines[first:last]
     if re.search(r"\bgoreleaser\b", "\n".join(_code(block)), re.I):
         raise ValueError("GoReleaser builds every version in one job, so the job doesn't need a copy. Add arm64 under `goarch` in the GoReleaser settings.")
+    preset = _x64_preset(source, files, lines, block)
+    if preset:
+        raise ValueError(f"The job {name} in {path} builds with the CMake preset `{preset[0]}`, and {preset[1]}, line {preset[2]}, sets that to x64. A copy on an Arm64 machine would still build for x64. Add a preset for Arm64 first.")
     if how == "job":
         start, end, new, new_name, steps = _copy_job(source, files, lines, name, first, last, packed(lines[first:last]) if packed else None)
         new = _own_anchors(lines, new)
         effect = f"This copies the job {name} to {new_name}. The copy runs on GitHub's Windows Arm64 machine and is meant to build for Arm64. The other jobs are not changed."
     else:
         start, end, new, steps = _add_entry(source, files, lines, first, last, how, packed is not None)
+        steps += _entry_risks(lines, block, name)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
     new, note = _runtime(source, report, new, block, how)
-    if any(re.match(r"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&[\w-]+\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&[\w-]+\s|\s*-\s+&[\w-]+\s", line) and not (how == "job" and line not in lines) for line in new):
+    if any(re.match(rf"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&{ANCHOR}\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&{ANCHOR}\s|\s*-\s+&{ANCHOR}\s", line) and not (how == "job" and line not in lines) for line in new):
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
     after = _spliced(before, start, end, new)
     _checked(lines, after.splitlines(), name, how)

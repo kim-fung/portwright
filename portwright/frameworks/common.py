@@ -442,6 +442,8 @@ MULTIPLIES = re.compile(r"(?<!\w)_u?mul128(?=\s*\()")
 # What Microsoft's compiler says about these names when it builds for Arm64. Any other name can be anything.
 FOR_ARM64 = {**dict.fromkeys(("_M_X64", "_M_AMD64", "_M_IX86", "__x86_64__", "__x86_64", "__amd64__", "__i386__", "_M_ARM", "_M_ARM64EC"), 0), **dict.fromkeys(("_M_ARM64", "_WIN32", "_WIN64", "_MSC_VER"), 1)}
 
+NOT_MICROSOFT = dict.fromkeys(("__GNUC__", "__clang__", "__MINGW32__", "__MINGW64__", "__SIZEOF_INT128__", "__aarch64__", "__linux__", "__APPLE__"), 0)
+
 
 def _true_for_arm64(test, known):
     """What a preprocessor test gives for Windows Arm64: 1, 0, or 0.5 when only the project knows."""
@@ -489,8 +491,11 @@ def _true_for_arm64(test, known):
         return 0.5
 
 
-def _for_arm64(code):
-    """The code without the lines that an Arm64 build leaves out. Every line keeps its length."""
+def _for_arm64(code, surely=False):
+    """The code without the lines that an Arm64 build leaves out. Every line keeps its length.
+
+    With `surely`, only the lines that Microsoft's compiler compiles for certain.
+    """
     names, known = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\b(?!\()[ \t]*(\S*)", re.M), FOR_ARM64
     for _ in range(3):
         kept = _compiled(code, known)
@@ -501,10 +506,14 @@ def _for_arm64(code):
         if gone <= set(known):
             break
         known = {**known, **dict.fromkeys(gone - set(known), 0)}
+    if surely:
+        # A header that is read only once starts with a test for a name that it then defines.
+        once = re.findall(r"^[ \t]*#[ \t]*(?:ifndef[ \t]+|if[ \t]+![ \t]*defined[ \t]*\(?[ \t]*)(\w+)\b[^\n]*\n\s*#[ \t]*define[ \t]+\1\b", code, re.M)
+        kept = _compiled(code, {**known, **NOT_MICROSOFT, **dict.fromkeys(once, 0)}, 1)
     return kept
 
 
-def _compiled(code, known):
+def _compiled(code, known, least=0.5):
     lines, branches = [], []
     joined = re.sub(r"^[ \t]*#[ \t]*(?:el)?if(?:[^\n]*\\\r?\n)+", lambda match: re.sub(r"\\\r?\n", lambda end: " " * len(end[0]), match[0]), code, flags=re.M)
     for line in joined.split("\n"):
@@ -521,7 +530,7 @@ def _compiled(code, known):
                 # Only the first branch that is true counts.
                 before = branches[-1][1]
                 branches[-1] = min(value, 1 - before), max(before, value)
-        lines.append(" " * len(line) if not match and any(now == 0 for now, _ in branches) else line)
+        lines.append(" " * len(line) if not match and any(now < least for now, _ in branches) else line)
     return "\n".join(lines)
 
 
@@ -616,7 +625,7 @@ def cpu_specific_code(source, files) -> tuple[list[dict], str]:
         if source.sizes.get(path, 0) <= 2_000_000 and "mul128" in (text := source.read(path)):
             # A library only knows the functions in its own folder.
             place = path.rpartition("/")[0] if THIRD_PARTY.search(path) else ""
-            own_functions.setdefault(place, set()).update(_own_multiplication(_for_arm64(plain(text))))
+            own_functions.setdefault(place, set()).update(_own_multiplication(_for_arm64(plain(text), surely=True)))
     for path in chosen:
         if source.sizes.get(path, 0) > 2_000_000:
             continue

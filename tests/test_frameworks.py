@@ -76,7 +76,10 @@ class FrameworkTests(unittest.TestCase):
                 ('#ifdef _M_X64\n#define FAST_X64\n#endif\n#ifdef FAST_X64\n#define FAST\n#endif\n#if defined(FAST) && !defined(SLOW)\n' + call + '#endif\n', None),
                 ('#ifdef _MSC_VER\n#define FAST\n#endif\n#ifdef FAST\n' + call + '#endif\n', 'x86-code'),
                 (function + call, None), ('#ifdef _M_ARM64\n' + function + '#endif\n' + call, None), ('#define _umul128(a, b, high) multiply(a, b, high)\n' + call, None),
-                ('#ifdef _M_IX86\n' + function + '#endif\n' + call, 'x86-code'), ('extern "C" unsigned __int64 _umul128(unsigned __int64, unsigned __int64, unsigned __int64*);\n' + call, 'x86-code'),
+                ('#ifdef _M_IX86\n' + function + '#endif\n' + call, 'x86-code'), ('#ifdef OWN_MATH\n' + function + '#endif\n' + call, 'x86-code'),
+                ('#ifdef __aarch64__\n' + function + '#endif\n' + call, 'x86-code'), ('#if defined(_MSC_VER) && defined(_M_ARM64) && !defined(__clang__)\n' + function + '#endif\n' + call, None),
+                ('#ifdef _M_X64\n#include <intrin.h>\n#else\n' + function + '#endif\n' + call, None), ('#ifndef MULTIPLY_H\n#define MULTIPLY_H\n' + function + '#endif\n' + call, None),
+                ('extern "C" unsigned __int64 _umul128(unsigned __int64, unsigned __int64, unsigned __int64*);\n' + call, 'x86-code'),
                 ('if (_umul128(a, b, &high)) { }\n', 'x86-code'), ('low = _mul128(a, b, &high);\n' + function, 'x86-code')):
             self.write('main.cpp', text)
             self.assertEqual([code for code in self.codes() if 'x86' in code], [found] if found else [], text)

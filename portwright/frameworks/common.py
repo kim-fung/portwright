@@ -49,6 +49,17 @@ def manifest(source, path) -> dict:
     return {key: {} if key in ("dependencies", "devDependencies", "scripts") and not isinstance(value, dict) else value for key, value in found.items()}
 
 
+def unread_manifests(source, files) -> list[str]:
+    """Each package.json that `manifest` skips, the ones nearest to the top first."""
+    found = []
+    for path in sorted((path for path in files if path.rsplit("/", 1)[-1] == "package.json" and (not source.remote or path in getattr(source, "cache", ()))), key=lambda path: (path.count("/"), path))[:40]:
+        try:
+            json.loads(source.read(path))
+        except ValueError:
+            found.append(path)
+    return found
+
+
 class Node:
     """An XML element that remembers its line number."""
 

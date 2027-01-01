@@ -287,6 +287,8 @@ def assess(source, files, repository_name=""):
     settings = "\n".join(source.read(path) for path in [*configs, *packages, *actions])
     if "ELECTRON_BUILDER_7Z_FILTER" not in settings and ("nsis" in settings.lower() or not any("target" in line for path in configs + packages for _, line in windows_block(path, source.read(path)))):
         broken = next(((path, match) for path in lockfiles if (match := LOSES_FILES.search(source.read(path)))), None)
+        if not broken and not lockfiles:
+            broken = next(((path, match) for path in packages if (match := re.search(r'"electron-builder"\s*:\s*"(26\.15\.[0-5])()"', source.read(path)))), None)
         if broken:
             path, match = broken
             findings.append(finding("installer-loses-files", "action", f"electron-builder {match[1] or match[2]} can make an installer that leaves out the app's EXE and DLL files",

@@ -457,6 +457,11 @@ class PartTests(Base):
         self.write('.github/workflows/build.yml', 'env:\n  ELECTRON_BUILDER_7Z_FILTER: BCJ\n')
         self.assertNotIn('installer-loses-files', self.levels(self.public()))
 
+    def test_installer_that_loses_its_programs_without_a_lock_file(self):
+        for version, expected in (('26.15.3', True), ('26.15.6', False), ('^26.15.3', False)):
+            self.write('package.json', json.dumps({'name': 'sample', 'devDependencies': {'electron': '40.0.0', 'electron-builder': version}, 'build': {'win': {'target': 'nsis'}}}))
+            self.assertEqual('installer-loses-files' in self.levels(self.public()), expected, version)
+
     def test_names_of_arm64_downloads(self):
         for name, expected in (('app-win64-arm-1.0.exe', 'labelled'), ('App-1.0-windows-arm-64.zip', 'labelled'), ('app-windows-arm.exe', 'labelled'), ('app-win-arm64.exe', 'labelled'),
                                ('app-win64-army.exe', 'not-labelled'), ('app-win64.exe', 'not-labelled'), ('app-windows-armv7.exe', 'not-labelled'),

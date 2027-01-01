@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. A lock file that can't be read is named in the report.
+- A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. If no app is found, the report names it. A lock file that can't be read is named too.
 - `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer. It stops when the build asks for something else, in `package.json`, a workflow or a script.
 - `suggest` changes `electron-builder` files in JavaScript and TypeScript that also hold comments, functions or computed values, or that take settings from another file of the project. It never runs them. When the Windows settings themselves are worked out by code, it stops and names that code.
 - `suggest` says when a workflow takes the first `.exe` that it finds, because that can now be the Arm64 one.
@@ -15,6 +15,7 @@
 - A build matrix that says `win32` for Windows and `darwin` for a Mac is no longer taken for a 32-bit build.
 - `suggest` says when the copy of a job that signs can run at the same time as the original.
 - `suggest` no longer changes the settings of another Electron app in the repository, such as a template. `--app` still chooses it.
+- The warning about electron-builder 26.15.0 to 26.15.5 also appears without a lock file, when `package.json` names that exact version.
 - With Yarn 2 or later, `yarn workspace <name> publish` counts as a command that runs your `publish` script. In Yarn 1 it sends a package to npm.
 - Release scripts in a `src` folder count too when `suggest` looks for the electron-builder file of the release.
 

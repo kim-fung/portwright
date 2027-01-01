@@ -4,7 +4,7 @@ import posixpath
 import re
 
 from .frameworks import cpp, dotnet, electron, flutter, go, python, rust
-from .frameworks.common import bundled_finding, count, download_findings, driver_findings, driver_library_findings, finding, installer_findings, source_files, updates
+from .frameworks.common import bundled_finding, count, download_findings, driver_findings, driver_library_findings, finding, installer_findings, source_files, unread_manifests, updates
 from .frameworks.release import release_findings
 from .frameworks.vcpkg import vcpkg_findings
 from .inspection import label
@@ -188,6 +188,8 @@ def check_source(source) -> dict:
         limits.append("The DLLs inside the released installer were not checked. Install the app and inspect its folder for that.")
     if primary:
         limits += primary["limits"]
+    else:
+        limits += [f"{path} is not plain JSON, so it was not read." for path in unread_manifests(source, files)[:3]]
     title, step = ROUTES[route]
     if release["state"] == "labelled" and route in ("unknown", "add-target"):
         route, step = "add-target", ROUTES["add-target"][1]

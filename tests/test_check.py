@@ -672,6 +672,12 @@ class CheckTests(unittest.TestCase):
             suggest(str(self.root))
         self.assertEqual(suggest(str(self.root), app="runtime/template/package.json")["path"], "runtime/template/package.json")
 
+    def test_a_package_json_that_cannot_be_read_is_named(self):
+        self.write("package.json", "{\n  // The app\n  \"name\": \"app\"\n}\n")
+        self.assertIn("package.json is not plain JSON, so it was not read.", check(str(self.root))["limits"])
+        self.write("package.json", {})
+        self.assertFalse([line for line in check(str(self.root))["limits"] if "plain JSON" in line])
+
     def test_a_build_script_with_a_tool_from_electron_is_no_app(self):
         self.write("scripts/upgrade/package.json", {"name": "app", "devDependencies": {"electron-builder": "26.0.0"}})
         self.assertIsNone(check(str(self.root))["app"])

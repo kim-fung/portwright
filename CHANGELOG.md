@@ -1,25 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
-- A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. If no app is found, the report names it. A lock file that can't be read is named too.
-- `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer. It stops when the build asks for something else, in `package.json`, a workflow or a script.
-- `suggest` changes `electron-builder` files in JavaScript and TypeScript that also hold comments, functions or computed values, or that take settings from another file of the project. It never runs them. When the Windows settings themselves are worked out by code, it stops and names that code.
-- `suggest` says when a workflow takes the first `.exe` that it finds, because that can now be the Arm64 one.
-- Scripts with the same name in two packages are no longer mixed up when `suggest` looks for the settings file of the release.
-- When `suggest` finds nothing to change, it says what it found and what to do: a job that takes its machines from a list elsewhere, an action or another service that builds the app, a build on Linux, Electron Packager, settings that make no installer, or a job on a Windows machine that Portwright doesn't recognize.
-- With several electron-builder settings, `--app` chooses the ones in that folder. A file that only extends another one no longer counts as a choice.
-- `suggest` stops when a command, a workflow or a build script also asks for a 32-bit version that the NSIS target doesn't list. A list of processors in the settings would have dropped that version.
-- `suggest` stops when an option such as `-c.win.target` replaces the kind of package in the settings.
-- A copied build job can hold YAML anchors. The copy gets names of its own for them.
-- A build matrix that says `win32` for Windows and `darwin` for a Mac is no longer taken for a 32-bit build.
-- `suggest` says when the copy of a job that signs can run at the same time as the original.
-- `suggest` stops when the job builds with a CMake preset that is set to x64 and the project has none for Arm64. A copy of the job would have built for x64 again.
-- For a new entry in a build matrix, `suggest` says when signing depends on the values in the list, and when a failed Arm64 build can hold up the x64 release. It also names later jobs with a list of their own that need Arm64 too.
-- `suggest` no longer changes the settings of another Electron app in the repository, such as a template. `--app` still chooses it.
-- The warning about electron-builder 26.15.0 to 26.15.5 also appears without a lock file, when `package.json` names that exact version.
-- With Yarn 2 or later, `yarn workspace <name> publish` counts as a command that runs your `publish` script. In Yarn 1 it sends a package to npm.
-- Release scripts in a `src` folder count too when `suggest` looks for the electron-builder file of the release.
+- **No more dropped 32-bit versions.** `suggest` stops when your build also asks for a 32-bit version that the NSIS target in your settings doesn't list. Adding Arm64 there could have dropped that version.
+- **More electron-builder settings in JavaScript and TypeScript.** They can now hold comments, functions and computed values, or take settings from another file of the project. `suggest` never runs them. When code works out the Windows settings themselves, it stops and names that code.
+- **Clearer messages when there's nothing to suggest.** `suggest` says what it found, such as a list of machines in another file, a build on another service or on Linux, or Electron Packager, and what you can do.
+- `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer.
+- `suggest` is better at finding the settings that make your installer. It no longer changes another Electron app in the repository, such as a template, unless you choose it with `--app`. With several settings files, `--app` chooses the ones in that folder. It keeps scripts with the same name in two packages apart, and also reads release scripts in `src` folders.
+- `suggest` stops when its change wouldn't do what you expect: when the build chooses another kind of package than the settings, or when a CMake preset is set to x64 and there is none for Arm64.
+- `suggest` copies build jobs with YAML anchors, understands build lists that say `win32` and `darwin`, and knows `yarn workspace <name> publish` in Yarn 2 and later.
+- New warnings about your release: when a workflow takes the first `.exe` that it finds, when two jobs can sign at the same time, when signing may skip the Arm64 app, when a failed Arm64 build can hold up the x64 release, and when a later job needs Arm64 too.
+- `check` also warns about electron-builder 26.15.0 to 26.15.5 without a lock file, when `package.json` names that exact version.
+- A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. If no app is found, the report names the file.
 
 ## 0.11.0
 

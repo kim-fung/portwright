@@ -161,9 +161,10 @@ def _missing_runtime(container, binaries, main, keys):
         if name == PACKAGE and (not folder or f'{home}/'.startswith(f'{folder}/')):
             try:
                 with container.open(key) as stream:
-                    text = stream.read(MAX_MANIFEST).decode('utf-8-sig', 'replace')
+                    data = stream.read(MAX_MANIFEST)
             except OSError:
                 continue
+            text = data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig', 'replace')
             if re.search(r'<(\w+:)?PackageDependency\b[^>]*\bName\s*=\s*["\']Microsoft\.VCLibs\.', re.sub(r'<!--.*?-->', '', text, flags=re.S), re.I):
                 return []
     files = set(container.files)
@@ -380,7 +381,7 @@ def inspect_package(target, main=None, expect='arm64', required=(), allowed=()):
         'unreadable_needed': any(PureWindowsPath(path).name.casefold() in needed for path in unread),
         'review': sum(item['code'] in ('review-architecture', 'invalid-pe') for item in entries),
         'installers': {files[key][0]: found for key, found in installers.items()},
-        'missing_runtime': _missing_runtime(container, binaries, selected, linked) if entries[0]['role'] == 'main' and entries[0]['code'] == 'match' else [],
+        'missing_runtime': _missing_runtime(container, binaries, selected, {*linked, *required}) if entries[0]['role'] == 'main' and entries[0]['code'] == 'match' else [],
         'broken_installers': sum(item['code'] == 'leaves-out-app' for item in entries),
         'skipped': sorted(skipped, key=lambda item: item['path']), 'limits': LIMITS,
     }

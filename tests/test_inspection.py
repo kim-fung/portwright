@@ -151,12 +151,21 @@ class InspectionTests(unittest.TestCase):
         self.assertIn('The app needs vcruntime140.dll', self.cli()[1])
         self.assertNotIn('The app needs', self.cli('--main', 'python/python.exe')[1])
 
+    def test_runtime_of_a_required_file(self):
+        self.write(self.app.name)
+        self.write('addons/fast.node', imports=['vcruntime140_1.dll'])
+        self.assertNotIn('The app needs', self.cli()[1])
+        self.assertIn('The app needs vcruntime140_1.dll', self.cli('--require', 'addons/fast.node')[1])
+        self.write('addons/vcruntime140_1.dll')
+        self.assertNotIn('The app needs', self.cli('--require', 'addons/fast.node')[1])
+
     def test_runtime_of_an_msix_package(self):
         self.write(self.app.name, imports=['vcruntime140.dll'])
         manifest = self.root / 'AppxManifest.xml'
         needs = '<Package><Dependencies>{}<PackageDependency MinVersion="14.0.0.0" Name="Microsoft.{}" /></Dependencies></Package>'
-        for text, missing in ((needs.format('', 'VCLibs.140.00.UWPDesktop'), False), (needs.format('<!-- Microsoft.VCLibs -->', 'WindowsAppRuntime.1.8'), True)):
-            manifest.write_text(text, 'utf-8')
+        for text, encoding, missing in ((needs.format('', 'VCLibs.140.00.UWPDesktop'), 'utf-8', False), (needs.format('', 'VCLibs.140.00.UWPDesktop'), 'utf-16', False),
+                                        (needs.format('', 'WindowsAppRuntime.1.8'), 'utf-16', True), (needs.format('<!-- Microsoft.VCLibs -->', 'WindowsAppRuntime.1.8'), 'utf-8', True)):
+            manifest.write_text(text, encoding)
             archive = self.root.parent / f'{self.root.name}.msix'
             self.addCleanup(archive.unlink, True)
             with zipfile.ZipFile(archive, 'w') as package:

@@ -94,7 +94,7 @@ class FrameworkTests(unittest.TestCase):
 
     def test_other_x86_only_code(self):
         self.write('App.vcxproj', vcxproj('x64'))
-        for line in ('__asm { int 3 }', 'auto p = __readgsqword(0x60);', '__cpuid(info, 1);', 'context.Rip += 1;', 'ctx->Rsp = 0;'):
+        for line in ('__asm { int 3 }', 'auto p = __readgsqword(0x60);', '__cpuid(info, 1);', 'low = _mul128(a, b, &high);', 'context.Rip += 1;', 'ctx->Rsp = 0;'):
             self.write('main.cpp', line + '\n')
             self.assertEqual(self.codes('blocker'), ['x86-code'], line)
         for line in ('context.Response = 1;', 'my__asm();', '// nothing'):

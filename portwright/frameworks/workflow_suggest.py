@@ -63,6 +63,7 @@ TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at 
          ("gvsbuild", "gvsbuild can't build GTK for Arm64. MSYS2 has GTK for it, in its CLANGARM64 packages."))
 QT = (6, 8)
 NODE = 20
+GO_BUILD = re.compile(r"\bgo(\.exe)? build\b|\bgoreleaser\b|\bwails3? build\b", re.I)
 NODE_NAMES = {"dubnium": 10, "erbium": 12, "fermium": 14, "gallium": 16, "hydrogen": 18}
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # A step that should run once for the whole release. On a second machine it would do the same thing again.
@@ -513,15 +514,45 @@ def _old_node(source, lines, block):
     return []
 
 
+def _env(lines, name):
+    """A variable under `env` in these lines of a step, a job or a whole workflow. Empty when it isn't there."""
+    lines, inside = [line for line in _code(lines) if line.strip()], False
+    depth = min(map(_indent, lines), default=0)
+    for line in lines:
+        if _indent(line) == depth:
+            inside = re.match(r"\s*env:\s*(\{|#|$)", line)
+        if inside and (match := re.search(rf"(?:^\s*|[{{,]\s*)[\"']?{name}[\"']?:\s*[\"']?(\$\{{\{{.*?\}}\}}|[^\s,}}#]+)", line)):
+            return _plain(match[1])
+    return ""
+
+
+def _cgo(lines, block, new):
+    """The values of CGO_ENABLED in the steps that build. A step counts for more than its job, and a job for more than the workflow."""
+    steps = [_code(block[first:last]) for first, last in _steps(block)]
+    shared, found = _env(block[1:], "CGO_ENABLED") or _env(lines, "CGO_ENABLED"), []
+    for step in steps:
+        text = "\n".join(step)
+        here = re.findall(r"CGO_ENABLED\s*=\s*[\"']?(\d)", text)
+        if here and re.search(r"GITHUB_ENV|\bgo env -w\b", text):
+            shared = here[-1]
+        own = _env([step[0].replace("-", " ", 1), *step[1:]], "CGO_ENABLED") if step else ""
+        found.append((bool(GO_BUILD.search(text)), here or [own or shared]))
+    # A script can build too. Then any step that says something counts.
+    values = [value for builds, here in found if builds for value in here] or [value for _, here in found for value in here if value] or [shared]
+    matrix, numbers = "\n".join(_code(new)), set()
+    for value in values:
+        name = re.search(r"\bmatrix\.([\w-]+)", value)
+        numbers.update(name and re.findall(rf"(?<![\w-]){re.escape(name[1])}[\"']?:\s*[\"']?(\d)", matrix) or [value])
+    return numbers
+
+
 def _c_compiler(lines, block, new, report):
     """What to do when a Go app contains C code, and the job brings no compiler for it."""
     text = "\n".join(_code([*block, *new]))
     found = next((item for item in report["findings"] if item["code"] == "cgo"), None)
     if not found or re.search(r"llvm-mingw|clangarm64|\bzig\b", text, re.I):
         return []
-    # A value in the job counts for more than the one for the whole workflow.
-    values = re.findall(r"CGO_ENABLED\W{1,4}(\d)\b", text) or [_plain(line.split(":", 1)[1].strip()) for key, line in _shared(lines) if key == "CGO_ENABLED"]
-    if values and set(values) == {"0"}:
+    if _cgo(lines, block, new) == {"0"}:
         return []
     return [f"Go needs a C compiler for Windows Arm64 here, because of {found['evidence'][0]['path']}. GCC on GitHub's Windows machines only makes x64 programs. "
             "Install llvm-mingw in the Arm64 build, and set `CC` to its `aarch64-w64-mingw32-clang`."]

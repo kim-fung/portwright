@@ -135,6 +135,26 @@ class WorkflowTests(unittest.TestCase):
         for text, needed in ((job.replace('on: push\n', "on: push\nenv:\n  CGO_ENABLED: '0'\n"), False), (job.replace('on: push\n', 'on: push\nenv:\n  CGO_ENABLED: 0\n').replace('      - run: go build', '      - run: CGO_ENABLED=1 go build'), True),
                              (job.replace('on: push\n', 'on: push\nenv:\n  CGO_ENABLED: 1\n'), True), (job.replace('      - run: go build', '      - run: CGO_ENABLED=0 go build'), False)):
             self.assertEqual('needs a C compiler' in ' '.join(self.added(text)[1]), needed, text)
+        # The step that builds counts for more than its job, and the job for more than the workflow.
+        workflow, in_job = ('on: push\n', 'on: push\nenv: { CGO_ENABLED: %s, GOFLAGS: -v }\n'), ('    steps:\n', '    env: { GOFLAGS: -v, CGO_ENABLED: "%s" }\n    steps:\n')
+        build = '      - run: go build -o build/Release/app.exe .\n'
+        in_step = (build, build + '        env:\n          CGO_ENABLED: %s\n')
+        for values, needed in (((0, None, None), False), ((1, 0, None), False), ((0, 1, None), True), ((1, 1, 0), False), ((0, 0, 1), True), ((None, None, 0), False), ((None, 1, None), True)):
+            text = job
+            for (before, after), value in zip((workflow, in_job, in_step), values):
+                self.assertIn(before, text)
+                text = text if value is None else text.replace(before, after % value)
+            self.assertEqual('needs a C compiler' in ' '.join(self.added(text)[1]), needed, text)
+        for before, needed in (('      - run: go test ./...\n        env: {CGO_ENABLED: 1}\n', True), ('      - run: echo "CGO_ENABLED=0" >> $GITHUB_ENV\n', False)):
+            self.assertEqual('needs a C compiler' in ' '.join(self.added(job.replace(build, before + build))[1]), needed, before)
+        tests = '      - run: go test ./...\n        env: {CGO_ENABLED: 1}\n'
+        self.assertNotIn('needs a C compiler', ' '.join(self.added(job.replace(build, tests + in_step[1] % 0))[1]))
+        # A matrix can hold the value.
+        listed = MATRIX.replace('NAME', 'app').replace('cmake', 'go build .  # cmake').replace('    steps:\n', '    env: {CGO_ENABLED: "${{ matrix.cgo }}"}\n    steps:\n')
+        for value, needed in ((0, False), (1, True)):
+            text = listed.replace('          - os: windows-latest\n', f'          - os: windows-latest\n            cgo: {value}\n')
+            self.assertIn('cgo: ', text)
+            self.assertEqual('needs a C compiler' in ' '.join(self.added(text, ['name: app-app'])[1]), needed, text)
         # MSYS2 brings a compiler for Arm64.
         setup = '      - uses: msys2/setup-msys2@v2\n        with:\n          msystem: MINGW64\n          install: mingw-w64-x86_64-gcc\n      - run: CC=x86_64-w64-mingw32-gcc go build'
         steps = ' '.join(self.added(job.replace('      - run: go build', setup))[1])

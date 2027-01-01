@@ -9,7 +9,7 @@ import posixpath
 import re
 
 from .common import ARM64, THIRD_PARTY
-from .workflow_suggest import (ARM_RUNNER, PACKAGE, PUBLISHES, RELEASES, SIGNS, WORD, _apart, _artifact, _blocks, _code, _comment, _convert, _entries, _for_windows, _held_up, _indent, _only_tells, _plain,
+from .workflow_suggest import (ARM_RUNNER, PACKAGE, PUBLISHES, RELEASES, SIGNS, WORD, _apart, _artifact, _blocks, _code, _comment, _convert, _depends, _entries, _for_windows, _held_up, _indent, _only_tells, _own, _plain,
                                _region, _steps, _title, _uploaded, _value, _waits)
 
 LIMIT = 60
@@ -21,6 +21,8 @@ STATUS = re.compile(r"\b(always|success|failure|cancelled)\(\)")
 # A later job that looks through the files by itself can take the Arm64 one for the x64 one, because `arm64` comes before `x64`.
 SEARCHES = re.compile(r"(\bfind\b|\*|glob|Get-ChildItem|\bls\b|\bdir\b|endswith|readdir)[^\n]*(\.exe|\.msi\b|setup)|(\.exe|\.msi\b|setup)[^\n]*(head -n? ?1\b|-First 1\b|\[0\])|\blatest[\w-]*\.(json|ya?ml)|appcast", re.I)
 PACKAGE_MANAGER = re.compile(r"\bwinget|\bscoop\b|\bchoco", re.I)
+# A later job that makes the release public, after each build put its own files there.
+OPENS = re.compile(r"gh release edit|\bdraft\b|updateRelease|publish[-_]?release", re.I)
 DOWNLOADS = re.compile(r"\buses:\s*[\"']?actions/download-artifact@")
 
 
@@ -52,6 +54,24 @@ def _renamed(old, new) -> tuple[dict, dict]:
     artifacts = {item: other for item in _uploaded(old) for other in (_convert(f"name: {item}")[6:], _apart(item)) if other != item and other in saved}
     files = {item: other for item in PACKAGE.findall(before) if WORD.search(item) and "$" not in item and "*" not in item and (other := _convert(item)) != item and other in after}
     return artifacts, files
+
+
+def _same_names(block, own) -> str | None:
+    """A file that the copy saves under a name which may be the one of the x64 file too, or a folder or pattern that says nothing about the names in it."""
+    for first, last in _steps(block):
+        step = _code(block[first:last])
+        if not any("actions/upload-artifact@" in line for line in step):
+            continue
+        place = next((number for number, line in enumerate(step) if re.match(r"\s*path:", line)), None)
+        if place is None:
+            return "its files"
+        text = re.sub(r"\s#.*$", "", step[place]).split(":", 1)[1].strip()
+        paths = [text] if not re.fullmatch(r"[|>][+-]?", text) else [line.strip() for line in step[place + 1:] if line.strip() and _indent(line) > _indent(step[place])]
+        for path in paths:
+            file = posixpath.basename(_plain(path).replace("\\", "/"))
+            if not path.startswith("!") and not (PACKAGE.fullmatch(file) and _depends(file, own)):
+                return f"`{_plain(path)[:80]}`"
+    return None
 
 
 def _limit(block):
@@ -98,8 +118,10 @@ def _condition(needs, text, new):
     return ["!cancelled()", *checks]
 
 
-def _joined(block, name, new_name, artifacts, renamed, uploads):
-    """A later job that waits for the Arm64 build too and takes its files, or the reason why it has to be changed by hand. `uploads` says that each build puts its files into the release by itself."""
+def _joined(block, name, new_name, artifacts, renamed, uploads, same):
+    """A later job that waits for the Arm64 build too and takes its files, or the reason why it has to be changed by hand.
+
+    `uploads` says that each build puts its files into the release by itself, and `same` names a file that can have the same name in both builds."""
     block, (first, last) = list(block), _place(block, "needs")
     text = re.sub(r"\s#.*", "", "\n".join(_code(block[first:last])))
     needs = NAMES.findall(text.partition(":")[2])
@@ -112,6 +134,10 @@ def _joined(block, name, new_name, artifacts, renamed, uploads):
         return None, f"It also has to do with a package manager, in `{found.strip()[:80]}`. Make sure that the Arm64 file can't end up in an x64 package there"
     if not any(DOWNLOADS.search(line) for step in steps for line in _code(step)) and not (steps and uploads):
         return None, "Portwright can't tell how it gets the files"
+    if not RELEASES.search("\n".join(_code(block))) and not PUBLISHES.search("\n".join(_code(block))) and not uploads:
+        return None, "Portwright can't tell what it does with them"
+    if same and not uploads:
+        return None, f"Both builds can save a file with the same name, in {same}"
     takes, edits = uploads, []
     for a, b in _steps(block):
         step = block[a:b]
@@ -248,9 +274,15 @@ def protect(source, files, lines, old, name, how, condition) -> tuple[list, list
         if limit:
             steps.append(f"A build step for Arm64 may take {limit} minutes. After that it counts as failed, and the release goes on without Arm64. Choose a higher limit if x64 already needs more than half of that.")
         names = _renamed(blocks[old], block)
+        same = _same_names(block, _own(block)) if copied else None
         reasons = {}
+        uploads = bool(RELEASES.search("\n".join(_code(block))))
         for job in later if copied else ():
-            joined, reason = _joined(blocks[job], old, name, *names, bool(RELEASES.search("\n".join(_code(block)))))
+            text = "\n".join(_code(blocks[job]))
+            if uploads and not DOWNLOADS.search(text) and not OPENS.search(text) and not PACKAGE_MANAGER.search(text):
+                # The builds fill the release, and this job does something else.
+                continue
+            joined, reason = _joined(blocks[job], old, name, *names, uploads and bool(OPENS.search(text)), same)
             if joined:
                 changed[job] = joined
             else:

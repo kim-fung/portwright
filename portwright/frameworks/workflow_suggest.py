@@ -64,7 +64,7 @@ TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at 
 QT = (6, 8)
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
-PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
+PACKAGE = re.compile(r"[^\s\"'`/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
 PYTHON = 11
 # A command that installs something and reports a failure with its exit code. Chocolatey also uses other codes when it succeeds.
@@ -1255,7 +1255,9 @@ def _only_arm64(block, values):
 def _for_every_windows(block, values, condition, number):
     """The steps of the job, also for the new entry: conditions that only let the x64 machine in, and artifacts with the same name for both."""
     block, titles, own = list(block), [], _own(block, values)
-    names = {key: old for key, (old, _) in values.items() if number == 1 and len(RUNNER.findall("\n".join(_code(block[slice(*_matrix_lines(block))])))) == 1}
+    given = "\n".join(_code(block[slice(*_matrix_lines(block))]))
+    # Linux can have the same value, such as a processor. Then a condition is for more than Windows.
+    names = {key: old for key, (old, _) in values.items() if number == 1 and len(RUNNER.findall(given)) == 1 and len(re.findall(rf"(?<![\w.+-]){re.escape(_plain(old))}(?![\w.+-])", given)) == 1}
     for first, last in _steps(block):
         step = block[first:last]
         place = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?if:", line)), None)

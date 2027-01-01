@@ -153,6 +153,38 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn('The job release waits for windows, and needs windows-arm64 under `needs` too', steps)
                 self.assertIn(reason, steps)
 
+    def test_files_with_the_same_name_are_never_mixed(self):
+        for path, name in (('dist/app.exe', 'dist/app.exe'), ('dist/*.exe', 'dist/*.exe'), ('dist', 'dist'), ('|\n            app-x64.zip\n            notes.zip', 'notes.zip')):
+            with self.subTest(path=path):
+                added, removed, steps = self.result(BUILD.replace('path: app-x64.zip', f'path: {path}') + LATER)
+                self.assertEqual(removed, [])
+                self.assertIn(f'Both builds can save a file with the same name, in `{name}`', steps)
+                # The copy still can't hold back the release.
+                self.assertIn('    continue-on-error: true', added)
+
+    def test_a_later_job_that_only_tests_stays(self):
+        later = LATER.replace('  release:', '  test:').replace('      - uses: softprops/action-gh-release@v3\n        with:\n          files: files/**/*\n', '      - run: files/app.exe --version\n')
+        added, removed, steps = self.result(BUILD + later)
+        self.assertEqual(removed, [])
+        self.assertIn("can't tell what it does with them", steps)
+
+    def test_a_condition_that_linux_needs_too_stays(self):
+        text = ("on: push\njobs:\n  build:\n    runs-on: ${{ matrix.image }}\n    strategy:\n      matrix:\n        include:\n          - image: ubuntu-latest\n            arch: amd64\n"
+                "          - image: windows-latest\n            arch: amd64\n    steps:\n      - run: cmake --build build\n      - if: matrix.arch == 'amd64'\n        run: ctest\n")
+        _, removed, steps = self.result(text)
+        self.assertEqual(removed, [])
+        self.assertIn('Decide what Arm64 needs there', steps)
+
+    def test_builds_that_fill_the_release_themselves(self):
+        text = BUILD + '      - uses: softprops/action-gh-release@v3\n        with:\n          files: app-x64.zip\n'
+        later = '\n  after:\n    needs: windows\n    runs-on: ubuntu-latest\n    steps:\n      - run: {}\n'
+        added, removed, steps = self.result(text + later.format('gh release edit v1 --draft=false'))
+        self.assertEqual(removed, ['    needs: windows'])
+        self.assertIn('    needs: [windows, windows-arm64]', added)
+        added, removed, steps = self.result(text + later.format('./store.sh'))
+        self.assertEqual(removed, [])
+        self.assertNotIn('The job after', steps)
+
     def test_files_that_are_taken_by_name(self):
         later = LATER.replace('          path: files\n', '          name: app-windows-x64\n          path: files\n').replace('files: files/**/*', 'files: |\n            files/app-x64.zip')
         added, _, _ = self.result(BUILD + later)

@@ -26,6 +26,9 @@ def _feed(source, files) -> list[dict]:
     if not any(re.search(r"(^|/)(tauri(\.\w+)?\.conf\.json5?|Tauri\.toml)$", path) for path in files):
         return []
     paths = [path for path in files if FEED.search(path) and not re.search(r"(^|[/_.-])tests?([/_.-]|$)", path, re.I) and not THIRD_PARTY.search(path) and source.sizes.get(path, 0) < 400_000]
+    if source.remote and len(paths) > 60:
+        # The entry can be in any of them, and reading all takes too many requests.
+        return []
     source.prefetch(paths)
     texts = {path: source.read(path) for path in paths}
     if any(re.search(r"windows-(aarch64|arm64)|windows-\$", text) for text in texts.values()):

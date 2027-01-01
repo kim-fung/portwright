@@ -42,7 +42,9 @@ INSTALLER_NAME = re.compile(
     r"""endsWith\(\s*["'`]\.(?:exe|msi)["'`]|\\\.(?:exe|msi)\$/""", re.I
 )
 UPDATERS = {"electron-updater", "update-electron-app"}
-STARTS = re.compile(r"(?<![\w@/.-])electron(-builder|-forge|-packager|-vite|mon)?(?![\w/.-])")
+STARTS = re.compile(r"(?:(?<![\w@/\\.-])|node_modules[\\/]+\.bin[\\/]+)electron(-builder|-forge|-packager|-vite|mon)?(\.cmd|\.ps1)?(?![\w/\\.-])|node_modules[\\/]+electron[\\/]", re.I)
+ACTION = re.compile(r"(^|/)\.github/actions/.+/action\.ya?ml$", re.I)
+BUILD_SCRIPT = re.compile(r"(^|/)(makefile|justfile)$|(^|/)scripts?/[^/]+\.([cm]?[jt]s|sh|py)$|^(?!.*\.config\.)[^/]+\.([cm]?[jt]s|sh|py)$", re.I)
 TAURI_CONFIG = re.compile(r"(^|/)tauri(\.\w+)?\.conf\.json5?$|(^|/)Tauri\.toml$")
 
 
@@ -178,12 +180,18 @@ def _electron_packages(source, files: list[str]) -> tuple[list[str], set[str], l
     return packages, tools, native, scripts, updates
 
 
+def _build_lines(source, files) -> list[str]:
+    """The lines of every workflow, action and build script, without comments."""
+    paths = [path for path in files if SCRIPTS.search(path) or ACTION.search(path) or BUILD_SCRIPT.search(path) and source.sizes.get(path, 0) < 500_000]
+    source.prefetch(paths)
+    return [line for path in paths for line in source.read(path).splitlines() if not _comment(line)]
+
+
 def _left_over(source, files, packages, tools) -> bool:
     """Whether a Tauri app only has the Electron package left from an earlier version: nothing starts or packs it."""
     if tools or not any(TAURI_CONFIG.search(path) for path in files) or any(BUILDER_CONFIG.search(path) or FORGE_CONFIG.search(path) for path in files):
         return False
-    lines = [line for path in files if SCRIPTS.search(path) or path.rsplit("/", 1)[-1].lower() == "makefile" for line in source.read(path).splitlines() if not _comment(line)]
-    lines += [line for path in packages for line in _manifest(source, path).get("scripts", {}).values() if isinstance(line, str)]
+    lines = _build_lines(source, files) + [line for path in packages for line in _manifest(source, path).get("scripts", {}).values() if isinstance(line, str)]
     return not any(STARTS.search(line) for line in lines)
 
 
@@ -191,8 +199,7 @@ def _unused(source, files, packages, scripts) -> list[dict]:
     """The Arm64 scripts of package.json, when workflows build the app for Windows with other scripts."""
     workflows = [source.read(path) for path in files if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path)]
     commands = {name: line for path in packages for name, line in _manifest(source, path).get("scripts", {}).items() if isinstance(line, str)}
-    others = [source.read(path) for path in files if SCRIPTS.search(path) and not path.startswith(".github/") or re.search(r"(^|/)(makefile|justfile)$|(^|/)scripts?/[^/]+\.([cm]?[jt]s|sh|py)$", path, re.I)]
-    text = "\n".join(line for part in (*workflows, *others) for line in part.splitlines() if not _comment(line)) + "\n" + "\n".join(commands.values())
+    text = "\n".join([*_build_lines(source, files), *commands.values()])
 
     def runs(name):
         return re.search(rf"(?<![\w:-]){re.escape(name)}(?![\w:-])", text)
@@ -299,7 +306,7 @@ def assess(source, files, repository_name=""):
                                 "Electron Forge builds for the processor it runs on. Run the build job on a Windows Arm64 machine too. `portwright suggest` can often write that change." if forge
                                 else "Add arm64 to the Windows targets. `portwright suggest` can write the change for many electron-builder projects.", where, "target"))
     elif not workflow and len(configured) == len(scripts) and (unused := _unused(source, files, packages, scripts)):
-        findings.append(finding("unused-arm64-script", "action", "No workflow runs the Arm64 scripts in package.json",
+        findings.append(finding("unused-arm64-script", "action", "We found no workflow that runs the Arm64 scripts in package.json",
                                 "The workflows build the x64 version with other scripts. Run the Arm64 ones there too, and check that they still work.", unused, "target"))
     for item in blockers:
         confirmed = item["runtime_confirmed"]

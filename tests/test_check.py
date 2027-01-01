@@ -347,8 +347,15 @@ class CheckTests(unittest.TestCase):
             self.assertEqual((report['route'], 'unused-arm64-script' in codes(report, 'action')), ('publish', found), command)
             self.assertEqual('Finish the Arm64 build' in report['smallest_change'], found)
         self.write('.github/workflows/build.yml', job.format('dist:x64'))
+        self.assertIn('We found no workflow that runs the Arm64 scripts', render_check(check(str(self.root))))
         self.write('package.json', manifest(scripts={**scripts, 'dist:all': 'yarn dist:arm'}))
         self.assertNotIn('unused-arm64-script', codes(check(str(self.root))))
+        self.write('package.json', manifest(scripts=scripts))
+        for name, text in (('.github/actions/package/action.yml', 'runs:\n  using: composite\n  steps:\n    - run: yarn dist:arm\n      shell: bash\n'), ('release.sh', 'yarn dist:arm\n'), ('build.mjs', "run('yarn dist:arm')\n")):
+            self.assertIn('unused-arm64-script', codes(check(str(self.root))), name)
+            self.write(name, text)
+            self.assertNotIn('unused-arm64-script', codes(check(str(self.root))), name)
+            (self.root / name).unlink()
 
     def test_electron_left_over_in_a_tauri_app(self):
         left = {'name': 'sample', 'scripts': {'build': 'tauri build'}, 'devDependencies': {'electron': '23.1.3', '@tauri-apps/cli': '2.0.0'}, 'build': {'win': {'target': ['zip']}}}
@@ -357,9 +364,15 @@ class CheckTests(unittest.TestCase):
         self.write('src-tauri/Cargo.toml', '[package]\nname = "sample"\nversion = "1.0.0"\n')
         self.write('src-tauri/src/main.rs', 'fn main() {}\n')
         self.assertEqual([item['id'] for item in check(str(self.root))['technologies']], ['rust'])
-        for extra in ({'scripts': {'start': 'electron .'}}, {'devDependencies': {**left['devDependencies'], 'electron-builder': '26.0.0'}}):
+        for extra in ({'scripts': {'start': 'electron .'}}, {'scripts': {'start': 'node_modules/.bin/electron .'}}, {'scripts': {'start': '.\\node_modules\\.bin\\electron.cmd .'}}, {'scripts': {'start': 'electron.cmd .'}},
+                      {'scripts': {'start': 'node node_modules/electron/cli.js .'}}, {'devDependencies': {**left['devDependencies'], 'electron-builder': '26.0.0'}}):
             self.write('package.json', {**left, **extra})
             self.assertIn('electron', [item['id'] for item in check(str(self.root))['technologies']], extra)
+        for command in ('echo electron-free', 'node tools/electron.js', 'node src/electron/notes.js'):
+            self.write('package.json', {**left, 'scripts': {'build': command}})
+            self.assertEqual([item['id'] for item in check(str(self.root))['technologies']], ['rust'], command)
+        self.write('dev.js', "spawn('electron', ['.'])\n")
+        self.assertIn('electron', [item['id'] for item in check(str(self.root))['technologies']])
 
     def test_suggest_protects_x64_users_of_self_updating_apps(self):
         build = {"win": {"target": "nsis"}}

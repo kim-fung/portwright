@@ -14,11 +14,11 @@ A part that passes this test is no longer in preview. We then show its result, s
    - the apps where we expect Portwright to say no
    - a fingerprint of the right answers, so that nobody can change them later
 4. **The x64 version must build.** We check this first. If it doesn't, the next app on the reserve list takes its place.
-5. **Two reviewers write the right answers.** They work separately and don't see Portwright's result. The reviewers can be AI models, and we say so each time. Where we build the app, the build decides. Otherwise the answer is only "no blocker found by reading".
+5. **Two reviewers write the right answers.** They work separately and don't see Portwright's result. The reviewers can be AI models, and we say so each time. Where we build the app, the build decides. Otherwise the answer is only "no blocker found by reading". If they disagree, building the app decides. If it can't be built, a third reviewer does.
 6. **Portwright can't change during a test.** The test stops at the third miss.
 7. **We publish every attempt,** and how many it took. We try again only after a change that should fix the misses, and with 20 new apps.
 
-`check` and the build job are tested with the same 20 apps.
+`check` and the build job start with the same 20 apps.
 
 ## What counts as a pass
 
@@ -62,4 +62,4 @@ Nothing has passed this test yet.
 
 - **`check`:** it was right for 123 of 149 apps in two older tests. [See each kind of app](validation.md#by-kind-of-app). Those tests only looked at the first line of the report, not at its reasons.
 - **Build jobs:** we ran them for 20 real apps, and 3 finished on the first try. After fixes in Portwright, 7 finished and 13 never did. [See every app](validation.md#build-jobs-on-real-apps).
-- **Changes to Visual Studio and .NET Framework projects** are called supported, because [no change failed without a warning](validation.md#patches-checked-with-real-builds) in many generated projects. They must pass this test too. If they fail, they go back to preview.
+- **Changes to C++ projects in Visual Studio, and .NET Framework projects,** are called supported, because [no change failed without a warning](validation.md#patches-checked-with-real-builds) in many generated projects. That doesn't mean that nothing needs fixing: for 243 of the 508 generated C++ changes, `suggest` warned about a problem. They must pass this test too. If they fail, they go back to preview.

@@ -10,7 +10,7 @@ import json
 import posixpath
 import re
 
-from .common import ARM64, IGNORED, THIRD_PARTY, X64_WORD, count, first_steps, line_of
+from .common import ARM64, IGNORED, THIRD_PARTY, X64_WORD, count, first_steps, line_of, manifest
 from ..sources import OTHER_SYSTEM, WINDOWS_WORD
 
 JOB = re.compile(r"^( +)([\"']?)([\w-]+)\2:[ \t]*(#.*)?$")
@@ -63,6 +63,7 @@ TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at 
          ("gvsbuild", "gvsbuild can't build GTK for Arm64. MSYS2 has GTK for it, in its CLANGARM64 packages."))
 QT = (6, 8)
 NODE = 20
+NODE_NAMES = {"dubnium": 10, "erbium": 12, "fermium": 14, "gallium": 16, "hydrogen": 18}
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # A step that should run once for the whole release. On a second machine it would do the same thing again.
 ONCE = re.compile(r"publish|deploy|announce|notif|sentry|\bonce\b|\b(make|create|draft|new)[-_ ]+(a )?release|release[-_ ]?notes|\bupload(?!-artifact|\w* \w*\s*artifact)", re.I)
@@ -474,21 +475,53 @@ def _old_qt(lines, block):
     return None
 
 
-def _old_node(block):
+def _node_version(text):
+    """The first part of a Node.js version, such as 18 in `v18.17.0`, `^18.2` and `lts/hydrogen`. None when it isn't clear or can be a newer one too."""
+    text = text.strip().strip("\"'").lower()
+    number = re.fullmatch(r"[v^~=]*(\d+)(\.(\d+|x|\*))*", text)
+    return int(number[1]) if number else NODE_NAMES.get(text.removeprefix("lts/"))
+
+
+def _node_file(source, path):
+    """The Node.js version that a file such as .nvmrc, .tool-versions or package.json asks for."""
+    path = path.replace("\\", "/").removeprefix("./")
+    if path not in source.files:
+        return ""
+    if path.endswith("package.json"):
+        found = manifest(source, path)
+        return next((str(found[key]["node"]) for key in ("volta", "engines") if isinstance(found.get(key), dict) and "node" in found[key]), "")
+    line = next((line for line in source.read(path).splitlines() if re.match(r"\s*(nodejs|node)\s", line) or not path.endswith(".tool-versions") and line.strip() and not _comment(line)), "")
+    return re.sub(r"^\s*(nodejs|node)\s+|\s#.*$", "", line)
+
+
+def _old_node(source, lines, block):
     """What to do when the job installs a version of Node.js that has no files for Windows Arm64."""
     for first, last in _steps(block):
-        step = _code(block[first:last])
-        number = re.match(r"v?(\d+)(?![\w-])", _plain(_value(step, "node-version"))) if any("actions/setup-node@" in line for line in step) else None
-        if number and int(number[1]) < NODE:
-            return [f"The job installs Node.js {number[1]}, which has no files for Windows Arm64. Those start at version {NODE}. Use a newer one for Arm64."]
+        step, path = _code(block[first:last]), None
+        if any("actions/setup-node@" in line for line in step):
+            given = _plain(_value(step, "node-version"))
+            variable = re.fullmatch(r"\$\{\{\s*env\.([\w-]+)\s*\}\}", given)
+            given = _plain(_value(_code(lines), re.escape(variable[1]))) if variable else given
+            path = None if given else _plain(_value(step, "node-version-file"))
+        elif any(re.search(r"\b(nvm|fnm) (install|use)\s*$", line) for line in step):
+            given, path = "", ".nvmrc"
+        else:
+            continue
+        number = _node_version(_node_file(source, path) if path else given)
+        if number and number < NODE:
+            return [f"The job installs Node.js {number}{f' because of {path}' if path else ''}, which has no files for Windows Arm64. Those start at version {NODE}. Use a newer one for Arm64."]
     return []
 
 
-def _c_compiler(block, report):
+def _c_compiler(lines, block, new, report):
     """What to do when a Go app contains C code, and the job brings no compiler for it."""
-    text = "\n".join(_code(block))
+    text = "\n".join(_code([*block, *new]))
     found = next((item for item in report["findings"] if item["code"] == "cgo"), None)
-    if not found or re.search(r"CGO_ENABLED\W{1,4}0\b|llvm-mingw|clangarm64|\bzig\b", text, re.I):
+    if not found or re.search(r"llvm-mingw|clangarm64|\bzig\b", text, re.I):
+        return []
+    # A value in the job counts for more than the one for the whole workflow.
+    values = re.findall(r"CGO_ENABLED\W{1,4}(\d)\b", text) or [_plain(line.split(":", 1)[1].strip()) for key, line in _shared(lines) if key == "CGO_ENABLED"]
+    if values and set(values) == {"0"}:
         return []
     return [f"Go needs a C compiler for Windows Arm64 here, because of {found['evidence'][0]['path']}. GCC on GitHub's Windows machines only makes x64 programs. "
             "Install llvm-mingw in the Arm64 build, and set `CC` to its `aarch64-w64-mingw32-clang`."]
@@ -945,7 +978,7 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
     elif unchanged:
         steps.insert(0, "Make the change that `suggest` gives without --ci first. This job builds the project as it is, so on its own it may give you an x64 app.")
     steps[:0] = first_steps(report["findings"], "Otherwise the build stops on them.")
-    steps += _python(new if how == "job" else block, how) + (_old_node(block) if how != "entry" else []) + _c_compiler(block, report) + _toolset(source, files, block, how)
+    steps += _python(new if how == "job" else block, how) + (_old_node(source, lines, block) if how != "entry" else []) + _c_compiler(lines, block, new, report) + _toolset(source, files, block, how)
     old_qt = _old_qt(lines, new if how == "job" else block)
     steps[:0] = [old_qt] if old_qt else []
     steps += [note for tool, note in TOOLS if any(tool in line for line in _code(new if how == "job" else block)) and not (old_qt and note.startswith("Qt"))]
@@ -1126,8 +1159,10 @@ def _copy_job(source, files, lines, name, first, last, packed=None):
     if borrowed:
         steps.append("The job uses files that another job made. If they are for x64, build them for Arm64 too.")
     steps += _missing(source, files, pairs) + _x64_lines(copy[1:], electron=packed is not None) + _scripts(source, files, block)
-    if any(GCC.search(MSYS.sub("", line)) for line in _code(copy) if not re.match(r"\s*(-\s+)?name:|\s*suppress-", line)):
-        steps.append("The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
+    gcc = next((line for line in _code(copy) if GCC.search(MSYS.sub("", line)) and not re.match(r"\s*(-\s+)?name:|\s*suppress-", line)), None)
+    if gcc:
+        steps.append(f"MSYS2's CLANGARM64 has Clang instead of GCC. Change what is still meant for GCC, such as `{gcc.strip()[:80]}`." if re.search(r"clangarm64", "\n".join(_code(copy)), re.I)
+                     else "The job uses GCC, which has no stable version for Windows Arm64. Build with Visual Studio or llvm-mingw instead.")
     steps += _same_files(copy, _own(copy))
     copy, strict = _stopping(copy, lines)
     steps += [strict] if strict else []

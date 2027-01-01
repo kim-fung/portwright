@@ -127,6 +127,15 @@ class WorkflowTests(unittest.TestCase):
         steps = ' '.join(self.added(job)[1])
         self.assertIn('Go needs a C compiler for Windows Arm64 here, because of main.go', steps)
         self.assertNotIn('needs a C compiler', ' '.join(self.added(job.replace('      - run: go build', '      - run: ./get-llvm-mingw.ps1\n      - run: go build'))[1]))
+        for text, needed in ((job.replace('on: push\n', "on: push\nenv:\n  CGO_ENABLED: '0'\n"), False), (job.replace('on: push\n', 'on: push\nenv:\n  CGO_ENABLED: 0\n').replace('      - run: go build', '      - run: CGO_ENABLED=1 go build'), True),
+                             (job.replace('on: push\n', 'on: push\nenv:\n  CGO_ENABLED: 1\n'), True), (job.replace('      - run: go build', '      - run: CGO_ENABLED=0 go build'), False)):
+            self.assertEqual('needs a C compiler' in ' '.join(self.added(text)[1]), needed, text)
+        # MSYS2 brings a compiler for Arm64.
+        setup = '      - uses: msys2/setup-msys2@v2\n        with:\n          msystem: MINGW64\n          install: mingw-w64-x86_64-gcc\n      - run: CC=x86_64-w64-mingw32-gcc go build'
+        steps = ' '.join(self.added(job.replace('      - run: go build', setup))[1])
+        self.assertNotIn('needs a C compiler', steps)
+        self.assertNotIn('llvm-mingw', steps)
+        self.assertIn('CLANGARM64 has Clang instead of GCC. Change what is still meant for GCC, such as `- run: CC=x86_64-w64-mingw32-gcc go build', steps)
         self.write('main.go', 'package main\n\nfunc main() {}\n')
         self.write('media_mac.go', '//go:build darwin && !ios\n\npackage main\n\nimport "C"\n')
         self.assertNotIn('needs a C compiler', ' '.join(self.added(job)[1]))

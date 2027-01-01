@@ -346,6 +346,22 @@ class ReleaseTests(unittest.TestCase):
         text = BUILD.replace('      - run: cmake --build build\n', '      - uses: actions/setup-node@v4\n        with:\n          node-version: VERSION\n      - run: cmake --build build\n')
         for version, old in (('18', True), ("'18.x'", True), ('v16.20.0', True), ('20', False), ('lts/*', False), ('${{ matrix.node }}', False)):
             self.assertEqual('which has no files for Windows Arm64. Those start at version 20' in self.result(text.replace('VERSION', version))[2], old, version)
+        self.assertIn('installs Node.js 18, which', self.result(text.replace('VERSION', '${{ env.NODE }}').replace('jobs:', 'env:\n  NODE: 18.x\njobs:'))[2])
+
+    def test_old_node_from_a_file(self):
+        step = '      - uses: actions/setup-node@v4\n        with:\n          node-version-file: {}\n'
+        for name, content, old in (('.nvmrc', 'v18.17.0\n', True), ('.nvmrc', '# ours\nlts/hydrogen\n', True), ('.nvmrc', 'lts/iron\n', False), ('.nvmrc', '22\n', False), ('.nvmrc', 'node\n', False),
+                                   ('.tool-versions', 'python 3.12.1\nnodejs 16.20.0\n', True), ('web/package.json', '{"engines": {"node": "^18.2.0"}}', True),
+                                   ('web/package.json', '{"engines": {"node": ">=18"}}', False), ('web/package.json', '{"volta": {"node": "22.1.0"}, "engines": {"node": "18"}}', False)):
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(content, 'utf-8')
+            steps = self.result(BUILD.replace('      - run: cmake --build build\n', step.format(name) + '      - run: cmake --build build\n'))[2]
+            self.assertEqual(f'because of {name}, which has no files for Windows Arm64' in steps, old, (name, content))
+        (self.root / '.nvmrc').write_text('18\n', 'utf-8')
+        self.assertIn('because of .nvmrc', self.result(BUILD.replace('      - run: cmake --build build\n', '      - run: nvm install\n      - run: cmake --build build\n'))[2])
+        (self.root / '.nvmrc').unlink()
+        self.assertNotIn('Node.js', self.result(BUILD.replace('      - run: cmake --build build\n', step.format('.nvmrc') + '      - run: cmake --build build\n'))[2])
 
     def test_processors_from_a_list_that_something_else_makes(self):
         text = BUILD.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    strategy:\n      matrix:\n        arch: ${{ fromJSON(inputs.archs) }}\n').replace('- run: 7z', "- if: matrix.arch == 'x64'\n        run: 7z")

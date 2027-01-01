@@ -61,6 +61,6 @@ Nothing has passed this test yet. These are the results that we have:
 
 The numbers come from our [third and fourth tests](validation.md). They only count the first line of the report, not its reasons. Many of these apps were easy: a simple rule of thumb was right for all the Rust and Go apps too.
 
-**Build jobs:** we ran jobs for 20 apps of different kinds, and 3 finished on the first try. After fixes in Portwright, 7 finished and 5 of those apps opened. [See the builds](https://github.com/kim-fung/portwright-builds).
+**Build jobs:** we ran them for 20 real apps, and 3 finished on the first try. After fixes in Portwright, 7 finished and 13 never did. [See every app](validation.md#build-jobs-on-real-apps).
 
 **What we call supported** got that label before this rule. For Visual Studio and .NET Framework projects, [no generated test project failed without a warning](validation.md#patches-checked-with-real-builds). For Electron, we tried to build seven changed apps and [saw one work](releases/v0.11.0.md#how-we-tested-it). They still have to pass the test above.

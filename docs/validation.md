@@ -291,3 +291,34 @@ Earlier rounds did find patches that failed without a warning. We fixed the caus
 These projects are small and artificial, and they don't use other libraries. They show that a patch does what it says, not that a real app works afterwards. An independent AI review found cases where a working app stopped because it still loaded an x64 or x86 library. `suggest` now looks for those. It refuses when it finds one, and names files it could not read.
 
 An earlier [trial on 20 Electron apps](trial.md) used an older version.
+
+## Build jobs on real apps
+
+On 26 December 2026 we ran the jobs that `suggest --ci` wrote for 20 real apps, on GitHub's Arm64 machines. We didn't fix the jobs by hand. We only left out steps that publish or need secrets.
+
+**7 finished and 13 never did.** 3 of the 7 finished on the first try. The other 4 finished after we fixed Portwright. For doomretro, Portwright also changed the project file.
+
+| App | Did the job finish? | Did the app open? |
+| --- | --- | --- |
+| [tinta](https://github.com/oipoistar/tinta) | On the first try, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351552) | Yes |
+| [omniget](https://github.com/tonhowtf/omniget) | On the first try, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351591) | Yes |
+| [HGhub](https://github.com/Minireel/HGhub) | On the first try, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351489) | Yes |
+| [pyinstxtractor-ng](https://github.com/pyinstxtractor/pyinstxtractor-ng) | After fixes in Portwright, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51932156099) | No app that we could start |
+| [doomretro](https://github.com/bradharding/doomretro) | After fixes in Portwright, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51932647708) | Yes |
+| [MultiFunPlayer](https://github.com/Yoooi0/MultiFunPlayer) | After fixes in Portwright, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51932156102) | Yes |
+| [meikipop](https://github.com/rtr46/meikipop) | After fixes in Portwright, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51932156089) | No app that we could start |
+| [OpenHSP](https://github.com/onitama/OpenHSP) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351600) | |
+| [recharged](https://github.com/previouslevelgames/recharged) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351523) | |
+| [LogExpert](https://github.com/LogExperts/LogExpert) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351498) | |
+| [WpfHexEditorIDE](https://github.com/abbaye/WpfHexEditorIDE) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351548) | |
+| [pyglossary](https://github.com/ilius/pyglossary) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351517) | |
+| [net-merge](https://github.com/net-merge/net-merge) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51929351466) | |
+| [video-compare](https://github.com/pixop/video-compare) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51932156125) | |
+| [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51931663833) | |
+| [Av1an](https://github.com/rust-av/Av1an) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51931663882) | |
+| [camilladsp](https://github.com/HEnquist/camilladsp) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51931663972) | |
+| [ProjectKestrel](https://github.com/SanjaySoniLV/ProjectKestrel) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51941848476) | |
+| [project-tauntaun](https://github.com/UOAF/project-tauntaun) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51940555693) | |
+| [EyesGuard](https://github.com/avestura/EyesGuard) | Never, [run](https://github.com/kim-fung/portwright-builds/actions/runs/51940555688) | |
+
+Each link opens the first run that finished, or the last one that we tried. meikipop failed again in a later run, while it installed its packages. Later builds of some of these apps in the same place used jobs that we wrote or fixed by hand, so they don't count here. Neither do its three Electron apps.

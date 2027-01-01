@@ -149,7 +149,7 @@ None of them runs your code or changes your files. For a public repository, `che
 
 We tested `check` on 99 apps that we hadn't used before, with the right answers locked before it ran. **It was right for 85 of 99** (84 after later fixes). A simple rule of thumb gets 78, because many apps only need a build target, and that gap is small enough to be luck. An earlier test with other apps gave 38 of 50, against 35. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every miss](docs/validation-4.md), and [the earlier tests](docs/validation.md).
 
-`suggest` is careful with patches. If your project files don't show that a change will work, it warns you or stops, and says why. In a test with generated Visual Studio projects, no patch failed without a warning. The GitHub Actions jobs that it writes are in preview for every kind of app: we ran them for 17 real apps, and 10 jobs never finished. [See those builds](https://github.com/kim-fung/portwright-builds).
+`suggest` is careful with patches. If your project files don't show that a change will work, it warns you or stops, and says why. In a test with generated Visual Studio projects, no patch failed without a warning. The GitHub Actions jobs that it writes are in preview for every kind of app: we ran them for 20 real apps. After fixes in Portwright, 7 finished and 13 never did. [See every app](docs/validation.md#build-jobs-on-real-apps).
 
 Portwright reads source, settings and file headers. It can't tell you that every feature works, so test your app on a Windows on Arm PC before you publish it.
 

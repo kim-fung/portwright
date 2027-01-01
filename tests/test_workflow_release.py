@@ -176,6 +176,12 @@ class ReleaseTests(unittest.TestCase):
         added = self.result(two.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    timeout-minutes: 350\n') + LATER)[0]
         self.assertIn('    timeout-minutes: 360', added)
 
+    def test_many_steps_fit_in_the_longest_job(self):
+        added = self.result(BUILD.replace('      - run: cmake --build build\n', '      - run: cmake --build build\n' * 8) + LATER)[0]
+        limits = [int(line.split(':')[1]) for line in added if 'timeout-minutes' in line]
+        self.assertEqual((limits[0], len(limits)), (360, 9))
+        self.assertLess(sum(limits[1:]), 360)
+
     def test_a_failed_test_still_stops_the_release(self):
         text = BUILD.replace('    runs-on: windows-latest\n', '    needs: linux\n    if: ${{ always() }}\n    runs-on: windows-latest\n')
         _, removed, steps = self.result(text + LATER.replace('[linux, windows]', 'windows'))
@@ -219,6 +225,27 @@ class ReleaseTests(unittest.TestCase):
         steps = self.result(BUILD + later)[2]
         self.assertEqual(steps.count('under `needs` too'), 2)
         self.assertEqual(steps.count('Give each file its own name'), 1)
+
+    def test_a_script_that_publishes_runs_once(self):
+        text = "on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]\n    steps:\n      - run: cmake --build build\n      - if: matrix.os == 'windows-latest'\n        run: COMMAND\n"
+        for command, once in (('./tools/publish.ps1', True), ('./publish/push.ps1', True), ('dotnet publish -o publish', False), ('7z a app.zip ./publish', False), ('7z a out/publish.zip app', False)):
+            with self.subTest(command):
+                self.assertEqual("      - if: matrix.os == 'windows-latest'" not in self.result(text.replace('COMMAND', command))[1], once)
+
+    def test_the_name_of_a_step_that_builds_with_dotnet_publish(self):
+        text = "on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]\n    steps:\n      - run: cmake --build build\n      - name: NAME\n        if: matrix.os == 'windows-latest'\n        run: dotnet publish -c Release\n"
+        for name, once in (('Publish', False), ('Publish release build', False), ('Publish to store', True)):
+            with self.subTest(name):
+                self.assertEqual("        if: matrix.os == 'windows-latest'" not in self.result(text.replace('NAME', name))[1], once)
+
+    def test_success_or_something_else_runs_after_a_failure(self):
+        for condition, anyway in (("success() || github.event_name == 'push'", True), ("success() && inputs.a || inputs.b", True), ("(success() || inputs.a) && inputs.b", True), ("!success()", True),
+                                  ("!cancelled()", True), ("success() && (inputs.a || inputs.b)", False), ("success() && !contains(github.ref, 'a')", False), ("inputs.a || inputs.b", False)):
+            with self.subTest(condition):
+                text = BUILD.replace('    runs-on: windows-latest\n', f"    needs: linux\n    if: ${{{{ {condition} }}}}\n    runs-on: windows-latest\n")
+                _, removed, steps = self.result(text + LATER.replace('[linux, windows]', 'windows'))
+                self.assertEqual(removed == [], anyway)
+                self.assertEqual('make sure that a failed test still stops the release' in steps, anyway)
 
     def test_a_workflow_that_another_one_calls(self):
         self.assertIn('    continue-on-error: true', self.result(BUILD.replace('on: push', 'on: [push, workflow_call]'))[0])

@@ -14,7 +14,7 @@ def _electron(source, files, report):
     return (electron_forge if electron_forge.uses_forge(source, files) else electron_builder).suggest(source, files, report)
 
 
-FIRST_FILE = "Before the release, check that your website and download scripts don't take the first file that fits, because GitHub lists `App-arm64.exe` before `App.exe`."
+FIRST_FILE = "Before the release, check that your website, your download scripts and the app's own updater don't take the first file that fits, because GitHub lists `App-arm64.exe` before `App.exe`."
 MAKERS = {"electron": _electron, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
 
 

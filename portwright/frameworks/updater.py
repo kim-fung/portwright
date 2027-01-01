@@ -48,7 +48,10 @@ GETS = re.compile(r"(^|/)[^/]*(updat|upgrad|release|download|latest|install|elec
 NOT_SHIPPED = re.compile(r"(^|/)(scripts?|tools?|ci|build|dist|packaging|e2e|i18n|locales?|lang(uages?)?|translations?|[\w.-]*tests?|node_modules)/|^\.github/|(^|[/_.-])tests?([_.-]|$)|[_.-]spec\.|\.d\.ts$|\.min\.", re.I)
 ANY_FIRST = re.compile(r"(?<![\w$])assets[\"']?[\])]*\s*(\??\.?\[\s*0\s*\]|\??\.(first|FirstOrDefault|get|at)\s*\(\s*0?\s*\))", re.I)
 FIRST_FIT = re.compile(r"(\.find\s*\(|\bFirst(OrDefault)?\s*\(|\bfirstWhere(OrNull)?\s*\(|\bnext\s*\().*?(ends_?with|includes|contains|\.test|\.match|\bin\b).*", re.I)
-FIRST_LIKE = re.compile(r"-i?(like|match)\s+[\"'].*\bselect(-object)?\s+-first\s+1\b", re.I)
+FIRST_LIKE = re.compile(r"-i?(like|match)\s+[\"'].*(\bselect(-object)?\s+-first\s+1\b|\)\s*\[\s*0\s*\])|\bfilter\s*\(.*\)\s*\[\s*0\s*\]", re.I)
+# The name to look for is in a variable, such as `asset.name.includes(system)`.
+FIRST_NAMED = re.compile(r"\.find\s*\(.*\bname\.(includes|endsWith)\(\s*[A-Za-z_$][\w$.]*\s*\)")
+SKIPS_ARM = re.compile(r"(!|\bnot\b|-not)[^\n]*(\barm|arm64|aarch64)", re.I)
 WINDOWS_FILE = re.compile(r"[\"'`/]([^\"'`/\n]*(\.exe|\.msi|setup|(?<!dar)win(dows)?(?![a-z]))[^\"'`/\n]*)[\"'`/]", re.I)
 X64 = re.compile(r"x64|amd64|x86|win64|64-?bit", re.I)
 
@@ -58,15 +61,22 @@ def _takes_first(lines, number) -> bool:
     line = lines[number]
     if is_comment(line) or len(line) > 400:
         return False
-    if re.search(r"(\.find|\bFirst(OrDefault)?|\bfirstWhere(OrNull)?|\bnext)\s*\([^)]*\)?\s*(=>|\|)?\s*\{?\s*$", line, re.I) and number + 1 < len(lines):
-        line += " " + lines[number + 1].strip()
-    if X64.search(line) or ARM64.search(line):
+    for following in lines[number + 1:number + 4]:
+        if not re.search(r"(\.find|\bFirst(OrDefault)?|\bfirstWhere(OrNull)?|\bnext)\s*\([^)]*\)?\s*(=>|\|)?\s*\{?\s*$", line, re.I):
+            break
+        line += " " + following.strip()
+    if SKIPS_ARM.search("\n".join([*lines[max(0, number - 3):number], line])):
+        return False
+    if X64.search(line) or ARM64.search(line) or re.search(r"uninst", line, re.I):
         return False
     if ANY_FIRST.search(line):
         if any(ARM64.search(other) for other in lines):
             return False
         near = "\n".join(lines[max(0, number - 4):number + 8])
         return bool(re.search(r"download", near, re.I)) and not re.search(r"\b(length|count|len)\b", line, re.I)
+    if FIRST_NAMED.search(line) and re.search(r"\bassets?\b", " ".join([*lines[max(0, number - 1):number], line])):
+        named = [other for other in lines if re.search(r"[\"'`]windows[\"'`]|\.exe\b|\.msi\b", other, re.I) and not is_comment(other)]
+        return bool(named) and not any(X64.search(other) for other in named)
     wanted = WINDOWS_FILE.search(line) if FIRST_FIT.search(line) or FIRST_LIKE.search(line) else None
     # A pattern that spells out everything around the version has no room for another word.
     return bool(wanted) and not (re.search(r"\\d|\[0-9", wanted[1]) and not re.search(r"\.[*+]|\\[SwW]|\[\^", wanted[1]))
@@ -92,8 +102,8 @@ def first_match_findings(source, name="", known=()) -> list[dict]:
         if number is not None:
             where.append(evidence(path, number + 1, lines[number]))
     return [finding("takes-first-file", "review", "Code takes the first release file that fits",
-                    "GitHub lists files by name, so `-arm64.exe` comes before `.exe` and `-x64.exe`, and people with an x64 PC can get the Arm64 file. Skip names with `arm64` there. "
-                    "If apps that people already have use this code, choose a name for the Arm64 file that it doesn't take.", where, "delivery")] if where else []
+                    "GitHub lists files by name, and `arm64` comes before `setup` and `x64`. If the name of the Arm64 file fits too, people with an x64 PC can get that file. "
+                    "Skip names with `arm64` there, or choose a name that doesn't fit. For apps that people already have, only the name helps.", where, "delivery")] if where else []
 
 
 def updater_findings(source, files, name="", kind="") -> list[dict]:

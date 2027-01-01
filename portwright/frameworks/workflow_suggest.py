@@ -66,7 +66,7 @@ OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|
 # A step that should run once for the whole release. On a second machine it would do the same thing again.
 ONCE = re.compile(r"publish|deploy|announce|notif|sentry|\bonce\b|\b(make|create|draft|new)[-_ ]+(a )?release|release[-_ ]?notes|\bupload(?!-artifact|\w* \w*\s*artifact)", re.I)
 # `dotnet publish` only builds, and its folder often has the same name.
-ONLY_BUILDS = re.compile(r"^\s*(-\s+)?name:.*\n(?=(.*\n)*.*dotnet publish)|dotnet publish|-p(ublish)?[ =]never|[/-]p(roperty)?:Publish\w+|(-o|--output|path:)[ =]*\S*publish\S*|[\\/]publish\b|\bpublish[\\/]", re.I | re.M)
+ONLY_BUILDS = re.compile(r"^\s*(-\s+)?name:(?!.*\b(to|store|upload)\b).*\n(?=(.*\n)*.*dotnet publish)|dotnet publish|-p(ublish)?[ =]never|[/-]p(roperty)?:Publish\w+|(-o|--output|path:)[ =]*\S*publish\S*|[\\/]publish\b(?!\.(?:ps1|sh|bat|cmd|py|js)\b|[\\/]\S*\.(?:ps1|sh|bat|cmd|py|js)\b)|\bpublish[\\/](?!\S*\.(?:ps1|sh|bat|cmd|py|js)\b)", re.I | re.M)
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
 PACKAGE = re.compile(r"[^\s\"'`/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
@@ -1092,7 +1092,7 @@ def _copy_job(source, files, lines, name, first, last, packed=None):
     a, b = _region(copy, "environment")
     if b:
         where = _value(copy[a:b], "environment") or _value(copy[a:b], "name")
-        steps.append(f"The copy uses the environment{f' `{where}`' if where and '$' not in where else ''} of {name} too. If someone has to approve that, they now get two requests, and the release may wait for both.")
+        steps.append(f"The copy uses the environment{f' `{where}`' if where and '$' not in where else ''} of {name} too. If someone has to approve that, they may get two requests, and the release may wait for both.")
     signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
     if signing:
         if _region(copy, "concurrency")[1]:

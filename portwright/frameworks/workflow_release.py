@@ -28,7 +28,7 @@ OPENS = re.compile(r"gh release edit|\bdraft\b|updateRelease|publish[-_]?release
 ONE_FILE = re.compile(r"\b(cp|mv|copy|move|ren|Copy-Item|Move-Item|Rename-Item|unzip|tar -?x|7z x)\b[^\n]*\*[^\n]*[\w}]\.(zip|7z|exe|msi|tar\.\w+)[\"']?\s*(;|&&|$)|\bunzip\b[^\n]*\*|[*\w]\.(zip|7z|msix)[^\n]*(\bhead\b|\btail\b|-First\b|\[0\])|\bwc -l|\.Count\b"
                       r"|(?<![\w./-])(python3?|node|bash|sh|pwsh|bun|deno)\s[^\n|;]*\.(py|[cm]?js|ts|sh|ps1)\b|(?<![\w*])\.?[\w./-]*/[\w.-]+\.(sh|ps1|py)\b", re.I)
 # Addresses, and scripts that only write the text of a release.
-NO_FILES = re.compile(r"https?://[^\s\"'|]+|(?<!\S)(?:(?:python3?|node|bash|sh|pwsh)\s+)?[\w./-]*(?:notes|changelog)[\w-]*\.\w+", re.I)
+NO_FILES = re.compile(r"https?://[^\s\"'|]+|(?<!\S)(?:(?:python3?|node|bash|sh|pwsh)\s+)?(?![\w./-]*(?:upload|publish|pack))[\w./-]*(?:notes|changelog)[\w-]*\.\w+", re.I)
 DOWNLOADS = re.compile(r"\buses:\s*[\"']?actions/download-artifact@")
 
 
@@ -98,17 +98,22 @@ def _runs(step):
 
 def _with_limits(block, condition):
     """A time limit on each step that builds, so that a build that hangs counts as failed and not as cancelled."""
-    (total, limit), added = _limit(block), 0
-    for first, last in reversed(_steps(block)):
-        step = block[first:last]
+    def builds(step):
         code = "\n".join(_code(step))
-        if not any(COMPILES.search(line) for line in _runs(step)) and "tauri-action@" not in code or not _for_windows(step) or re.search(r"^\s*(-\s+)?timeout-minutes:", code, re.M):
-            continue
+        return (any(COMPILES.search(line) for line in _runs(step)) or "tauri-action@" in code) and _for_windows(step) and not re.search(r"^\s*(-\s+)?timeout-minutes:", code, re.M)
+
+    total, limit = _limit(block)
+    found = [(first, last) for first, last in _steps(block) if builds(block[first:last])]
+    added = len(found)
+    if added:
+        # All steps together have to fit in the longest job, with some time left for the rest.
+        limit = min(limit, (LONGEST - LIMIT) // added)
+    for first, last in reversed(found):
+        step = block[first:last]
         depth = len(re.match(r"\s*-\s*", step[0])[0])
         place = next((number for number in range(1, len(step)) if step[number].strip() and not _comment(step[number]) and _indent(step[number]) == depth), len(step))
         # Without another setting after the first one, that one can still go on in the next lines.
         block[first + place:first + place] = [f"{' ' * depth}timeout-minutes: {f'${{{{ {condition} && {limit} || 360 }}}}' if condition else limit}"]
-        added += 1
     if total and added > 1:
         # The job has to last longer than all of these steps together.
         place, more = _place(block, "timeout-minutes")[0], max(total, min(LONGEST, total + limit * (added - 1)))
@@ -128,6 +133,14 @@ def _condition(needs, text, new):
     return ["!cancelled()", *checks]
 
 
+def _after_failure(text) -> bool:
+    """Whether a condition can be true after a failure. `success() && (a || b)` can't, and `success() && a || b` can."""
+    text, before = text.replace("success()", "SUCCESS"), None
+    while text != before:
+        before, text = text, re.sub(r"\((?:(?!SUCCESS)[^()])*\)", "", text)
+    return bool(re.search(r"\b(always|failure|cancelled)\b(?!\()|!\s*\(*\s*SUCCESS", text) or "SUCCESS" in text and "||" in text)
+
+
 def _runs_anyway(blocks, job) -> str | None:
     """A job before this one that also runs when something before it failed. The present condition of this job stops then, and one about its own `needs` doesn't."""
     pending, seen = [job], set()
@@ -137,7 +150,7 @@ def _runs_anyway(blocks, job) -> str | None:
             if other not in seen and _waits(blocks[now], other):
                 seen.add(other)
                 pending.append(other)
-                if _place(blocks[other], "needs")[1] and re.search(r"\b(always|failure|cancelled)\(\)", "\n".join(_code(blocks[other][slice(*_place(blocks[other], "if"))]))):
+                if _place(blocks[other], "needs")[1] and _after_failure("\n".join(_code(blocks[other][slice(*_place(blocks[other], "if"))]))):
                     return other
     return None
 

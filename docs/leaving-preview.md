@@ -1,66 +1,65 @@
 # When something leaves preview
 
-Portwright has three parts with labels of their own: `check`, the changes that `suggest` makes to project files, and the build jobs that it writes for GitHub Actions. Each part is tested for each kind of app. So `check` can leave preview for Tauri apps while the build job for them stays in preview.
+Portwright has three parts: `check`, the changes that `suggest` makes to project files, and the build jobs that it writes for GitHub Actions. We test each part for each kind of app. So `check` can leave preview for Tauri apps while their build jobs stay in preview.
 
-## The rule
+A part that passes this test is no longer in preview. We then show its result, such as "19 of 20 apps".
 
-1. **Pick 20 apps first.** We write down how we pick, then publish the list of apps with their exact commits. Only then does anyone run Portwright on them. The list has ordinary apps and apps with known traps. None of them was ever used to develop Portwright.
-2. **18 of the 20 must pass.** With that result, the real rate is very likely above 70%, and 20 apps are still few enough to build and open each one.
-3. **Two mistakes stop it at once,** even if the other 19 pass: an app that isn't Arm64 although nothing warned about it, and an x64 release that is broken, replaced or held up.
-4. **We publish everything:** the list, the version of Portwright, what it wrote, every build and every miss.
-5. **After a failed test, we start again with 20 new apps.** The old ones become normal tests, because Portwright has now been fixed with their help.
+## The test
+
+1. **18 of 20 apps must pass.** They are real apps that were never used to develop Portwright. With one try, the real rate is then very likely above 70%, for apps like the ones on our list.
+2. **Either of these mistakes fails the whole test, even if it happens only once:** an app isn't Arm64 and nothing warned about it, or an x64 release is broken, replaced or held up.
+3. **We publish the plan before Portwright runs:**
+   - the 20 apps, how we picked them, and a numbered reserve list
+   - the exact commit of every app
+   - the apps where we expect Portwright to say no
+   - a fingerprint of the right answers, so that nobody can change them later
+4. **The x64 version must build.** We check this first. If it doesn't, the next app on the reserve list takes its place.
+5. **Two reviewers write the right answers.** They work separately and don't see Portwright's result. The reviewers can be AI models, and we say so each time. Where we build the app, the build decides. Otherwise the answer is only "no blocker found by reading".
+6. **Portwright can't change during a test.** The test stops at the third miss.
+7. **We publish every attempt,** and how many it took. We try again only after a change that should fix the misses, and with 20 new apps.
+
+`check` and the build job are tested with the same 20 apps.
 
 ## What counts as a pass
 
 For `check`, all four:
 
-- It looks at the right app in the repository.
-- It names the right next step. The right answers are written down before it runs.
-- The reason is right too: the files and lines that it lists really show it.
+- It looks at the right app.
+- It names the right next step.
+- Its reasons are right: the files and lines that it lists really show it.
 - It misses nothing that stops the Arm64 version.
+
+Some apps are too easy. The simple rule of thumb says that an app needs a build target, unless a download already has "arm64" in its name. That rule must be wrong for at least 5 of the 20 apps. If we can't find 5, `check` stays in preview.
 
 For `suggest`, all five:
 
 - It changes the build of the right app.
-- We use the change exactly as it was written. If anything has to be fixed by hand, it isn't a pass, even if `suggest` said so in its steps.
+- We use the change exactly as it was written. Steps that publish or sign are left out, and we list them.
 - The result is a native Arm64 app, and `portwright inspect` finds no file that it can't load.
-- The app opens on a Windows Arm64 machine and does one simple thing. For a command-line app, one real command works.
-- The x64 release stays as it was: the same files with the same names, also when the Arm64 build fails.
+- The app opens on a Windows Arm64 machine and does one simple thing.
+- The x64 release stays as it was, also when the Arm64 build fails.
 
-Our test builds can't publish or sign. We leave those steps out and list them. We repeat a build only when GitHub's machine or network failed. If the x64 version of an app doesn't build either, we list it and take the next app.
+If an app worked after a small fix, we say so. That is extra information, not a pass. We repeat a build only when GitHub's machine or network failed.
 
 ## When `suggest` says no
 
-Sometimes stopping is the right answer, for example when a library has no Arm64 version. We count these apps separately, as correct refusals. They are neither a pass nor a miss, and the next app on the list takes their place. A refusal without a good reason is a miss.
+Sometimes that's right, for example when a library has no Arm64 version. A correct no is neither a pass nor a miss, and the next app on the reserve list takes its place. A no without a good reason is a miss.
 
-If there are more correct refusals than passes, the part stays in preview. It would be safe, but help too few people.
+We always publish passes, misses and correct refusals together. With more correct refusals than passes, the part stays in preview.
 
 ## The order
 
-1. Tauri and other Rust apps
-2. Go without C code
-3. C++ with CMake
-4. Python
-5. Flutter
+Each kind is tested separately:
 
-Later: Go with C code, Wails, qmake, Meson and Make.
+1. Tauri
+2. Other Rust apps
+3. Go without C code
+4. Every other kind, one at a time
 
 ## Where we are today
 
-Nothing has passed this test yet. These are the results that we have:
+Nothing has passed this test yet.
 
-| Kind of app | `check` was right |
-| --- | --- |
-| Tauri and other Rust | 15 of 15 |
-| Go and Wails | 9 of 9 |
-| Electron | 21 of 24 |
-| Python | 15 of 18 |
-| C and C++ | 33 of 41 |
-| .NET | 30 of 42 |
-| Flutter | not tested |
-
-The numbers come from our [third and fourth tests](validation.md). They only count the first line of the report, not its reasons. Many of these apps were easy: a simple rule of thumb was right for all the Rust and Go apps too.
-
-**Build jobs:** we ran them for 20 real apps, and 3 finished on the first try. After fixes in Portwright, 7 finished and 13 never did. [See every app](validation.md#build-jobs-on-real-apps).
-
-**What we call supported** got that label before this rule. For Visual Studio and .NET Framework projects, [no generated test project failed without a warning](validation.md#patches-checked-with-real-builds). For Electron, we tried to build seven changed apps and [saw one work](releases/v0.11.0.md#how-we-tested-it). They still have to pass the test above.
+- **`check`:** it was right for 123 of 149 apps in two older tests. [See each kind of app](validation.md#by-kind-of-app). Those tests only looked at the first line of the report, not at its reasons.
+- **Build jobs:** we ran them for 20 real apps, and 3 finished on the first try. After fixes in Portwright, 7 finished and 13 never did. [See every app](validation.md#build-jobs-on-real-apps).
+- **Changes to Visual Studio and .NET Framework projects** are called supported, because [no change failed without a warning](validation.md#patches-checked-with-real-builds) in many generated projects. They must pass this test too. If they fail, they go back to preview.

@@ -142,10 +142,14 @@ class ReleaseTests(unittest.TestCase):
     def test_a_release_that_has_to_be_changed_by_hand(self):
         for before, after, reason in (
             ('          files: files/**/*', '          files: files/**/*\n      - run: cp $(ls files/*setup*.exe | head -n 1) app.exe', 'It looks for files by itself'),
+            ('          files: files/**/*', '          files: files/**/*\n      - run: cp $(ls files/*/*.zip | head -n 1) app.zip', 'still does the right thing with one more file'),
+            ('          files: files/**/*', '          files: files/**/*\n      - run: cp files/*/*.zip app.zip', 'still does the right thing with one more file'),
+            ('          files: files/**/*', '          files: files/**/*\n      - run: test $(ls files | wc -l) -eq 2', 'still does the right thing with one more file'),
+            ('          files: files/**/*', '          files: files/**/*\n      - run: python scripts/release.py files', 'still does the right thing with one more file'),
+            ('needs: [linux, windows]', 'needs:\n      [\n        linux,\n        windows,\n      ]', 'Its list of jobs is written in a form'),
             ('          files: files/**/*', '          files: files/**/*\n      - run: winget-create update', 'It also has to do with a package manager'),
             ('    runs-on', '    if: |\n      github.ref_type\n      == \'tag\'\n    runs-on', 'Its `if` is written in a form'),
             ('      - uses: actions/download-artifact@v7\n        with:\n          path: files\n', '', "can't tell how it gets the files"),
-            ('          files: files/**/*', '          files: files/app-windows-x64/app-x64.zip\n          fail_on_unmatched_files: true', 'starts with') if False else
             ('          files: files/**/*', '          fail_on_unmatched_files: true\n          files: |\n            files/app-windows-x64/app-x64.zip', 'stops when a file is missing'),
         ):
             with self.subTest(reason=reason):
@@ -162,6 +166,67 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn(f'Both builds can save a file with the same name, in `{name}`', steps)
                 # The copy still can't hold back the release.
                 self.assertIn('    continue-on-error: true', added)
+
+    def test_the_job_lasts_longer_than_its_steps(self):
+        two = BUILD.replace('      - run: cmake --build build\n', '      - run: cmake --build build\n      - run: msbuild app.sln\n')
+        self.assertIn('    timeout-minutes: 180', self.result(two + LATER)[0])
+        added = self.result(two.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    timeout-minutes: 40\n') + LATER)[0]
+        self.assertEqual([line.strip() for line in added if 'timeout-minutes' in line], ['timeout-minutes: 70', 'timeout-minutes: 30', 'timeout-minutes: 30'])
+        # GitHub stops every job after six hours.
+        added = self.result(two.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    timeout-minutes: 350\n') + LATER)[0]
+        self.assertIn('    timeout-minutes: 360', added)
+
+    def test_a_failed_test_still_stops_the_release(self):
+        text = BUILD.replace('    runs-on: windows-latest\n', '    needs: linux\n    if: ${{ always() }}\n    runs-on: windows-latest\n')
+        _, removed, steps = self.result(text + LATER.replace('[linux, windows]', 'windows'))
+        self.assertEqual(removed, [])
+        self.assertIn('make sure that a failed test still stops the release', steps)
+
+    def test_files_with_the_same_name_in_a_matrix(self):
+        text = ("on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]\n    steps:\n      - run: cmake --build build\n"
+                "      - if: runner.os == 'Windows'\n        uses: actions/upload-artifact@v7\n        with:\n          name: windows\n          path: dist/App-Setup.exe\n" + LATER.replace('[linux, windows]', 'build'))
+        self.assertIn('Both builds can save a file with the same name, in `dist/App-Setup.exe`, and release can then', self.result(text)[2])
+        self.assertNotIn('with the same name', self.result(text.replace('App-Setup', 'App-${{ runner.arch }}'))[2])
+
+    def test_a_step_that_runs_once_stays(self):
+        text = "on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]\n    steps:\n      - run: cmake --build build\n      - if: matrix.os == 'windows-latest'\n        run: ./deploy.ps1\n"
+        self.assertNotIn("        if: matrix.os == 'windows-latest'", self.result(text)[1])
+
+    def test_a_step_that_only_builds_runs_on_both(self):
+        text = "on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [macos-latest, windows-latest]\n    steps:\n      - run: npm run build\n      - if: matrix.os == 'windows-latest'\n        STEP\n"
+        for step in ('run: dotnet publish App.csproj -o publish', 'run: npx electron-builder --publish never', 'uses: actions/upload-artifact@v7\n        with:\n          path: src/bin/publish'):
+            with self.subTest(step=step):
+                self.assertIn("      - if: matrix.os == 'windows-latest'", self.result(text.replace('STEP', step))[1])
+        self.assertEqual(self.result(text.replace('STEP', 'run: dotnet publish App.csproj && ./deploy.ps1'))[1], ['        os: [macos-latest, windows-latest]'])
+
+    def test_a_condition_of_an_earlier_job_that_stops_after_a_failure(self):
+        text = BUILD.replace('    runs-on: windows-latest\n', '    needs: linux\n    if: ${{ success() }}\n    runs-on: windows-latest\n')
+        self.assertIn('    needs: windows', self.result(text + LATER.replace('[linux, windows]', 'windows'))[1])
+
+    def test_builds_that_replace_a_file_in_the_release(self):
+        text = BUILD + '      - uses: softprops/action-gh-release@v3\n        with:\n          files: app.exe\n'
+        _, removed, steps = self.result(text + '\n  open:\n    needs: windows\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release edit v1 --draft=false\n')
+        self.assertEqual(removed, [])
+        self.assertIn('Both builds can put a file with the same name into the release', steps)
+
+    def test_an_environment_that_can_ask_for_approval(self):
+        for given in ('environment: signing', 'environment:\n      name: signing'):
+            self.assertIn('uses the environment `signing` of windows too', self.result(BUILD.replace('    runs-on: windows-latest\n', f'    runs-on: windows-latest\n    {given}\n') + LATER)[2])
+        self.assertNotIn('environment', self.result(BUILD + LATER)[2])
+
+    def test_the_same_advice_is_given_once(self):
+        later = LATER.replace('          files: files/**/*', '          files: files/**/*\n      - run: winget-create update') + LATER.replace('  release:', '  other:').replace('      - uses: actions/download-artifact@v7\n        with:\n          path: files\n', '')
+        steps = self.result(BUILD + later)[2]
+        self.assertEqual(steps.count('under `needs` too'), 2)
+        self.assertEqual(steps.count('Give each file its own name'), 1)
+
+    def test_a_workflow_that_another_one_calls(self):
+        self.assertIn('    continue-on-error: true', self.result(BUILD.replace('on: push', 'on: [push, workflow_call]'))[0])
+
+    def test_a_script_that_only_writes_the_notes(self):
+        for line in ('.github/scripts/release-notes.sh v1 > notes.md', 'python3 scripts/changelog.py > notes.md', 'curl -sSfL https://example.com/me/tool/install.sh -o tool'):
+            with self.subTest(line=line):
+                self.assertIn('    needs: [linux, windows, windows-arm64]', self.result(BUILD + LATER.replace('    steps:\n', f'    steps:\n      - run: {line}\n'))[0])
 
     def test_a_later_job_that_only_tests_stays(self):
         later = LATER.replace('  release:', '  test:').replace('      - uses: softprops/action-gh-release@v3\n        with:\n          files: files/**/*\n', '      - run: files/app.exe --version\n')
@@ -215,6 +280,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('run one at a time, Arm64 first, because', steps)
         added, _, steps = self.result(TAURI.replace('LIST', 'include:\n          - os: macos-latest\n          - os: windows-latest').replace('      matrix:', '      max-parallel: 1\n      matrix:'))
         self.assertNotIn('      max-parallel: 1', added)
+        self.assertIn('already makes the release public', steps)
+        self.assertNotIn('already makes the release public', self.result(TAURI.replace('LIST', 'os: [macos-latest, windows-latest]').replace('tagName: v1', 'tagName: v1\n          releaseDraft: true'))[2])
+        # Without a release, the action only builds.
+        self.assertNotIn('      max-parallel: 1', self.result(TAURI.replace('LIST', 'os: [macos-latest, windows-latest]').replace('tagName: v1', 'args: --debug'))[0])
         # Without an updater, nothing reads the file.
         self.write('src-tauri/tauri.conf.json', json.dumps({'productName': 'App', 'bundle': {'targets': 'all'}}))
         added, _, steps = self.result(TAURI.replace('LIST', 'os: [macos-latest, windows-latest]'))

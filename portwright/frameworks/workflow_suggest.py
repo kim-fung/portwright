@@ -63,6 +63,10 @@ TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at 
          ("gvsbuild", "gvsbuild can't build GTK for Arm64. MSYS2 has GTK for it, in its CLANGARM64 packages."))
 QT = (6, 8)
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
+# A step that should run once for the whole release. On a second machine it would do the same thing again.
+ONCE = re.compile(r"publish|deploy|announce|notif|sentry|\bonce\b|\b(make|create|draft|new)[-_ ]+(a )?release|release[-_ ]?notes|\bupload(?!-artifact|\w* \w*\s*artifact)", re.I)
+# `dotnet publish` only builds, and its folder often has the same name.
+ONLY_BUILDS = re.compile(r"^\s*(-\s+)?name:.*\n(?=(.*\n)*.*dotnet publish)|dotnet publish|-p(ublish)?[ =]never|[/-]p(roperty)?:Publish\w+|(-o|--output|path:)[ =]*\S*publish\S*|[\\/]publish\b|\bpublish[\\/]", re.I | re.M)
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
 PACKAGE = re.compile(r"[^\s\"'`/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
 FLUTTER = (3, 44)
@@ -164,7 +168,7 @@ def _title(step):
 
 
 def _waits(block, name):
-    return bool(re.search(rf"^\s*needs:.*(?<![\w-]){re.escape(name)}(?![\w-])|^\s*-\s*{re.escape(name)}\s*(#.*)?$", "\n".join(block), re.M))
+    return bool(re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", re.sub(r"\s#.*", "", "\n".join(_code(block[slice(*_region(block, "needs"))]))).partition(":")[2]))
 
 
 def _downloading(line):
@@ -905,7 +909,7 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
     after = _spliced(before, lines, start, end, new)
     _checked(lines, after.splitlines(), name, how)
-    safe, more, changed = protect(source, files, after.splitlines(), name, new_name if how == "job" else name, how, condition)
+    safe, more, changed, releases = protect(source, files, after.splitlines(), name, new_name if how == "job" else name, how, condition)
     after = _retext(after, safe)
     steps += more
     others = sorted(changed - {name if how != "job" else new_name})
@@ -934,7 +938,7 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
     others = [other[2] for other in candidates[1:] if other[0] == path and not _waits(lines[other[3]:other[4]], name)]
     if others:
         steps.append(f"The {'job' if len(others) == 1 else 'jobs'} {', '.join(others[:4])} {'builds' if len(others) == 1 else 'build'} for Windows too, and may need the same change.")
-    return {"path": path, "edits": [(path, before, after)], "effect": effect,
+    return {"path": path, "edits": [(path, before, after)], "effect": effect, "releases": releases,
             "steps": [*steps, "Check that no step of the new build publishes anything. Then run the workflow on a branch or in your fork, and download the result.",
                       "Run `portwright inspect` on it, because a job that succeeds can still contain x64 files. Then try it on a Windows on Arm PC."]}
 
@@ -1017,7 +1021,7 @@ def _shared(lines):
 def _region(block, key):
     """The lines of a setting of the job itself, as (first line, line after the last)."""
     depth = next((_indent(line) for line in block[1:] if line.strip() and not _comment(line)), 0)
-    first = next((number for number, line in enumerate(block) if number and _indent(line) == depth and re.match(rf"\s*{key}:", line)), None)
+    first = next((number for number, line in enumerate(block) if number and _indent(line) == depth and re.match(rf"\s*[\"']?{key}[\"']?:", line)), None)
     if first is None:
         return 0, 0
     last = next((number for number in range(first + 1, len(block)) if block[number].strip() and not _comment(block[number])
@@ -1085,6 +1089,10 @@ def _copy_job(source, files, lines, name, first, last, packed=None):
             steps.append("The copy doesn't save the app now. Add a step with `actions/upload-artifact`.")
     if re.search(r"^\s*[\w-]+:\s*write\b|secrets\.(?!GITHUB_TOKEN)", "\n".join(_code(copy)), re.M):
         steps.append(f"The copy has the same permissions and secrets as {name}. Remove the ones that it doesn't need.")
+    a, b = _region(copy, "environment")
+    if b:
+        where = _value(copy[a:b], "environment") or _value(copy[a:b], "name")
+        steps.append(f"The copy uses the environment{f' `{where}`' if where and '$' not in where else ''} of {name} too. If someone has to approve that, they now get two requests, and the release may wait for both.")
     signing = [_title(copy[a:b]) for a, b in _steps(copy) if SIGNS.search("\n".join(_code(copy[a:b])))]
     if signing:
         if _region(copy, "concurrency")[1]:
@@ -1267,7 +1275,7 @@ def _for_every_windows(block, values, condition, number):
             new = re.sub(rf"\bmatrix\.{re.escape(key)}\s*==\s*'{re.escape(_plain(old))}'", "runner.os == 'Windows'", new)
         others = "\n".join(_code([*step[:place], new, *step[place + 1:]])) if new != given else ""
         # What is only for x64 has to be looked at first.
-        if new != given and not WORD.search(others) and not RUNNER.search(others) and not PUBLISHES.search(others):
+        if new != given and not WORD.search(others) and not RUNNER.search(others) and not PUBLISHES.search(others) and not ONCE.search(ONLY_BUILDS.sub("", others)):
             block[first + place] = new
             titles.append(_title(step))
         if not condition or not any("actions/upload-artifact@" in line for line in _code(step)) or not _for_windows(step):

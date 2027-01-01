@@ -63,6 +63,54 @@ class OnlyX64Tests(unittest.TestCase):
                     self.assertIn(expected, found[0]['fix'])
                     self.assertEqual(found[0]['evidence'][0]['path'], path)
 
+    def test_code_that_takes_the_first_file_of_a_release(self):
+        self.rust()
+        for path, line, expected in (
+            ('website/src/download.js', "const file = assets.find((a) => /Setup-.*\\.exe$/.test(a.name));", True),
+            ('docs/index.html', "const file = assets.find(a => a.name.endsWith('-setup.exe'));", True),
+            ('web-app/src/Download.tsx', "const file = assets.find((a) =>\n  a.name.includes('windows'));", True),
+            ('src/lib/appUpdate.ts', "const file = assets.find(a => a.name.endsWith('.msi')); // Mac: app_aarch64.dmg", False),
+            ('src/lib/appUpdate.ts', "const file = assets.find(a => a.name.endsWith('.msi'));\nconst mac = 'app_aarch64.dmg';", True),
+            ('src/ReleaseInfo.cs', 'DownloadUrl = release.assets[0].browser_download_url;', True),
+            ('src/ReleaseInfo.cs', 'var download = release.Assets?.FirstOrDefault();', True),
+            ('get-release.ps1', "$download = $release.assets | ? { $_.name -like '*-setup.exe' } | select -First 1", True),
+            # The Arm64 file doesn't fit, or the code already knows it.
+            ('website/src/download.js', "const file = assets.find((a) => /Setup-\\d+\\.\\d+\\.exe$/.test(a.name));", False),
+            ('website/src/download.js', "const file = assets.find(a => a.name.endsWith('_x64-setup.exe'));", False),
+            ('website/src/download.js', "const file = assets.find(a => a.name === 'App-Setup.exe');", False),
+            ('website/src/download.js', "const file = assets.find(a => a.name.endsWith('.exe'));\nconst arm = 'App-arm64.exe';", False),
+            # These take one of several that were chosen before, look for another system, or are only used to make a release.
+            ('src/ReleaseInfo.ts', "const assets = all.filter(isWindows);\nconst download = assets[0];", False),
+            ('src/ReleaseInfo.ts', "const isArm = name.endsWith('-arm64.zip');\nconst download = assets[0];", False),
+            ('src/ReleaseInfo.ts', 'if (assets.length == 1) download(assets[0]);', False),
+            ('website/src/download.js', "const file = assets.find(a => a.name.endsWith('darwin.zip'));", False),
+            ('scripts/release.js', "const file = assets.find(a => a.name.endsWith('.exe'));", False),
+            ('src/window.js', "const file = assets.find(a => a.name.endsWith('.exe'));", False),
+        ):
+            with self.subTest(path=path, line=line):
+                self.write(path, LATEST + line + '\n')
+                found = self.found('takes-first-file')
+                (self.root / path).unlink()
+                self.assertEqual(bool(found), expected)
+                if expected:
+                    self.assertEqual((found[0]['evidence'][0]['path'], found[0]['evidence'][0]['line']), (path, 2))
+        # It gets a file from another project.
+        self.write('website/src/download.js', LATEST.replace('me/app', 'tools/helper') + "assets.find(a => a.name.endsWith('.exe'));\n")
+        self.assertEqual(self.found('takes-first-file'), [])
+
+    def test_the_first_file_is_named_once(self):
+        self.rust()
+        self.write('.github/workflows/build.yml', 'on: push\njobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: cargo build --release\n      - uses: softprops/action-gh-release@v3\n        with:\n          files: app.exe\n')
+        self.assertEqual(str(suggest(str(self.root))['steps']).count('your website'), 1)
+        self.write('website/download.js', LATEST + "assets.find(a => a.name.endsWith('.exe'));\n")
+        result = suggest(str(self.root))
+        self.assertNotIn('your website', str(result['steps']))
+        self.assertIn('takes-first-file', str(result['report']['findings']))
+        # Nothing is released here.
+        (self.root / 'website/download.js').unlink()
+        self.write('.github/workflows/build.yml', 'on: push\njobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - run: cargo build --release\n')
+        self.assertNotIn('your website', str(suggest(str(self.root))['steps']))
+
     def test_lists_of_updates(self):
         self.rust(tauri=True)
         entry = 'platforms["windows-x86_64"] = {"signature": sign(file), "url": url}\n'

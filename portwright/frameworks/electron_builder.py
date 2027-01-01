@@ -18,7 +18,7 @@ BUILD_SERVICE = re.compile(r"^\.github/.+\.ya?ml$|(^|/)(\.?appveyor\.ya?ml|\.git
 # A settings file for another edition than the one that most people download.
 VARIANT = re.compile(r"[.-](dev|development|debug|test|e2e|local|staging|alpha|beta|canary|nightly|preview|store|steam)[.-]", re.I)
 FIRST_EXE = re.compile(r"\*\.exe\b.*(\bhead\s+-(n\s*)?1(?!\d)|-first\s+1(?!\d))", re.I)
-ARCH_AWARE_UPDATER = (6, 6, 8)  # an earlier electron-updater installs the first .exe listed
+ARCH_AWARE_UPDATER = (6, 6, 4)  # an earlier electron-updater installs the first .exe listed
 
 
 def _arches(value) -> list[str]:
@@ -79,7 +79,7 @@ def _combined_reason(patterns, builder, updater, before: str = "") -> str | None
         if builder < SEPARATE_INSTALLERS:
             raise ValueError("Upgrade to electron-builder 26 or newer first, so separate installers can be built.")
         if updater is not None and updater < ARCH_AWARE_UPDATER:
-            raise ValueError("Change the updater to choose by processor first (electron-updater 6.6.8 or newer does). "
+            raise ValueError("Change the updater to choose by processor first (electron-updater 6.6.4 or newer does). "
                              "Otherwise x64 users can be given the Arm64 installer.")
         return None
     if updater is not None:

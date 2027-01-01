@@ -42,6 +42,60 @@ def _feed(source, files) -> list[dict]:
                     "Add `windows-aarch64` with the Arm64 installer and its signature. Without it, the Arm64 app finds no updates. Let the script go on when the Arm64 files are missing, or a failed Arm64 build stops the release.", where, "delivery")] if where else []
 
 
+# The project's website, and code whose name says that it looks for a release.
+PAGE = re.compile(r"(^|/)(site|web(site|-?app)?|www|docs?([_-]site)?|landing[\w-]*|homepage|pages)/.+\.(html?|[cm]?[jt]sx?|astro|vue|svelte|njk|php)$|^(index\.html|\.eleventy\.js)$", re.I)
+GETS = re.compile(r"(^|/)[^/]*(updat|upgrad|release|download|latest|install|electron)[^/]*\.(pyw?|rs|cs|vb|cpp|cc|cxx|go|dart|[cm]?[jt]sx?|ps1)$", re.I)
+NOT_SHIPPED = re.compile(r"(^|/)(scripts?|tools?|ci|build|dist|packaging|e2e|i18n|locales?|lang(uages?)?|translations?|[\w.-]*tests?|node_modules)/|^\.github/|(^|[/_.-])tests?([_.-]|$)|[_.-]spec\.|\.d\.ts$|\.min\.", re.I)
+ANY_FIRST = re.compile(r"(?<![\w$])assets[\"']?[\])]*\s*(\??\.?\[\s*0\s*\]|\??\.(first|FirstOrDefault|get|at)\s*\(\s*0?\s*\))", re.I)
+FIRST_FIT = re.compile(r"(\.find\s*\(|\bFirst(OrDefault)?\s*\(|\bfirstWhere(OrNull)?\s*\(|\bnext\s*\().*?(ends_?with|includes|contains|\.test|\.match|\bin\b).*", re.I)
+FIRST_LIKE = re.compile(r"-i?(like|match)\s+[\"'].*\bselect(-object)?\s+-first\s+1\b", re.I)
+WINDOWS_FILE = re.compile(r"[\"'`/]([^\"'`/\n]*(\.exe|\.msi|setup|(?<!dar)win(dows)?(?![a-z]))[^\"'`/\n]*)[\"'`/]", re.I)
+X64 = re.compile(r"x64|amd64|x86|win64|64-?bit", re.I)
+
+
+def _takes_first(lines, number) -> bool:
+    """Whether this line takes the first file of a release that fits, and an Arm64 file can fit too."""
+    line = lines[number]
+    if is_comment(line) or len(line) > 400:
+        return False
+    if re.search(r"(\.find|\bFirst(OrDefault)?|\bfirstWhere(OrNull)?|\bnext)\s*\([^)]*\)?\s*(=>|\|)?\s*\{?\s*$", line, re.I) and number + 1 < len(lines):
+        line += " " + lines[number + 1].strip()
+    if X64.search(line) or ARM64.search(line):
+        return False
+    if ANY_FIRST.search(line):
+        if any(ARM64.search(other) for other in lines):
+            return False
+        near = "\n".join(lines[max(0, number - 4):number + 8])
+        return bool(re.search(r"download", near, re.I)) and not re.search(r"\b(length|count|len)\b", line, re.I)
+    wanted = WINDOWS_FILE.search(line) if FIRST_FIT.search(line) or FIRST_LIKE.search(line) else None
+    # A pattern that spells out everything around the version has no room for another word.
+    return bool(wanted) and not (re.search(r"\\d|\[0-9", wanted[1]) and not re.search(r"\.[*+]|\\[SwW]|\[\^", wanted[1]))
+
+
+def first_match_findings(source, name="", known=()) -> list[dict]:
+    """Code and web pages that offer the first file of a release that fits. GitHub lists files by name, so that can become the Arm64 file."""
+    paths = [path for path in source.files if (PAGE.search(path) or GETS.search(path)) and not NOT_SHIPPED.search(path) and not THIRD_PARTY.search(re.sub(r"(^|/)(src|app|docs)/lib/", "/", path)) and path not in known and source.sizes.get(path, 0) < 400_000]
+    paths = sorted(paths, key=lambda path: not re.search(r"(updat|release|download|index|install)[^/]*$", path, re.I))[:60 if source.remote else 100]
+    source.prefetch(paths)
+    own, where = simple(getattr(source, "repository", "").split("/")[-1] or name), []
+    for path in paths:
+        text = source.read(path).split("#[cfg(test)]")[0]
+        if not RELEASE.search(text) and not re.search(r"api\.github\.com/repos", text):
+            continue
+        lines = text.splitlines()
+        if PROCESSOR.search(text) or any(ARM64.search(line) and re.search(r"(?<!dar)win|\.exe|\.msi|setup", line, re.I) for line in lines) or re.search(r"(?<![\w$])\$?assets\s*=[^=\n]*(filter|where)", text, re.I):
+            continue
+        projects = {simple(match) for match in re.findall(r"github\.com/(?:repos/)?[\w.-]+/([\w.-]+?)(?:\.git)?(?=[/\"'`\s]|$)", text)}
+        if projects and own and not any(project and project in own for project in projects):
+            continue
+        number = next((number for number in range(len(lines)) if _takes_first(lines, number)), None)
+        if number is not None:
+            where.append(evidence(path, number + 1, lines[number]))
+    return [finding("takes-first-file", "review", "Code takes the first release file that fits",
+                    "GitHub lists files by name, so `-arm64.exe` comes before `.exe` and `-x64.exe`, and people with an x64 PC can get the Arm64 file. Skip names with `arm64` there. "
+                    "If apps that people already have use this code, choose a name for the Arm64 file that it doesn't take.", where, "delivery")] if where else []
+
+
 def updater_findings(source, files, name="", kind="") -> list[dict]:
     """Code that downloads a new version of the app and has no choice for Arm64. The updaters of Electron apps have a check of their own."""
     found = {}

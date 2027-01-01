@@ -14,6 +14,7 @@ def _electron(source, files, report):
     return (electron_forge if electron_forge.uses_forge(source, files) else electron_builder).suggest(source, files, report)
 
 
+FIRST_FILE = "Before the release, check that your website and download scripts don't take the first file that fits, because GitHub lists `App-arm64.exe` before `App.exe`."
 MAKERS = {"electron": _electron, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
 
 
@@ -53,6 +54,9 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     if flags:
         change = {**change, "edits": [*change["edits"], flags], "effect": f"{change['effect']} It also copies the setting for the C++ runtime in {flags[0]} to Arm64."}
     result = {"combined_reason": None, "steps": [], **change}
+    # Go and Electron apps build every file of the release in one place. An installer for both processors has no second file.
+    if result.pop("releases", report["app"]["id"] in ("go", "electron")) and not result["combined_reason"] and not any(item["code"] == "takes-first-file" for item in report["findings"]):
+        result["steps"] = [*result["steps"], FIRST_FILE]
     for path, before, after in result.get("edits", ()):
         if path.lower().endswith(("proj", ".manifest", ".slnx")):
             try:

@@ -10,9 +10,10 @@ import re
 
 from .common import ARM64, THIRD_PARTY
 from .workflow_suggest import (ARM_RUNNER, PACKAGE, PUBLISHES, RELEASES, SIGNS, WORD, _apart, _artifact, _blocks, _code, _comment, _convert, _depends, _entries, _for_windows, _held_up, _indent, _only_tells, _own, _plain,
-                               _region, _steps, _title, _uploaded, _value, _waits)
+                               _region, _same_files, _steps, _title, _uploaded, _value, _waits)
 
 LIMIT = 60
+LONGEST = 360  # GitHub stops every job on its own machines after this time
 NAMES = re.compile(r"(?<![\w-])[A-Za-z_][\w-]*")
 # Commands that compile the app or run its tests. Anything else is over quickly.
 COMPILES = re.compile(r"\b(cargo (?!install|fetch|metadata|set-version)\S|cmake\b.*--build|msbuild|devenv|ninja|nmake|(?<!cmake )make\b|dotnet (build|publish|test)|tauri build|pyinstaller|nuitka|briefcase|cx_freeze|go (build|test)|wails build|flutter build"
@@ -23,6 +24,11 @@ SEARCHES = re.compile(r"(\bfind\b|\*|glob|Get-ChildItem|\bls\b|\bdir\b|endswith|
 PACKAGE_MANAGER = re.compile(r"\bwinget|\bscoop\b|\bchoco", re.I)
 # A later job that makes the release public, after each build put its own files there.
 OPENS = re.compile(r"gh release edit|\bdraft\b|updateRelease|publish[-_]?release", re.I)
+# Commands that only work with one file, that count the files, or that are in a script which can do either.
+ONE_FILE = re.compile(r"\b(cp|mv|copy|move|ren|Copy-Item|Move-Item|Rename-Item|unzip|tar -?x|7z x)\b[^\n]*\*[^\n]*[\w}]\.(zip|7z|exe|msi|tar\.\w+)[\"']?\s*(;|&&|$)|\bunzip\b[^\n]*\*|[*\w]\.(zip|7z|msix)[^\n]*(\bhead\b|\btail\b|-First\b|\[0\])|\bwc -l|\.Count\b"
+                      r"|(?<![\w./-])(python3?|node|bash|sh|pwsh|bun|deno)\s[^\n|;]*\.(py|[cm]?js|ts|sh|ps1)\b|(?<![\w*])\.?[\w./-]*/[\w.-]+\.(sh|ps1|py)\b", re.I)
+# Addresses, and scripts that only write the text of a release.
+NO_FILES = re.compile(r"https?://[^\s\"'|]+|(?<!\S)(?:(?:python3?|node|bash|sh|pwsh)\s+)?[\w./-]*(?:notes|changelog)[\w-]*\.\w+", re.I)
 DOWNLOADS = re.compile(r"\buses:\s*[\"']?actions/download-artifact@")
 
 
@@ -75,9 +81,9 @@ def _same_names(block, own) -> str | None:
 
 
 def _limit(block):
-    """A time limit for one step, below the one of the job."""
+    """The time limit of the job, and one for a step, which is below it."""
     given = _value(block[slice(*_place(block, "timeout-minutes"))], "timeout-minutes")
-    return min(LIMIT, max(1, int(given) * 3 // 4)) if given.isdigit() else LIMIT
+    return (int(given), min(LIMIT, max(1, int(given) * 3 // 4))) if given.isdigit() else (None, LIMIT)
 
 
 def _runs(step):
@@ -92,7 +98,7 @@ def _runs(step):
 
 def _with_limits(block, condition):
     """A time limit on each step that builds, so that a build that hangs counts as failed and not as cancelled."""
-    limit, added = _limit(block), 0
+    (total, limit), added = _limit(block), 0
     for first, last in reversed(_steps(block)):
         step = block[first:last]
         code = "\n".join(_code(step))
@@ -103,7 +109,11 @@ def _with_limits(block, condition):
         # Without another setting after the first one, that one can still go on in the next lines.
         block[first + place:first + place] = [f"{' ' * depth}timeout-minutes: {f'${{{{ {condition} && {limit} || 360 }}}}' if condition else limit}"]
         added += 1
-    return block, added and limit
+    if total and added > 1:
+        # The job has to last longer than all of these steps together.
+        place, more = _place(block, "timeout-minutes")[0], max(total, min(LONGEST, total + limit * (added - 1)))
+        block[place] = f"{' ' * _indent(block[place])}timeout-minutes: {f'${{{{ {condition} && {more} || {total} }}}}' if condition else more}"
+    return block, added and limit, added
 
 
 def _condition(needs, text, new):
@@ -118,6 +128,20 @@ def _condition(needs, text, new):
     return ["!cancelled()", *checks]
 
 
+def _runs_anyway(blocks, job) -> str | None:
+    """A job before this one that also runs when something before it failed. The present condition of this job stops then, and one about its own `needs` doesn't."""
+    pending, seen = [job], set()
+    while pending:
+        now = pending.pop()
+        for other in blocks:
+            if other not in seen and _waits(blocks[now], other):
+                seen.add(other)
+                pending.append(other)
+                if _place(blocks[other], "needs")[1] and re.search(r"\b(always|failure|cancelled)\(\)", "\n".join(_code(blocks[other][slice(*_place(blocks[other], "if"))]))):
+                    return other
+    return None
+
+
 def _joined(block, name, new_name, artifacts, renamed, uploads, same):
     """A later job that waits for the Arm64 build too and takes its files, or the reason why it has to be changed by hand.
 
@@ -129,6 +153,9 @@ def _joined(block, name, new_name, artifacts, renamed, uploads, same):
     found = next((line for step in steps for line in _code(step) if SEARCHES.search(line) and not re.match(r"\s*(-\s+)?name:", line)), None)
     if found:
         return None, f"It looks for files by itself, in `{found.strip()[:80]}`. Make sure that x64 and Arm64 can't be mixed up there, because `arm64` comes before `x64` in a list"
+    found = next((line for step in steps for line in _runs(step) if ONE_FILE.search(NO_FILES.sub("", line))), None)
+    if found:
+        return None, f"Check that `{found.strip()[:80]}` still does the right thing with one more file"
     found = next((line for step in steps for line in _code(step) if PACKAGE_MANAGER.search(line)), None)
     if found:
         return None, f"It also has to do with a package manager, in `{found.strip()[:80]}`. Make sure that the Arm64 file can't end up in an x64 package there"
@@ -214,7 +241,8 @@ def _joined(block, name, new_name, artifacts, renamed, uploads, same):
 def updates_with_tauri(source, files, block) -> bool:
     """True when tauri-action writes latest.json, the list of files from which an installed app takes its update."""
     steps = ["\n".join(_code(block[a:b])) for a, b in _steps(block)]
-    if not any("tauri-apps/tauri-action@" in step and not re.search(r"(includeUpdaterJson|uploadUpdaterJson):\s*[\"']?false", step) for step in steps):
+    # Without a release, the action only builds.
+    if not any("tauri-apps/tauri-action@" in step and re.search(r"^\s*(tagName|releaseId):", step, re.M) and not re.search(r"(includeUpdaterJson|uploadUpdaterJson):\s*[\"']?false", step) for step in steps):
         return False
     given = re.compile(r"latest\.json|createUpdaterArtifacts[\"']?\s*[:=]\s*(true|[\"']v1)|[\"']endpoints[\"']\s*:\s*\[")
     return any("includeUpdaterJson: true" in step for step in steps) or any(given.search(source.read(path)) for path in files if re.search(r"(^|/)(tauri[\w.-]*\.conf\.json5?|Tauri[\w.-]*\.toml)$", path) and not THIRD_PARTY.search(path))
@@ -243,8 +271,8 @@ def _after_the_others(lines, block, new_name):
     return block, others
 
 
-def protect(source, files, lines, old, name, how, condition) -> tuple[list, list, set]:
-    """The workflow with what keeps the new build from harming the release, what is left to do, and the jobs that changed.
+def protect(source, files, lines, old, name, how, condition) -> tuple[list, list, set, bool]:
+    """The workflow with what keeps the new build from harming the release, what is left to do, the jobs that changed, and whether the workflow makes a release.
 
     `old` is the job that was copied or extended, `name` the one that now builds for Arm64, and `condition` is true for the Arm64 entry of a build matrix."""
     steps, blocks = [], {job: lines[first:last] for job, first, last in _blocks(lines)}
@@ -252,7 +280,7 @@ def protect(source, files, lines, old, name, how, condition) -> tuple[list, list
     # A later job that runs in any case still has to know the copy.
     later = [job for job, other in blocks.items() if job not in (old, name) and (_waits if how == "job" else _held_up)(other, old) and not _only_tells(lines, other, job)]
     text = "\n".join(_code(lines))
-    releases = later or RELEASES.search(text) or PUBLISHES.search(text) or re.search(r"^\s+[\"']?workflow_call\b", text, re.M)
+    releases = later or RELEASES.search(text) or PUBLISHES.search(text) or re.search(r"^\s+[\"']?workflow_call\b|^on:.*\bworkflow_call\b", text, re.M)
     copied, given = how == "job", _place(block, "continue-on-error")[1]
     changed = {}
     if not releases or not copied and not condition or given:
@@ -265,32 +293,40 @@ def protect(source, files, lines, old, name, how, condition) -> tuple[list, list
         depth = " " * _indent(block[_place(block, "runs-on")[0]])
         block = [*block[:place], f"{depth}# A failed Arm64 build doesn't hold back the release", f"{depth}continue-on-error: {'true' if copied else f'${{{{ {condition} }}}}'}", *block[place:]]
         limit = 0
-        if later:
-            block, limit = _with_limits(block, condition)
+        if later or not copied and updates_with_tauri(source, files, block):
+            block, limit, number = _with_limits(block, condition)
             signs = any(SIGNS.search(line) for line in _code(block))
             if copied and limit and not signs and not _place(block, "timeout-minutes")[1]:
                 # Room for a build and everything around it. A signature can wait for a person.
-                block.insert(place + 2, f"{depth}timeout-minutes: {2 * LIMIT}")
+                block.insert(place + 2, f"{depth}timeout-minutes: {min(LONGEST, (number + 1) * LIMIT)}")
         if limit:
-            steps.append(f"A build step for Arm64 may take {limit} minutes. After that it counts as failed, and the release goes on without Arm64. Choose a higher limit if x64 already needs more than half of that.")
+            steps.append(f"A build step for Arm64 may take {limit} minutes. After that it counts as failed, and the release goes on without Arm64. Change `timeout-minutes` if x64 already needs more than half of that.")
         names = _renamed(blocks[old], block)
-        same = _same_names(block, _own(block)) if copied else None
+        # The entries of a matrix share their steps. Those for other systems don't matter here.
+        parts = block if copied else [line for a, b in _steps(block) if _for_windows(block[a:b]) for line in block[a:b]]
+        same = _same_names(block if copied else [block[0], "    steps:", *parts], _own(block, re.findall(r"matrix\.([\w.-]+) ==", condition or "")))
+        # A folder, a pattern or a variable says too little to warn about.
+        if same and not copied and PACKAGE.fullmatch(posixpath.basename(same.strip("`"))) and not re.search(r"[*$]", same) and any(DOWNLOADS.search("\n".join(_code(blocks[job]))) for job in later):
+            steps.insert(0, f"Give the Arm64 file its own name before you use this. Both builds can save a file with the same name, in {same}, and {', '.join(later[:4])} can then put the Arm64 file in the place of the x64 file.")
         reasons = {}
         uploads = bool(RELEASES.search("\n".join(_code(block))))
+        replaces = copied and uploads and bool(_same_files(block, _own(block)))
         for job in later if copied else ():
             text = "\n".join(_code(blocks[job]))
             if uploads and not DOWNLOADS.search(text) and not OPENS.search(text) and not PACKAGE_MANAGER.search(text):
                 # The builds fill the release, and this job does something else.
                 continue
-            joined, reason = _joined(blocks[job], old, name, *names, uploads and bool(OPENS.search(text)), same)
+            opens = uploads and bool(OPENS.search(text))
+            early = None if STATUS.search("\n".join(_code(blocks[job][slice(*_place(blocks[job], "if"))]))) else _runs_anyway(blocks, job)
+            joined, reason = (None, f"The job {early} before it also runs after a failure, so make sure that a failed test still stops the release") if early else (None, "Both builds can put a file with the same name into the release") if opens and replaces else _joined(blocks[job], old, name, *names, opens, same)
             if joined:
                 changed[job] = joined
             else:
                 reasons.setdefault(reason, []).append(job)
-        for reason, jobs in reasons.items():
+        for number, (reason, jobs) in enumerate(reasons.items(), 1):
             one = len(jobs) == 1
-            steps.append(f"The {'job' if one else 'jobs'} {', '.join(jobs[:4])} {'waits' if one else 'wait'} for {old}, and {'needs' if one else 'need'} {name} under `needs` too to take the Arm64 files. {reason}. "
-                         "Give each file its own name, or the Arm64 file can replace the x64 file.")
+            steps.append(f"The {'job' if one else 'jobs'} {', '.join(jobs[:4])} {'waits' if one else 'wait'} for {old}, and {'needs' if one else 'need'} {name} under `needs` too to take the Arm64 files. {reason}."
+                         + (" Give each file its own name, or the Arm64 file can replace the x64 file." if number == len(reasons) else ""))
         if changed:
             one = len(changed) == 1
             steps.append(f"The {'job' if one else 'jobs'} {', '.join(changed)} now {'waits' if one else 'wait'} for {name} too, and still {'runs' if one else 'run'} when only that one fails.")
@@ -305,8 +341,11 @@ def protect(source, files, lines, old, name, how, condition) -> tuple[list, list
             done = bool(ordered or re.search(r"^\s*max-parallel:\s*1\s*(#.*)?$", "\n".join(block), re.M))
             entries = _entries(block, re.compile(""))
             head = "\n".join(block[slice(*entries[0][:2])]).partition(",")[0] if entries else ""
+        public = not re.search(r"^\s*(releaseDraft:\s*[\"']?(true|\$)|releaseId:)", "\n".join(_code(block)), re.M)
         steps.append(("The Arm64 build now runs after the others" if copied else f"The builds now run one at a time{', Arm64 first' if ARM_RUNNER in head or ARM64.search(head) else ''}") + ", because builds that write latest.json at the same moment can lose entries, and those apps then find no update. "
                      + ("If the Arm64 build stops while it writes that file, run it again. " if copied else "")
+                     + ("" if copied else "A release now takes as long as all builds together. ")
+                     + ("The first build already makes the release public, so people can find it before the other files are there. Set `releaseDraft: true`, and publish it when all builds are done. " if public and not copied else "")
                      + "If that takes too long, see https://github.com/kim-fung/portwright/blob/main/docs/release-arm64.md#tauri" if done
                      else "Every build writes latest.json. Builds that do so at the same moment can lose entries, and those apps then find no update. Let only one of them run at a time.")
     changed[name] = block
@@ -314,4 +353,4 @@ def protect(source, files, lines, old, name, how, condition) -> tuple[list, list
     for job, first, last in reversed(_blocks(lines)):
         if job in changed:
             result[first:last] = changed[job]
-    return result, steps, set(changed)
+    return result, steps, set(changed), bool(releases)

@@ -458,7 +458,8 @@ class CheckTests(unittest.TestCase):
         self.write("electron-builder.store.yml", store)
         result = suggest(str(self.root))
         self.assertEqual(result["path"], "electron-builder.yml")
-        self.assertIn("electron-builder.store.yml", result["steps"][-1])
+        self.assertIn("electron-builder.store.yml", result["steps"][-2])
+        self.assertIn("website", result["steps"][-1])
         # Two files that both make installers: the release command decides.
         self.write("electron-builder.store.yml", installer)
         for command, expected in (("electron-builder --win", "electron-builder.yml"), ("electron-builder --win --config electron-builder.store.yml", "electron-builder.store.yml"),

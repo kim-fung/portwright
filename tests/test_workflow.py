@@ -87,12 +87,12 @@ class WorkflowTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode())
 
-    def added(self, text, **options):
-        """The lines that the suggestion adds. It never removes or changes one."""
+    def added(self, text, changes=(), **options):
+        """The lines that the suggestion adds. It changes no line, except for `changes`."""
         self.write('.github/workflows/build.yml', text)
         result = suggest(str(self.root), **options)
         lines = result['diff'].splitlines()[2:]
-        self.assertFalse([line for line in lines if line.startswith('-')], result['diff'])
+        self.assertEqual([line[1:].strip() for line in lines if line.startswith('-')], list(changes), result['diff'])
         return [line[1:] for line in lines if line.startswith('+')], result['steps']
 
     def test_job_is_copied(self):
@@ -104,7 +104,7 @@ class WorkflowTests(unittest.TestCase):
         # A downloaded file keeps its name, because nobody knows whether an Arm64 version exists.
         self.assertIn('https://example.com/tool-win64.zip && tar -xf tool-win64.zip && tool-win64/tool.exe', text)
         self.assertTrue(any('downloads 1 file for x64' in step for step in steps), steps)
-        self.assertTrue(any('The job release waits for windows. Add windows-arm64' in step for step in steps), steps)
+        self.assertTrue(any('The job release waits for windows, and needs windows-arm64 under `needs` too' in step for step in steps), steps)
 
     def test_line_endings_stay(self):
         self.write('.github/workflows/build.yml', JOB.replace('\n', '\r\n'))
@@ -117,7 +117,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(lines, ['          - os: windows-11-arm', '            target: aarch64-pc-windows-msvc'])
         self.assertTrue(any("matrix.os == 'windows-latest'" in step for step in steps), steps)
         self.assertFalse(any('its own name' in step for step in steps), steps)
-        self.assertTrue(any('its own name' in step for step in self.added(MATRIX.replace('NAME', 'windows'))[1]))
+        self.assertIn("          name: app-windows${{ matrix.os == 'windows-11-arm' && '-arm64' || '' }}", self.added(MATRIX.replace('NAME', 'windows'), ['name: app-windows'])[0])
         self.assertFalse(any('its own name' in step for step in self.added(MATRIX.replace('NAME', '${{ runner.arch }}'))[1]))
 
     def test_matrix_list(self):
@@ -308,7 +308,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(any('switched off' in step for step in steps), warned)
 
     def test_switched_off_action_in_a_matrix(self):
-        self.assertTrue(any('it can no longer run' in step for step in self.added(MATRIX + '      - uses: actions/upload-artifact@v3\n')[1]))
+        self.assertTrue(any('it can no longer run' in step for step in self.added(MATRIX + '      - uses: actions/upload-artifact@v3\n', ['name: app-NAME'])[1]))
 
     def test_signing_is_pointed_out(self):
         self.assertTrue(any('also signs' in step for step in self.added(self.steps_job('run: cmake .', 'run: signtool sign /a app.exe'))[1]))
@@ -332,7 +332,7 @@ class WorkflowTests(unittest.TestCase):
         self.write('deploy.ps1', 'git push --force\n')
         self.assertTrue(any('deploy.ps1 seems to publish' in step for step in self.added(self.steps_job('run: cmake .', 'run: ./deploy.ps1'))[1]))
         # Entries of a matrix share their steps, so these can only be pointed out.
-        self.assertIn('The job also publishes', self.added(MATRIX + '      - run: cargo publish\n')[1][0])
+        self.assertIn('The job also publishes', self.steps_of(MATRIX + '      - run: cargo publish\n'))
 
     def test_copy_without_a_saved_app(self):
         self.assertTrue(any('doesn\'t save the app' in step for step in self.added(self.steps_job('run: cmake .', 'run: gh release create v1 app.exe'))[1]))
@@ -504,7 +504,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('deletes the files', self.steps_of(self.steps_job('run: cmake .', release + '\n          removeArtifacts: true')))
         self.assertNotIn('deletes the files', self.steps_of(self.steps_job('run: cmake .', release)))
         self.assertIn('leaves out', self.steps_of(self.steps_job('run: cmake .', release.replace('\n          allowUpdates: true', ''))))
-        self.assertIn('give each one its own name', self.steps_of(JOB))
+        self.assertIn('Give each file its own name', self.steps_of(JOB))
 
     def test_more_ways_to_publish(self):
         for command in ('vpk upload github --publish', 'uv publish', 'poetry publish', 'Publish-Module -Name x', 'git -C site push', 'gh api repos/a/b/releases -f tag_name=v1', 'aws s3 cp app.zip s3://site/app.zip', 'rsync -a out/ me@example.com:/srv',
@@ -580,7 +580,8 @@ class WorkflowTests(unittest.TestCase):
     def test_every_job_that_is_affected(self):
         text = JOB + '  notify:\n    needs: windows\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  other:\n    runs-on: windows-latest\n    steps:\n      - run: cmake .\n      - uses: actions/upload-artifact@v7\n        with:\n          name: other\n'
         steps = self.steps_of(text)
-        self.assertIn('The jobs release, notify wait for windows', steps)
+        self.assertIn('The job release waits for windows', steps)
+        self.assertNotIn('notify', steps)
         self.assertIn('The job other builds for Windows too', steps)
 
     def test_nothing_to_copy(self):
@@ -636,33 +637,35 @@ class WorkflowTests(unittest.TestCase):
                 else:
                     self.assertTrue(self.added(text)[0])
 
-    def test_a_new_entry_can_hold_up_the_release(self):
+    def test_a_new_entry_does_not_hold_up_the_release(self):
         text = MATRIX.replace('NAME', '${{ matrix.target }}').replace('./sign.ps1', 'azuresigntool sign app.exe')
-        steps = ' '.join(self.added(text + '  release:\n    needs: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create v1\n')[1])
-        self.assertIn('The job release waits for every build in build', steps)
-        self.assertIn('unsigned Arm64 app', steps)
-        steps = ' '.join(self.added(text.replace('azuresigntool sign app.exe', './pack.ps1'))[1])
-        self.assertNotIn('waits for every build', steps)
-        self.assertNotIn('unsigned', steps)
+        lines, steps = self.added(text + '  release:\n    needs: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh release create v1\n')
+        self.assertIn("    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}", lines)
+        self.assertIn("        timeout-minutes: ${{ matrix.os == 'windows-11-arm' && 60 || 360 }}", lines)
+        self.assertIn('unsigned Arm64 app', ' '.join(steps))
+        lines, steps = self.added(text.replace('azuresigntool sign app.exe', './pack.ps1'))
+        self.assertFalse([line for line in lines if 'continue-on-error' in line or 'timeout-minutes' in line])
+        self.assertIn('`fail-fast: false`', ' '.join(steps))
+        self.assertNotIn('unsigned', ' '.join(steps))
         # Signing for a Mac says nothing about Windows.
         steps = ' '.join(self.added(text.replace('run: azuresigntool sign app.exe', 'run: security find-identity -p codesigning "${{ matrix.target }}"'))[1])
         self.assertNotIn('unsigned', steps)
         for condition, held in (('always()', False), ('failure()', False), ("always() && needs.build.result == 'success'", True), ("github.ref_type == 'tag'", True)):
             with self.subTest(condition=condition):
-                steps = ' '.join(self.added(text + f'  finish:\n    needs:\n      [\n        build,\n      ]\n    if: {condition}\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./tell.sh\n')[1])
-                self.assertEqual('The job finish waits for every build in build' in steps, held)
+                lines = ' '.join(self.added(text + f'  finish:\n    needs:\n      [\n        build,\n      ]\n    if: {condition}\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./tell.sh\n')[0])
+                self.assertEqual('timeout-minutes' in lines, held)
 
     def test_a_job_that_only_tells_people_holds_nothing_up(self):
         job = '  {}:\n    needs: {}\n    runs-on: ubuntu-latest\n    steps:\n      - run: {}\n'
         for jobs, held in ((job.format('notify-discord', 'build', 'curl x'), False), (job.format('notify', 'build', 'gh release edit v1 --draft=false'), True),
                            (job.format('notify', 'build', 'curl x') + job.format('publish', 'notify', 'gh release create v1'), True)):
             with self.subTest(jobs=jobs):
-                self.assertEqual('waits for every build' in ' '.join(self.added(MATRIX + jobs)[1]), held)
+                self.assertEqual('timeout-minutes' in ' '.join(self.added(MATRIX + jobs, ['name: app-NAME'])[0]), held)
 
     def test_a_later_job_with_its_own_list(self):
         later = MATRIX[MATRIX.index('  build:'):].replace('  build:', '  package:\n    needs: build', 1)
-        self.assertIn('package has a list of its own with x64 Windows', ' '.join(self.added(MATRIX + later)[1]))
-        self.assertNotIn('of its own with x64', ' '.join(self.added(MATRIX)[1]))
+        self.assertIn('package has a list of its own with x64 Windows', self.steps_of(MATRIX + later))
+        self.assertNotIn('of its own with x64', self.steps_of(MATRIX))
 
     def test_odd_cmake_presets_are_read_quickly(self):
         pairs = [{'name': f'{side}{number}', 'inherits': [f'a{number + 1}', f'b{number + 1}']} for number in range(40) for side in 'ab']
@@ -675,8 +678,8 @@ class WorkflowTests(unittest.TestCase):
         text = ('jobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - os: macos-15\n            node_platform: darwin\n'
                 '          - os: windows-latest\n            node_platform: win32\n            file: desktop-windows\n    steps:\n      - run: cmake --build build\n      - uses: actions/upload-artifact@v7\n        with:\n          name: ${{ matrix.file }}\n')
         lines, steps = self.added(text)
-        self.assertEqual(lines, ['          - os: windows-11-arm', '            node_platform: win32', '            file: desktop-windows'])
-        self.assertTrue(any('its own name' in step for step in steps), steps)
+        self.assertEqual(lines, ['          - os: windows-11-arm', '            node_platform: win32', '            file: desktop-windows-arm64'])
+        self.assertFalse(any('its own name' in step for step in steps), steps)
         self.write('.github/workflows/build.yml', text.replace('node_platform: darwin', 'node_platform: x64'))
         with self.assertRaisesRegex(ValueError, 'no entry for 64-bit Windows'):
             suggest(str(self.root))

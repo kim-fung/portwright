@@ -4,6 +4,7 @@ Workflows are read as text, so that the patch keeps their comments and layout. A
 understood stops the suggestion.
 """
 
+import difflib
 import itertools
 import json
 import posixpath
@@ -44,7 +45,7 @@ KNOWN = [(re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r"(-A[ =]?[\"']?)x64\b", r"\1ARM64"), (r"(GENERATOR_PLATFORM=[\"']?)x64\b", r"\1ARM64"), (r"(\bPlatform[=:][ ]?[\"']?)x64\b", r"\1ARM64"),
     # vcpkg has these only for x64.
     (r"(triplet\S*?[ =:]+[\"']?|:|installed[\\/])x64-windows(-static-md)?-release\b", r"\1arm64-windows\2"),
-    (r"(VC\.Tools\.)x86\.x64\b", r"\1ARM64"), (r"x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"), (r"\bvcvars64\.bat", "vcvarsarm64.bat"), (r"(vcvarsall(?:\.bat)?[\"']?\s+)(x64|amd64|x86_amd64)\b", r"\1arm64"),
+    (r"^(\s*host:\s*[\"']?)windows(?=[\"']?\s*(#.*)?$)", r"\1windows_arm64"), (r"(VC\.Tools\.)x86\.x64\b", r"\1ARM64"), (r"x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"), (r"\bvcvars64\.bat", "vcvarsarm64.bat"), (r"(vcvarsall(?:\.bat)?[\"']?\s+)(x64|amd64|x86_amd64)\b", r"\1arm64"),
     (r"(win64_msvc\d+)_64\b", r"\1_arm64"), (r"(\bmsystem:\s*[\"']?)(UCRT64|MINGW64|CLANG64)\b", r"\1CLANGARM64"), (r"mingw-w64-(ucrt-|clang-)?x86_64-", "mingw-w64-clang-aarch64-"),
     (r"(msys64[\\/])(ucrt64|mingw64|clang64)\b", r"\1clangarm64"), (r"(?<![\w-])/(ucrt64|mingw64|clang64)(?=/)", "/clangarm64"), (r"((?<![a-z])(?:release|debug))64(?![\w])", r"\1ARM64"), (r"(?<![a-z0-9$])win64(?![a-z0-9_])", "win-arm64"))]
 # GitHub's Windows Arm64 machine has only Visual Studio 2026. A command that fails to find 2022 does not always stop the job.
@@ -58,7 +59,9 @@ COMPILER = re.compile(r"vcvars|vsdevcmd|vs-?dev|msvc-dev|vs-shell|clang|msys2|\b
 TOOLS = (("setup-ruby", "The job sets up Ruby. Ruby for Windows Arm64 starts at version 3.4."),
          ("flutter-action", "Flutter has no ready-made download for Windows Arm64. Clone version 3.44 or later from GitHub instead of using this action, and check that `dart --version` says windows_arm64. Otherwise the job builds an x64 app without an error."),
          ("setup-msys2", "MSYS2 needs its CLANGARM64 packages. Check that each one exists."),
-         ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8. Set `host` to windows_arm64."), ("aqt ", "Qt has Windows Arm64 builds from version 6.8. Use `windows_arm64` as the host for aqt."))
+         ("install-qt-action", "Qt has Windows Arm64 builds from version 6.8."), ("aqt ", "Qt has Windows Arm64 builds from version 6.8. Use `windows_arm64` as the host for aqt."),
+         ("gvsbuild", "gvsbuild can't build GTK for Arm64. MSYS2 has GTK for it, in its CLANGARM64 packages."))
+QT = (6, 8)
 OWN_FILE = re.compile(r"[\w.+-]+\.(slnx?|\w+proj|pubxml|iss|nsi|wxs|ps1|bat|cmd|sh|py|spec|json|cmake|props|targets|ya?ml|toml|xml|ini|txt)\b", re.I)
 # What a release holds. Update feeds and lists of hashes count too, because apps that are already installed read them.
 PACKAGE = re.compile(r"[^\s\"'/\\,|]+\.(?:exe|zip|msi|7z|msix|msixbundle|appx|appxbundle|appinstaller|nupkg|pdb|whl|vsix|blockmap|asc|minisig|md5|msixupload|appxupload|tar\.\w+|tgz|sha\d+|txt|ya?ml|json|sig)\b|(?-i:(?<=[/\\\s])RELEASES\b)|SHA\d+SUMS", re.I)
@@ -161,7 +164,7 @@ def _title(step):
 
 
 def _waits(block, name):
-    return bool(re.search(rf"^\s*needs:.*(?<![\w-]){re.escape(name)}(?![\w-])|^\s*-\s*{re.escape(name)}\s*$", "\n".join(block), re.M))
+    return bool(re.search(rf"^\s*needs:.*(?<![\w-]){re.escape(name)}(?![\w-])|^\s*-\s*{re.escape(name)}\s*(#.*)?$", "\n".join(block), re.M))
 
 
 def _downloading(line):
@@ -278,13 +281,9 @@ def _entry_risks(lines, block, name):
         if SIGNS.search(step) and "matrix." in step and (WINDOWS_SIGNS.search(step) or not re.search(r"\bapple|macos|darwin|keychain|developer id|find-identity", step, re.I)):
             steps.append(f"The step `{_title(block[a:b])}` signs, and depends on the values in the list. Make sure that it runs for the new entry too, or the release can get an unsigned Arm64 app.")
             break
-    waiting = [] if _value(block, "continue-on-error") == "true" else [other for other, a, b in _blocks(lines) if other != name and _held_up(lines[a:b], name) and not _only_tells(lines, lines[a:b], other)]
     own = [other for other, a, b in _blocks(lines) if other != name and _waits(lines[a:b], name) and _own_list(lines[a:b])]
     if own:
         steps.append(f"The {'job' if len(own) == 1 else 'jobs'} {', '.join(own[:4])} {'has a list' if len(own) == 1 else 'have lists'} of {'its' if len(own) == 1 else 'their'} own with x64 Windows. Add Windows Arm64 there too, or the release can come without it.")
-    if waiting:
-        one = len(waiting) == 1
-        steps.append(f"The {'job' if one else 'jobs'} {', '.join(waiting[:4])} {'waits' if one else 'wait'} for every build in {name}. If the Arm64 build fails, the release for x64 can be held up too, so try it on a branch first.")
     return steps
 
 
@@ -449,6 +448,23 @@ def _python(block, how):
     return [] if number and int(number[1]) >= PYTHON else [f"The job sets up Python. Python for Windows Arm64 starts at version 3.{PYTHON}."]
 
 
+def _old_qt(lines, block):
+    """What to do when the job installs a version of Qt that has no files for Windows Arm64."""
+    for first, last in _steps(block):
+        step = _code(block[first:last])
+        if not any("install-qt-action@" in line for line in step):
+            continue
+        given = _plain(_value(step, "version"))
+        variable = re.fullmatch(r"\$\{\{\s*env\.([\w-]+)\s*\}\}", given)
+        if variable:
+            given = _plain(_value(_code(lines), re.escape(variable[1])))
+        number = re.match(r"(\d+)\.(\d+)", given)
+        if number and (int(number[1]), int(number[2])) < QT:
+            return (f"The job installs Qt {given}, which has no files for Windows Arm64. Those start at Qt {QT[0]}.{QT[1]}. "
+                    + ("Moving from Qt 5 to Qt 6 can need changes in the code, so find out first if the app builds with Qt 6." if number[1] == "5" else "Use a newer version for Arm64."))
+    return None
+
+
 def _toolset(source, files, block, how):
     """Visual Studio projects that ask for build tools that GitHub's Arm64 machine doesn't have."""
     text = "\n".join(_code(block))
@@ -564,9 +580,10 @@ def _with_check(block, packed=None):
         if not path or number is not None and _goes_on(step, number) or re.search(r":\s*[|>]|always\(|failure\(|cancelled\(", condition):
             continue
         depth = " " * _indent(step[0])
+        gap = [""] if first and not block[first - 1].strip() else []
         block[first:first] = [f"{depth}- name: Check that {'this app' if len(saves) > 1 else 'the app'} is Arm64", *([f"{depth}  {condition}"] if condition else []),
                               f"{depth}  uses: {CHECK}", f"{depth}  with:", f"{depth}    path: '{path}'",
-                              f"{depth}    fail: false # Remove this line after one good run. Then the job stops when the app isn't Arm64."]
+                              f"{depth}    fail: false # Remove this line after one good run. Then the job stops when the app isn't Arm64.", *gap]
         added.insert(0, path)
     if added:
         return block, f"The job checks {', '.join(f'`{path}`' for path in added)} with Portwright before it saves the app. For now, that step only warns. Remove `fail: false` after one good run, and the job stops when the app isn't Arm64. If there are several EXE files, add `main` to the step."
@@ -848,6 +865,8 @@ def _artifact(step):
 
 def suggest(source, files, report, unchanged=False, packed=None, builds=None, publishes=None):
     """`unchanged` says that the project itself has no Arm64 setting yet. `packed` says where the build leaves the app, if that's known: see `_with_check`. See `_candidates` for the others."""
+    # That module uses this one.
+    from .workflow_release import protect, updates_with_tauri
     if any(item["path"].startswith(".github/") for item in report["targets"]):
         raise ValueError("A GitHub Actions workflow already builds for Windows Arm64. Run it and check the findings.")
     candidates, reasons = _candidates(source, files, builds, publishes)
@@ -862,25 +881,34 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
         before = source.read_bytes(path).decode("utf-8")
     except UnicodeDecodeError as error:
         raise ValueError(f"{path} isn't UTF-8 text, so Portwright can't change it safely.") from error
-    block = lines[first:last]
+    block, condition = lines[first:last], None
     if re.search(r"\bgoreleaser\b", "\n".join(_code(block)), re.I):
         raise ValueError("GoReleaser builds every version in one job, so the job doesn't need a copy. Add arm64 under `goarch` in the GoReleaser settings.")
     preset = _x64_preset(source, files, lines, block)
     if preset:
         raise ValueError(f"The job {name} in {path} builds with the CMake preset `{preset[0]}`, and {preset[1]}, line {preset[2]}, sets that to x64. A copy on an Arm64 machine would still build for x64. Add a preset for Arm64 first.")
+    fixed = _listed_processor(block) if how == "job" else None
+    if fixed:
+        raise ValueError(f"The job {name} in {path} takes its processors from `{fixed[0]}`, and compares them in `{fixed[1]}`. Add ARM64 to that list instead of copying the job, and decide there what Arm64 needs.")
     if how == "job":
         start, end, new, new_name, steps = _copy_job(source, files, lines, name, first, last, packed(lines[first:last]) if packed else None)
         new = _own_anchors(lines, new)
         effect = f"This copies the job {name} to {new_name}. The copy runs on GitHub's Windows Arm64 machine and is meant to build for Arm64. The other jobs are not changed."
     else:
-        start, end, new, steps = _add_entry(source, files, lines, first, last, how, packed is not None)
+        start, end, new, lines, condition, steps = _add_entry(source, files, lines, first, last, how, packed is not None, early=updates_with_tauri(source, files, block))
+        block = lines[first:last]
         steps += _entry_risks(lines, block, name)
         effect = f"This adds Windows Arm64 to the list that the job {name} builds{', on a Windows Arm64 machine' if how == 'runner' else ''}. The other entries are not changed."
     new, note = _runtime(source, report, new, block, how)
     if any(re.match(rf"\s*(-\s+)?([\"']?[\w-]+[\"']?:\s+)?&{ANCHOR}\s*(#.*)?$|\s*(-\s+)?[\"']?[\w-]+[\"']?:\s+&{ANCHOR}\s|\s*-\s+&{ANCHOR}\s", line) and not (how == "job" and line not in lines) for line in new):
         raise ValueError(f"The job {name} in {path} uses a YAML anchor. A copy would change what other parts of the workflow mean.")
-    after = _spliced(before, start, end, new)
+    after = _spliced(before, lines, start, end, new)
     _checked(lines, after.splitlines(), name, how)
+    safe, more, changed = protect(source, files, after.splitlines(), name, new_name if how == "job" else name, how, condition)
+    after = _retext(after, safe)
+    steps += more
+    others = sorted(changed - {name if how != "job" else new_name})
+    effect = effect.replace("The other jobs are not changed.", f"The {'job' if len(others) == 1 else 'jobs'} {', '.join(others)} {'waits' if len(others) == 1 else 'wait'} for it. The other jobs are not changed.") if others else effect
     steps += _unset(source, files, lines, new if how == "job" else block, how)
     if note:
         steps.insert(0, note)
@@ -888,7 +916,9 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
         steps.insert(0, "Make the change that `suggest` gives without --ci first. This job builds the project as it is, so on its own it may give you an x64 app.")
     steps[:0] = first_steps(report["findings"], "Otherwise the build stops on them.")
     steps += _python(new if how == "job" else block, how) + _toolset(source, files, block, how)
-    steps += [note for tool, note in TOOLS if any(tool in line for line in _code(new if how == "job" else block))]
+    old_qt = _old_qt(lines, new if how == "job" else block)
+    steps[:0] = [old_qt] if old_qt else []
+    steps += [note for tool, note in TOOLS if any(tool in line for line in _code(new if how == "job" else block)) and not (old_qt and note.startswith("Qt"))]
     text = "\n".join(_code(block))
     if how != "entry" and NINJA.search(text) and not COMPILER.search(text):
         steps.append("The job lets CMake find a compiler. On GitHub's Windows Arm64 machine that is GCC for x64. Run `vcvarsall.bat arm64` first, or name the compiler.")
@@ -908,9 +938,30 @@ def suggest(source, files, report, unchanged=False, packed=None, builds=None, pu
                       "Run `portwright inspect` on it, because a job that succeeds can still contain x64 files. Then try it on a Windows on Arm PC."]}
 
 
-def _spliced(before, start, end, new):
-    """The text with lines `start` to `end` replaced. Every other line keeps its own line ending."""
+def _listed_processor(block):
+    """The list from which the job takes its processors, when something else makes it, and a line that compares one with x64."""
+    for key, text in re.findall(r"(?m)^\s*([\w-]+):\s*[\"']?(\$\{\{\s*fromJSON\([^\n]*?\)\s*\}\})", "\n".join(_code(block)), re.I):
+        line = next((line for line in _code(block) if re.search(rf"\bmatrix\.{re.escape(key)}(?![\w-])[^\n]{{0,8}}=", line) and WORD.search(line)), None)
+        if line:
+            return text[:60], line.strip()[:80]
+    return None
+
+
+def _retext(before, lines):
+    """The text with these lines instead. Every line that stays keeps its own line ending."""
+    raw, old = before.splitlines(keepends=True), before.splitlines()
+    newline, result = "\r\n" if raw[0].endswith("\r\n") else "\n", []
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, old, lines, autojunk=False).get_opcodes():
+        result += raw[a:b] if kind == "equal" else [line + newline for line in lines[c:d]]
+    # The last line may have no line ending.
+    result = [line if line.endswith(("\n", "\r")) or number == len(result) - 1 else line + newline for number, line in enumerate(result)]
+    return "".join(result) if raw[-1].endswith(("\n", "\r")) else "".join(result).removesuffix(newline)
+
+
+def _spliced(before, lines, start, end, new):
+    """The text with lines `start` to `end` replaced, and with the changed ones among the others. Every other line keeps its own line ending."""
     raw = before.splitlines(keepends=True)
+    raw = [given if given.rstrip("\r\n") == line else line + given[len(given.rstrip("\r\n")):] for given, line in zip(raw, lines)]
     newline = "\r\n" if raw[start - 1].endswith("\r\n") else "\n"
     head, tail = "".join(raw[:start]), "".join(raw[end:])
     if not head.endswith(("\n", "\r")):
@@ -1048,11 +1099,6 @@ def _copy_job(source, files, lines, name, first, last, packed=None):
     steps += [strict] if strict else []
     copy, note = _with_check(copy, packed)
     steps += [note] if note else []
-    waiting = [other for other, start, end in _blocks(lines) if other != name and _waits(lines[start:end], name)]
-    if waiting:
-        one = len(waiting) == 1
-        steps.append(f"The {'job' if one else 'jobs'} {', '.join(waiting[:4])} {'waits' if one else 'wait'} for {name}. Add {new_name} to {'its' if one else 'their'} `needs` where the Arm64 files are needed. "
-                     "If the files go to a release, give each one its own name, or the Arm64 file can replace the x64 file.")
     return last, last, ["", *copy], new_name, steps
 
 
@@ -1096,13 +1142,14 @@ def _left_out(block):
         found += more
 
 
-def _add_entry(source, files, lines, first, last, how, electron=False):
+def _add_entry(source, files, lines, first, last, how, electron=False, early=False):
+    """`early` puts the new entry first. What it writes badly is then written again by the others."""
     block = lines[first:last]
     matrix = _matrix(block)
     depth, end, keys = matrix
     electron = electron or _node_names(block)
     vectors = [key for key in keys if key not in ("include", "exclude")]
-    wanted, old, number, pairs = RUNNER if how == "runner" else WORD, [], 1, []
+    wanted, old, number, pairs, values = RUNNER if how == "runner" else WORD, [], 1, [], {}
     runner = re.fullmatch(r"[\"']?\$\{\{\s*matrix\.([\w-]+)\s*\}\}[\"']?", _value(block, "runs-on"))
     if vectors and len(keys) > 1:
         # The new entry has to say everything, because another value in a list would add more builds than one.
@@ -1127,6 +1174,9 @@ def _add_entry(source, files, lines, first, last, how, electron=False):
         if _combinations(lists, [*include, entry], exclude) != [*made, entry]:
             raise ValueError("The build matrix can't take another entry without changing the others. Add the Arm64 build to it by hand.")
         changed, number = {key for key in entry if entry[key] != fits[0][key]}, len(fits)
+        for key in _only_names(block, [key for key in entry if key not in changed]):
+            entry[key], changed = _named_for_arm64(entry[key]), changed | {key}
+        values = {key: (fits[0][key], entry[key]) for key in entry if key in changed}
         inside = _indent(next((line for line in block[keys["include"][0] + 1:keys["include"][1]] if line.strip() and not _comment(line)), "")) if "include" in keys else depth + 2
         if "include" in keys and "[" in block[keys["include"][0]]:
             raise ValueError("The build matrix has a form that Portwright can't extend safely. Add the Arm64 build to it by hand.")
@@ -1147,7 +1197,9 @@ def _add_entry(source, files, lines, first, last, how, electron=False):
                 raise ValueError("The build matrix has a form that Portwright can't extend safely. Add the Arm64 build to it by hand.")
             value = ARM_RUNNER if how == "runner" else _convert(f"{key}: {match[3]}")[len(key) + 2:]
             pairs = [(f"{key}: {match[3]}", f"{key}: {value}")]
-            new, changed = [f"{line[:match.end()]},{match[1] or (' ' if ', ' in line else '')}{match[2]}{value}{match[2]}{line[match.end():]}"], {key}
+            values = {key: (match[3], value)}
+            comma = "" if re.search(r",[^ ]", line) else " "
+            new, changed = [re.sub(r"\[\s*", lambda start: f"{start[0]}{match[2]}{value}{match[2]},{comma}", line, count=1) if early else f"{line[:match.end()]},{match[1] or ('' if re.search(r',[^ ]', line) else ' ')}{match[2]}{value}{match[2]}{line[match.end():]}"], {key}
             edit = (a, b)
         else:
             old, number = block[a:b], len(fitting)
@@ -1157,13 +1209,83 @@ def _add_entry(source, files, lines, first, last, how, electron=False):
                 new = _for_machine([RUNNER.sub(ARM_RUNNER, line) for line in new])
             # A plain value belongs to the key above it. The keys inside a map are part of matrix.key.name.
             owner = next(key for key, (start, stop) in keys.items() if start < a < stop)
+            prefix = "" if owner == "include" else f"{owner}."
+            same = [key for line, before in zip(new, old) if line == before and (key := (re.match(r"\s*(?:-\s+)?([\w-]+):\s", line) or [None, None])[1])]
+            for key in _only_names(block, [prefix + key for key in same]):
+                place = next(index for index, line in enumerate(new) if re.match(rf"\s*(?:-\s+)?{key.removeprefix(prefix)}:\s", line))
+                match = re.match(r"(\s*(?:-\s+)?[\w-]+:\s+)(\"[^\"]+\"|'[^']+'|[^\s\"'#|>&*!{].*?)(,?\s*(?:\s#.*)?)$", new[place])
+                new[place] = match[1] + _named_for_arm64(match[2]) + match[3] if match else new[place]
+            for line, before in zip(new, old):
+                before, line = (dict(re.findall(r"([\w-]+):\s+([^\s,{}#]+)", item)) or {"": item.strip().removeprefix("- ").strip()} for item in (before, line))
+                values.update({prefix + key if key else owner: (before[key], line[key]) for key in line if key in before and before[key] != line[key]})
             changed = {f"{owner}.{key}" if owner != "include" and key else key or owner for line, before in zip(new, old) if line != before
                        for key in (re.findall(r"([\w-]+):\s", line) or [""])}
-            edit = (b, b)
-    return first + edit[0], first + edit[1], new, _after_entry(source, files, block, new, old, changed, number, how, pairs, electron)
+            edit = (min(start for start, _, _ in _entries(block, re.compile("")) if keys[owner][0] < start < keys[owner][1]),) * 2 if early else (b, b)
+    condition = _only_arm64(block, values)
+    block, titles = _for_every_windows(block, values, condition, number)
+    steps = _after_entry(source, files, block, new, old, changed, number, how, pairs, electron, condition)
+    if titles:
+        steps.insert(0, f"{', '.join(f'`{title}`' for title in titles[:3])}{f' and {len(titles) - 3} more' if len(titles) > 3 else ''} {'was' if len(titles) == 1 else 'were'} only for the x64 machine, and now {'runs' if len(titles) == 1 else 'run'} on every Windows machine.")
+    return first + edit[0], first + edit[1], new, [*lines[:first], *block, *lines[last:]], condition, steps
 
 
-def _after_entry(source, files, block, new, old, changed, number, how, pairs, electron=False):
+def _only_names(block, keys):
+    """Matrix values that only end up in the names of jobs, steps and artifacts. Two entries with the same one can't be told apart."""
+    a, b = _matrix_lines(block)
+    rest = [*_code(block[:a]), *_code(block[b:])]
+    used = {key: [line for line in rest if re.search(rf"\bmatrix\.{re.escape(key)}(?![\w-])", line)] for key in keys}
+    return [key for key, found in used.items() if found and all(re.match(r"\s*(-\s+)?name:", line) for line in found) and not re.search(r"\bmatrix\s*\)|\bmatrix\[", "\n".join(rest))]
+
+
+def _named_for_arm64(value):
+    return value if ARM64.search(value) else _apart(value, " Arm64" if " " in value or _plain(value)[:1].isupper() and "-" not in value else "-arm64")
+
+
+def _only_arm64(block, values):
+    """An expression that is true for the new entry of the build matrix, and for no other."""
+    given = "\n".join(_code(block[slice(*_matrix_lines(block))]))
+    for key in sorted(values, key=lambda key: (values[key][1] != ARM_RUNNER, not re.search(r"arch|target|platform", key, re.I))):
+        value = _plain(values[key][1])
+        if re.fullmatch(r"[\w.+-]+", value) and not re.search(rf"(?<![\w.+-]){re.escape(value)}(?![\w.+-])", given):
+            return f"matrix.{key} == '{value}'"
+    return None
+
+
+def _for_every_windows(block, values, condition, number):
+    """The steps of the job, also for the new entry: conditions that only let the x64 machine in, and artifacts with the same name for both."""
+    block, titles, own = list(block), [], _own(block, values)
+    names = {key: old for key, (old, _) in values.items() if number == 1 and len(RUNNER.findall("\n".join(_code(block[slice(*_matrix_lines(block))])))) == 1}
+    for first, last in _steps(block):
+        step = block[first:last]
+        place = next((number for number, line in enumerate(step) if re.match(r"\s*(-\s+)?if:", line)), None)
+        given = step[place] if place is not None else ""
+        new = given
+        for key, old in names.items():
+            new = re.sub(rf"\bmatrix\.{re.escape(key)}\s*==\s*'{re.escape(_plain(old))}'", "runner.os == 'Windows'", new)
+        others = "\n".join(_code([*step[:place], new, *step[place + 1:]])) if new != given else ""
+        # What is only for x64 has to be looked at first.
+        if new != given and not WORD.search(others) and not RUNNER.search(others) and not PUBLISHES.search(others):
+            block[first + place] = new
+            titles.append(_title(step))
+        if not condition or not any("actions/upload-artifact@" in line for line in _code(step)) or not _for_windows(step):
+            continue
+        given = next((number for number, line in enumerate(step) if re.match(r"\s*with:", line)), len(step))
+        for index in range(given, len(step)):
+            match = re.match(r"(\s*name:\s*)([^\s\"'#|>&*!{][^\"'#]*?|\"[^\"]+\")(\s*(?:\s#.*)?)$", step[index]) if index > given else None
+            if match and not _depends(match[2], own):
+                words = WORD.findall(match[2])
+                value = (WORD.sub(lambda word: f"${{{{ {condition} && 'arm64' || '{word[0]}' }}}}", match[2]) if len(words) == 1 and "${{" not in match[2]
+                         else _apart(match[2], f"${{{{ {condition} && '-arm64' || '' }}}}"))
+                block[first + index] = match[1] + value + match[3]
+    return block, titles
+
+
+def _matrix_lines(block):
+    places = _matrix(block)[2].values()
+    return min(first for first, _ in places), max(last for _, last in places)
+
+
+def _after_entry(source, files, block, new, old, changed, number, how, pairs, electron=False, condition=None):
     # On one machine, runner.arch is the same for every entry.
     steps, own = [], _own(block, changed) - ({"runner.arch"} if how == "entry" else set())
     text = "\n".join(_code(block))
@@ -1172,8 +1294,6 @@ def _after_entry(source, files, block, new, old, changed, number, how, pairs, el
         steps.append(f"The job also publishes, for example in `{line.strip()[:80]}`. Make sure that the Arm64 build doesn't publish the same version again.")
     if number > 1:
         steps.append(f"The job makes {number} builds for 64-bit Windows. This adds one for Arm64. Add the others if you ship them.")
-    if not re.search(r"fail-fast:\s*[\"']?false", text):
-        steps.append("If the Arm64 build fails, GitHub also stops the other builds in the list. Set `fail-fast: false` while you try it.")
     if how == "entry":
         steps.append("The job runs on an x64 machine, and tools such as PyInstaller only build for the machine they run on. Run the Arm64 build on windows-11-arm." if FREEZERS.search(text)
                      else "The job runs on an x64 machine. It can build the Arm64 app but can't start it, so skip tests there.")
@@ -1189,17 +1309,23 @@ def _after_entry(source, files, block, new, old, changed, number, how, pairs, el
     if shared:
         steps.append(f"The cache name in `{shared[:80]}` is the same for both processors. Add `${{{{ runner.arch }}}}` to it." if how == "runner"
                      else f"The cache name in `{shared[:80]}` is the same for both processors. Add the processor to it.")
-    rest = [line for line in _code(block) if line not in new and line not in old]
+    rest = [line for line in _code(block) if line not in new and line not in old and not (condition and condition in line)]
     fixed = [line for line in rest if _windows(line) and re.search(r"==|!=|contains|startsWith|endsWith| -(eq|ne|match|like) ", line) and (WORD.search(line) or how == "runner" and RUNNER.search(line))]
     if fixed:
         steps.append(f"{count(len(fixed), 'line')} in the job {'checks' if len(fixed) == 1 else 'check'} for the x64 machine or processor, such as `{fixed[0].strip()[:90]}`. Decide what Arm64 needs there.")
-    names = [_artifact(block[a:b]) or "artifact" for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b]))]
+    names = [_artifact(block[a:b]) or "artifact" for a, b in _steps(block) if any("actions/upload-artifact@" in line for line in _code(block[a:b])) and _for_windows(block[a:b])]
     same = next((name for name in names if not _depends(name, own)), None)
     if same:
         steps.append(f"Give the Arm64 artifact its own name. `{same}` would be the same for both processors.")
     ranges = [range(*lines) for lines in _matrix(block)[2].values()]
     outside = [line for index, line in enumerate(block) if not any(index in part for part in ranges) and line not in fixed and not RUNNER.search(line)]
     return steps + _missing(source, files, pairs) + _same_files(block, own) + _x64_lines(outside, "line in the job", electron) + _scripts(source, files, block)
+
+
+def _for_windows(step) -> bool:
+    """False when the condition or the name of a step says that it is for another system."""
+    given = " ".join([*(line for line in _code(step) if re.match(r"\s*(-\s+)?if:", line)), _title(step)])
+    return not OTHER_SYSTEM.search(given) or bool(WINDOWS_WORD.search(given))
 
 
 def _windows(line):

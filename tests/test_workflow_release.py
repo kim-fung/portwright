@@ -1,0 +1,221 @@
+"""What keeps a new Arm64 build from holding back, replacing or spoiling the x64 release."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from portwright.suggest import suggest
+
+BUILD = '''name: Release
+on: push
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install
+        run: vcpkg integrate install
+      - run: cmake --build build
+      - run: 7z a app-x64.zip build/app.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-windows-x64
+          path: app-x64.zip
+'''
+LATER = '''
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: files
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: files/**/*
+'''
+TAURI = '''on: push
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        LIST
+    steps:
+      - uses: tauri-apps/tauri-action@v0
+        with:
+          tagName: v1
+'''
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.write('CMakeLists.txt', 'project(app)\nadd_executable(app WIN32 main.c)\n')
+        self.write('main.c', 'int main(void) { return 0; }\n')
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode())
+
+    def result(self, text):
+        """The lines that the suggestion adds and removes, and what it says."""
+        self.write('.github/workflows/build.yml', text)
+        result = suggest(str(self.root), ci=True)
+        lines = result['diff'].splitlines()[2:]
+        return [line[1:] for line in lines if line.startswith('+')], [line[1:] for line in lines if line.startswith('-')], ' '.join(result['steps'])
+
+    def test_a_copy_has_limits_and_the_release_waits_for_it(self):
+        added, removed, steps = self.result(BUILD + LATER)
+        text = '\n'.join(added)
+        self.assertIn('    runs-on: windows-11-arm\n    # A failed Arm64 build doesn\'t hold back the release\n    continue-on-error: true\n    timeout-minutes: 120\n    steps:', text)
+        self.assertIn('      - run: cmake --build build\n        timeout-minutes: 60\n', text)
+        # Only the long step has a limit.
+        self.assertEqual(text.count('timeout-minutes: 60'), 1)
+        self.assertEqual(removed, ['    needs: [linux, windows]'])
+        self.assertIn("    needs: [linux, windows, windows-arm64]\n    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}", text)
+        self.assertIn('The job release now waits for windows-arm64 too, and still runs when only that one fails.', steps)
+        self.assertNotIn("needs.windows-arm64.result", text)
+
+    def test_nothing_is_added_when_nothing_is_released(self):
+        added, removed, _ = self.result(BUILD)
+        self.assertNotIn('continue-on-error', '\n'.join(added))
+        self.assertNotIn('timeout-minutes', '\n'.join(added))
+        self.assertEqual(removed, [])
+
+    def test_limits_of_the_project_stay(self):
+        text = BUILD.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    timeout-minutes: 40\n') + LATER
+        added = '\n'.join(self.result(text)[0])
+        self.assertIn('        timeout-minutes: 30', added)
+        self.assertEqual(added.count('    timeout-minutes: 40'), 1)
+        self.assertNotIn('120', added)
+        added = '\n'.join(self.result(BUILD.replace('      - run: cmake --build build\n', '      - run: cmake --build build\n        timeout-minutes: 15\n') + LATER)[0])
+        self.assertEqual(added.count('timeout-minutes'), 1)
+        added = '\n'.join(self.result(BUILD.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    continue-on-error: false\n') + LATER)[0])
+        self.assertNotIn('continue-on-error: true', added)
+
+    def test_forms_of_needs_and_if(self):
+        for before, after in (
+            ('needs: windows', 'needs: [windows, windows-arm64]'), ('needs: ["linux", "windows"]', 'needs: ["linux", "windows", "windows-arm64"]'),
+            ('needs:\n      - linux\n      - windows # the app', 'needs:\n      - linux\n      - windows # the app\n      - windows-arm64'),
+        ):
+            with self.subTest(before=before):
+                self.write('.github/workflows/build.yml', BUILD + LATER.replace('needs: [linux, windows]', before))
+                path, _, text = self.edits()
+                self.assertIn(f'    {after}\n    if: ', text)
+        for before, after in (
+            ("github.ref_type == 'tag'", "needs.windows.result == 'success' && github.ref_type == 'tag' }}"),
+            ("${{ github.ref_type == 'tag' || inputs.publish }}", "needs.windows.result == 'success' && (github.ref_type == 'tag' || inputs.publish) }}"),
+            # A condition that checks the results already decides for itself.
+            ("always() && needs.windows.result == 'success'", "if: always() && needs.windows.result == 'success'"),
+        ):
+            with self.subTest(before=before):
+                self.write('.github/workflows/build.yml', BUILD + LATER.replace('    runs-on', f'    if: {before}\n    runs-on'))
+                path, _, text = self.edits()
+                self.assertIn(after, text.replace('\n      && ', ' && '))
+                self.assertIn('needs: [linux, windows, windows-arm64]', text)
+
+    def edits(self):
+        """What the suggestion writes, as (path, before, after)."""
+        from portwright import suggest as module
+        found, diff = [], module._diff
+        module._diff = lambda path, before, after: found.append((path, before, after)) or diff(path, before, after)
+        try:
+            suggest(str(self.root), ci=True)
+        finally:
+            module._diff = diff
+        return found[-1]
+
+    def test_a_release_that_has_to_be_changed_by_hand(self):
+        for before, after, reason in (
+            ('          files: files/**/*', '          files: files/**/*\n      - run: cp $(ls files/*setup*.exe | head -n 1) app.exe', 'It looks for files by itself'),
+            ('          files: files/**/*', '          files: files/**/*\n      - run: winget-create update', 'It also has to do with a package manager'),
+            ('    runs-on', '    if: |\n      github.ref_type\n      == \'tag\'\n    runs-on', 'Its `if` is written in a form'),
+            ('      - uses: actions/download-artifact@v7\n        with:\n          path: files\n', '', "can't tell how it gets the files"),
+            ('          files: files/**/*', '          files: files/app-windows-x64/app-x64.zip\n          fail_on_unmatched_files: true', 'starts with') if False else
+            ('          files: files/**/*', '          fail_on_unmatched_files: true\n          files: |\n            files/app-windows-x64/app-x64.zip', 'stops when a file is missing'),
+        ):
+            with self.subTest(reason=reason):
+                added, removed, steps = self.result(BUILD + LATER.replace(before, after))
+                self.assertEqual(removed, [])
+                self.assertIn('The job release waits for windows, and needs windows-arm64 under `needs` too', steps)
+                self.assertIn(reason, steps)
+
+    def test_files_that_are_taken_by_name(self):
+        later = LATER.replace('          path: files\n', '          name: app-windows-x64\n          path: files\n').replace('files: files/**/*', 'files: |\n            files/app-x64.zip')
+        added, _, _ = self.result(BUILD + later)
+        text = '\n'.join(added)
+        self.assertIn('      - uses: actions/download-artifact@v7\n        continue-on-error: true # A failed Arm64 build has no files\n        with:\n          name: app-windows-arm64\n          path: files', text)
+        self.assertIn('            files/app-arm64.zip', added)
+
+    def test_conditions_and_artifacts_of_a_matrix(self):
+        text = ('on: push\njobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    steps:\n      - run: cmake --build build\n'
+                "      - name: Pack\n        if: matrix.os == 'windows-latest'\n        run: ./pack.ps1\n      - name: Tools\n        if: matrix.os == 'windows-latest'\n        run: ./tools-x64.ps1\n"
+                "      - uses: actions/upload-artifact@v7\n        if: runner.os == 'Windows'\n        with:\n          name: windows-x64-exe\n      - uses: actions/upload-artifact@v7\n        if: runner.os == 'Linux'\n        with:\n          name: linux-x64\n") + LATER.replace('[linux, windows]', 'build')
+        added, removed, steps = self.result(text)
+        self.assertEqual(removed, ['        os: [ubuntu-latest, windows-latest]', "        if: matrix.os == 'windows-latest'", '          name: windows-x64-exe'])
+        self.assertIn("        if: runner.os == 'Windows'", added)
+        self.assertIn("          name: windows-${{ matrix.os == 'windows-11-arm' && 'arm64' || 'x64' }}-exe", added)
+        self.assertIn('`Pack` was only for the x64 machine, and now runs on every Windows machine.', steps)
+        # The release job takes what is there. A missing x64 file must still stop it, so its condition stays.
+        self.assertNotIn('needs.build.result', '\n'.join(added))
+
+    def test_latest_json_is_written_by_one_build_at_a_time(self):
+        self.write('src-tauri/Cargo.toml', '[package]\nname = "app"\nversion = "1.0.0"\n\n[dependencies]\ntauri = "2"\n')
+        settings = {'productName': 'App', 'bundle': {'targets': 'all', 'createUpdaterArtifacts': True}, 'plugins': {'updater': {'endpoints': ['https://example.com/latest.json']}}}
+        self.write('src-tauri/tauri.conf.json', json.dumps(settings))
+        added, _, steps = self.result(TAURI.replace('LIST', 'os: [macos-latest, windows-latest]'))
+        self.assertIn('      max-parallel: 1', added)
+        self.assertIn('        os: [windows-11-arm, macos-latest, windows-latest]', added)
+        self.assertIn('run one at a time, Arm64 first, because', steps)
+        added, _, steps = self.result(TAURI.replace('LIST', 'include:\n          - os: macos-latest\n          - os: windows-latest').replace('      matrix:', '      max-parallel: 1\n      matrix:'))
+        self.assertNotIn('      max-parallel: 1', added)
+        # Without an updater, nothing reads the file.
+        self.write('src-tauri/tauri.conf.json', json.dumps({'productName': 'App', 'bundle': {'targets': 'all'}}))
+        added, _, steps = self.result(TAURI.replace('LIST', 'os: [macos-latest, windows-latest]'))
+        self.assertNotIn('      max-parallel: 1', added)
+        self.assertNotIn('latest.json', steps)
+
+    def test_a_copied_tauri_job_runs_last(self):
+        self.write('src-tauri/Cargo.toml', '[package]\nname = "app"\nversion = "1.0.0"\n\n[dependencies]\ntauri = "2"\n')
+        self.write('src-tauri/tauri.conf.json', json.dumps({'productName': 'App', 'bundle': {'targets': 'all', 'createUpdaterArtifacts': True}}))
+        job = '  {}:\n    runs-on: {}\n    steps:\n      - uses: tauri-apps/tauri-action@v0\n        with:\n          tagName: v1\n'
+        added, _, steps = self.result('on: push\njobs:\n' + job.format('mac', 'macos-latest') + job.format('windows', 'windows-latest'))
+        self.assertIn('    needs: [mac, windows]', added)
+        self.assertIn('The Arm64 build now runs after the others, because', steps)
+
+    def test_old_qt(self):
+        text = BUILD.replace('      - run: cmake --build build\n', '      - uses: jurplel/install-qt-action@v4\n        with:\n          version: VERSION\n          host: windows\n      - run: cmake --build build\n')
+        added, _, steps = self.result(text.replace('VERSION', "'5.15.2'"))
+        self.assertIn('The job installs Qt 5.15.2, which has no files for Windows Arm64.', steps)
+        self.assertIn('can need changes in the code', steps)
+        self.assertIn('          host: windows_arm64', added)
+        self.assertIn('Use a newer version for Arm64.', self.result(text.replace('VERSION', '${{ env.QT }}').replace('jobs:', 'env:\n  QT: 6.5.3\njobs:'))[2])
+        self.assertNotIn('which has no files', self.result(text.replace('VERSION', '6.8.*'))[2])
+
+    def test_processors_from_a_list_that_something_else_makes(self):
+        text = BUILD.replace('    runs-on: windows-latest\n', '    runs-on: windows-latest\n    strategy:\n      matrix:\n        arch: ${{ fromJSON(inputs.archs) }}\n').replace('- run: 7z', "- if: matrix.arch == 'x64'\n        run: 7z")
+        with self.assertRaisesRegex(ValueError, 'Add ARM64 to that list instead'):
+            self.result(text)
+
+    def test_line_endings_stay(self):
+        self.write('.github/workflows/build.yml', (BUILD + LATER).replace('\n', '\r\n'))
+        _, before, after = self.edits()
+        self.assertEqual(after.count('\n'), after.count('\r\n'))
+        self.assertGreater(after.count('\n'), before.count('\n'))
+
+
+if __name__ == '__main__':
+    unittest.main()

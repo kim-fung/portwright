@@ -2,6 +2,7 @@ import io
 import json
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -723,6 +724,21 @@ class CheckTests(unittest.TestCase):
                 self.write("electron-builder.config.js", text + "\n")
                 with self.assertRaisesRegex(ValueError, message):
                     suggest(str(self.root))
+
+    def test_suggest_reads_long_and_hostile_javascript(self):
+        self.write("package.json", manifest())
+        good = "{ win: { target: 'nsis' } }"
+        for text, message in ((f"let i = 1, g = 1;\ni++ / 2; const c = {good}; 1 / g;\nmodule.exports = {good};", "can't read this file safely"),
+                              (f"const c = {good};\nconst s = `${{c.win.target.push('zip')}}`;\nmodule.exports = c;", "Line 2 uses `c` again"),
+                              (f"const c = {good};\nconst s = `${{'}}'}}${{c.win.target.push('zip')}}`;\nmodule.exports = c;", "Line 2 uses `c` again")):
+            with self.subTest(text=text):
+                self.write("electron-builder.config.js", text + "\n")
+                with self.assertRaisesRegex(ValueError, message):
+                    suggest(str(self.root))
+        start = time.monotonic()
+        self.write("electron-builder.config.js", f"const c = {good};\nconst s = `{'${a}' * 40_000}`;\nconst t = `in c.win, ${{c.appId}}`;\nmodule.exports = c;\n")
+        self.assertIn("arm64", suggest(str(self.root))["diff"])
+        self.assertLess(time.monotonic() - start, 20)
 
     def test_suggest_refuses_when_arm64_is_already_set(self):
         self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64, arm64]\n")

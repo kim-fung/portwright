@@ -40,9 +40,9 @@ class Computed:
         return hash(self.code)
 
 
-def _template(text, start) -> int:
-    """The position after a template literal, which can hold code with more of them."""
-    position, depth = start + 1, 0
+def _template(text, start, code=None) -> int:
+    """The position after a template literal, which can hold code with more of them. Adds that code to the list `code`."""
+    position, depth, first = start + 1, 0, 0
     while position < len(text):
         if not depth:
             if text[position] == "\\":
@@ -51,6 +51,7 @@ def _template(text, start) -> int:
                 return position + 1
             elif text.startswith("${", position):
                 position, depth = position + 2, 1
+                first = position
             else:
                 position += 1
         elif text[position] in "\"'":
@@ -65,6 +66,8 @@ def _template(text, start) -> int:
             break
         else:
             depth += {"{": 1, "}": -1}.get(text[position], 0)
+            if not depth and code is not None:
+                code.append(text[first:position])
             position += 1
     raise ValueError(UNREADABLE)
 
@@ -81,8 +84,8 @@ def _tokens(text) -> list[tuple[str, str, int, int]]:
         else:
             kind, last = "mark", found[-1] if found else ("mark", ";")
             end = position + 1
-            if text[position] != "/" or last[1] in (")", "}"):
-                # After a bracket, a slash can be a division or a regular expression.
+            if text[position] != "/" or last[1] in (")", "}", "++", "--"):
+                # After these, a slash can be a division or a regular expression.
                 raise ValueError(UNREADABLE)
             if last[0] == "mark" and last[1] != "]" or last[1] in BEFORE_VALUE:
                 match = REGEX.match(text, position)
@@ -244,9 +247,13 @@ class _Reader:
 
     def check_uses(self, name, known):
         """Stop when the file can change the settings after it wrote them down. `known` are the places where the name has to be."""
+        uses = re.compile(rf"(?<![\w$.]){re.escape(name)}(?![\w$])(?!\.(?!(?:win|nsis|artifactName|extends)\b))")
         for number, (kind, token, *_) in enumerate(self.tokens):
-            if kind == "template" and re.search(rf"\$\{{[^`]*(?<![\w$.]){re.escape(name)}(?![\w$.])", token):
-                pass
+            if kind == "template":
+                code = []
+                _template(token, 0, code)
+                if not any(map(uses.search, code)):
+                    continue
             elif kind != "name" or token != name or number in known or number and self.is_mark(number - 1, ".", "?."):
                 continue
             elif self.is_mark(number + 1, ":") and self.is_mark(number - 1, "{", ","):

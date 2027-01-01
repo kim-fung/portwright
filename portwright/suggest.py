@@ -15,7 +15,7 @@ def _electron(source, files, report):
 
 
 FIRST_FILE = "Before the release, check that your website, your download scripts and the app's own updater don't take the first file that fits, because GitHub lists `App-arm64.exe` before `App.exe`."
-# Only these changes were tested with many generated projects. The names are the ones in the report.
+# Only these changes were tested with many generated projects, before .slnx files and folders such as Release64. The names are the ones in the report.
 TESTED = ("C++ (Visual Studio)", ".NET Framework")
 MAKERS = {"electron": _electron, "dotnet": dotnet_suggest.suggest, "msbuild": cpp_suggest.suggest}
 
@@ -68,7 +68,7 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
     if "edits" in result:
         result["diff"] = "".join(_diff(*edit) for edit in result.pop("edits"))
     # A build job is a first draft for every kind of app.
-    supported = report["app"]["name"].startswith(TESTED) and not result["path"].startswith(".github/")
+    supported = result.pop("tested", True) and report["app"]["name"].startswith(TESTED) and not result["path"].startswith(".github/")
     return {**result, "support": "supported" if supported else "preview", "report": report}
 
 

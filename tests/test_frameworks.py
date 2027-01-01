@@ -484,7 +484,16 @@ class FrameworkTests(unittest.TestCase):
             self.assertEqual(added, ['<Platform Name="ARM64" />', '<Build Solution="*|ARM64" Project="false" />', '<Platform Solution="*|ARM64" Project="Win32" />',
                                      '<Build Solution="*|ARM64" Project="false" />', '<Platform Solution="*|ARM64" Project="x64" />'])
             self.assertNotIn('\n-', result['diff'].split('+++ b/App.slnx')[1])
+            self.assertEqual(result['support'], 'preview')
             self.assertTrue(any('leaves out AppTests, Net for ARM64' in step for step in result['steps']), result['steps'])
+
+    def test_newer_cpp_changes_are_in_preview(self):
+        folder = "  <PropertyGroup Condition=\"'$(Platform)'=='x64'\">\n    <OutDir>{}\\</OutDir>\n  </PropertyGroup>\n"
+        for name, support in (('Release64', 'preview'), ('x64', 'supported')):
+            self.write('App.vcxproj', vcxproj('x64', body=folder.format(name)))
+            result = suggest(str(self.root))
+            self.assertEqual((result['support'], 'ARM64\\</OutDir>' in result['diff']), (support, True), name)
+            self.assertNotIn('tested', result)
 
     def test_cpp_suggestion_leaves_an_unusual_slnx_alone(self):
         self.write('App.vcxproj', vcxproj('x64'))

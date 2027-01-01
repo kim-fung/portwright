@@ -239,7 +239,7 @@ def suggest(source, files, report):
     if "x64" not in main.platforms:
         raise ValueError(f"{chosen}: has no x64 configuration to copy. Add x64 first, then ARM64.")
     ready = {item.path.casefold() for item in projects if "arm64" in item.platforms}
-    edits, changed, leftovers, toolsets, mfc = [], [], 0, set(), False
+    edits, changed, leftovers, toolsets, mfc, tested = [], [], 0, set(), False, True
     for item in projects:
         if "x64" not in item.platforms or "arm64" in item.platforms or item.defined_in != item.path or item is not main and NOT_AN_APP.search(item.path):
             continue
@@ -254,6 +254,7 @@ def suggest(source, files, report):
         changed.append(item)
         ready.add(item.path.casefold())
         leftovers += names
+        tested = tested and not any(FOLDER_64.search(match[3]) for start, end in _spans(before) for match in FOLDERS.finditer(before[start:end]))
         toolsets.update(item.old_toolsets)
         mfc = mfc or bool(re.search(r"<UseOfMfc>\s*(Dynamic|Static)", before))
     build, skipped = chosen, set()
@@ -264,6 +265,7 @@ def suggest(source, files, report):
         after, left_out = (_modern_solution if path.lower().endswith("x") else _solution)(before, path.rpartition("/")[0], ready)
         if after != before:
             edits.append((path, before, after))
+            tested = tested and not path.lower().endswith(".slnx")
             skipped |= left_out
             build = path if build == chosen else build
     texts = {path: after for path, _, after in edits}
@@ -301,6 +303,6 @@ def suggest(source, files, report):
         steps.append(f"The solution leaves out {_names(sorted(skipped))} for ARM64. Add ARM64 to any that the app needs.")
     steps.append("Run `portwright inspect` on the output folder, then test on a Windows on Arm PC.")
     solutions = len(edits) - len(changed)
-    return {"path": count(len(edits), "file"), "edits": edits, "steps": steps,
+    return {"path": count(len(edits), "file"), "edits": edits, "steps": steps, "tested": tested,
             "effect": f"This copies the x64 settings to ARM64 in {count(len(changed), 'project')}" + (f" and {count(solutions, 'solution')}." if solutions else ".")
             + " The x64 and x86 settings are not changed."}

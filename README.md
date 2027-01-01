@@ -127,12 +127,19 @@ None of them runs your code or changes your files. For a public repository, `che
 
 ## What it supports
 
-| Your app | `check` | `suggest` |
-| --- | --- | --- |
-| C++ with Visual Studio | Yes | Adds ARM64 to projects and solutions |
-| .NET and .NET Framework | Yes | Adds the native setting or `win-arm64` |
-| Electron | Yes | Adds Arm64 to electron-builder, or an Electron Forge build job |
-| Flutter, Rust, Tauri, Go, Python, C++ with CMake, Meson or qmake | Preview | Copies your Windows build job in GitHub Actions for Arm64 |
+`suggest` can change two things: your project's own files, or the GitHub Actions job that builds your app.
+
+| Your app | `check` | `suggest`: project files | `suggest`: build job |
+| --- | --- | --- | --- |
+| C++ with Visual Studio | Supported | Supported. Adds ARM64 to projects and solutions | Preview |
+| .NET and .NET Framework | Supported, but use it with care: it was right for 30 of 42 test apps | Supported. Adds the native setting or `win-arm64` | Preview |
+| Electron | Supported | Supported. Adds Arm64 to electron-builder settings | Preview, for Electron Forge |
+| Tauri, Rust, Go, Python, Flutter, C++ with CMake | Preview | Preview. One setting for Rust, one for Go | Preview |
+| C++ with qmake, Meson, Make and others | Recognized only | No | Preview |
+
+- **Supported:** it does what this table says, or tells you why it can't. It can still be wrong.
+- **Preview:** worth a try, but we haven't tested it enough. Expect to fix something yourself.
+- **Recognized only:** Portwright sees which tool builds the app, but doesn't read its build files. It still checks the code and the scripts.
 
 `inspect` works on built apps in any language, once they're installed or unpacked. [See what each check covers](docs/quickstart.md#coverage).
 
@@ -140,7 +147,7 @@ None of them runs your code or changes your files. For a public repository, `che
 
 We tested `check` on 99 apps that we hadn't used before, with the right answers locked before it ran. **It was right for 85 of 99** (84 after later fixes). A simple rule of thumb gets 78, because many apps only need a build target, and that gap is small enough to be luck. An earlier test with other apps gave 38 of 50, against 35. So treat the main answer as a good first guess. The report lists the files and lines behind it, so you can check for yourself. [See every miss](docs/validation-4.md), and [the earlier tests](docs/validation.md).
 
-`suggest` is careful with patches. If your project files don't show that a change will work, it warns you or stops, and says why. In a test with generated Visual Studio projects, no patch failed without a warning. The GitHub Actions jobs that it writes are only a starting point: we ran them for 17 real apps, and 10 jobs never finished. [See those builds](https://github.com/kim-fung/portwright-builds).
+`suggest` is careful with patches. If your project files don't show that a change will work, it warns you or stops, and says why. In a test with generated Visual Studio projects, no patch failed without a warning. The GitHub Actions jobs that it writes are in preview for every kind of app: we ran them for 17 real apps, and 10 jobs never finished. [See those builds](https://github.com/kim-fung/portwright-builds).
 
 Portwright reads source, settings and file headers. It can't tell you that every feature works, so test your app on a Windows on Arm PC before you publish it.
 

@@ -1079,7 +1079,8 @@ class FrameworkTests(unittest.TestCase):
         for name, text in (('app.pro', 'TEMPLATE = app\nSOURCES += src/main.cpp\n'), ('meson.build', "executable('app', 'src/main.cpp')\n"), ('premake5.lua', 'project "app"\n  kind "WindowedApp"\n')):
             self.write(name, text)
             report = self.check()
-            self.assertEqual((report['route'], report['app']['app']), ('add-target', name))
+            self.assertEqual((report['route'], report['app']['app'], report['app']['support']), ('add-target', name, 'recognized'))
+            self.assertIn('(recognized only)', render_check(report))
             (self.root / name).unlink()
         self.assertEqual(self.check()['route'], 'unknown')
         self.write('app.pro', 'TEMPLATE = app\n')

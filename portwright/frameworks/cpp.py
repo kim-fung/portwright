@@ -315,7 +315,7 @@ def assess_other(source, files, repository_name=""):
         code_findings, coverage = cpu_specific_code(source, files)
         if targets:
             code_findings = [{**item, "level": "review"} for item in code_findings]
-        result = technology("cpp", f"C++ ({name})", "preview", [main, *(path for path in paths if path != main)], targets, findings + code_findings, app=main, desktop=False, program=True)
+        result = technology("cpp", f"C++ ({name})", "recognized", [main, *(path for path in paths if path != main)], targets, findings + code_findings, app=main, desktop=False, program=True)
         result["limits"].append(f"{coverage}. {name} files were not evaluated.")
         return result
     return _compiler_command(source, files, code)

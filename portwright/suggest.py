@@ -65,12 +65,16 @@ def suggest(target: str, app: str | None = None, ci: bool = False) -> dict:
                 raise ValueError(f"{path}: the change could not be verified.") from error
     if "edits" in result:
         result["diff"] = "".join(_diff(*edit) for edit in result.pop("edits"))
-    return {**result, "report": report}
+    # A build job is a first draft for every kind of app.
+    preview = result["path"].startswith(".github/") or report["app"]["support"] != "supported"
+    return {**result, "support": "preview" if preview else "supported", "report": report}
 
 
 def render_suggestion(result: dict, *, include_diff: bool = True) -> str:
     diff = result["diff"].replace("\r\n", "\n").replace("\ufeff", "").rstrip("\n")
-    lines = [render_check(result["report"]), f"PORTWRIGHT SUGGESTION {result['path']} (not applied)", result["effect"], ""]
+    preview = result["support"] == "preview"
+    lines = [render_check(result["report"]), f"PORTWRIGHT SUGGESTION {result['path']} ({'preview, ' if preview else ''}not applied)", result["effect"],
+             *(["This kind of suggestion is in preview. Expect to fix something after the first run."] if preview else []), ""]
     if include_diff and diff:
         lines += [*map(visible, diff.split("\n")), ""]
     if result["steps"]:

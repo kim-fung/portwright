@@ -209,6 +209,7 @@
             Many apps need a new build target or one setting, not a rewrite. When yours needs more,
             Portwright points to the code or package that stands in the way.
           </p>
+          <p class="hint">For .NET, the check was right for 30 of 42 test apps, so look closely at its answer.</p>
           <a href="guide/#coverage"
             >See what each check covers →</a
           >
@@ -216,12 +217,13 @@
         <table>
           <tbody>
             <tr><th scope="row">C++ with Visual Studio</th><td>Check and patch</td></tr>
-            <tr><th scope="row">.NET and .NET Framework</th><td>Check and patch</td></tr>
+            <tr><th scope="row">.NET and .NET Framework</th><td>Check and patch, with care</td></tr>
             <tr><th scope="row">Electron</th><td>Check and patch</td></tr>
-            <tr><th scope="row">Flutter</th><td class="preview">Check and build job, in preview</td></tr>
-            <tr><th scope="row">Rust, Tauri and Go</th><td class="preview">Check and build job, in preview</td></tr>
-            <tr><th scope="row">C++ with CMake, Meson or qmake</th><td class="preview">Check and build job, in preview</td></tr>
-            <tr><th scope="row">Python apps</th><td class="preview">Check and build job, in preview</td></tr>
+            <tr><th scope="row">Rust, Tauri and Go</th><td class="preview">Check, in preview</td></tr>
+            <tr><th scope="row">Python and Flutter</th><td class="preview">Check, in preview</td></tr>
+            <tr><th scope="row">C++ with CMake</th><td class="preview">Check, in preview</td></tr>
+            <tr><th scope="row">C++ with qmake or Meson</th><td class="preview">Recognized only</td></tr>
+            <tr><th scope="row">Build jobs for GitHub Actions</th><td class="preview">In preview, for every kind of app</td></tr>
           </tbody>
         </table>
       </section>

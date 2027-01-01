@@ -9,7 +9,7 @@ Portwright needs Python 3.11 or newer. Download `portwright.pyz` from the [lates
 
 1. **Have a build?** `inspect <folder, ZIP or EXE> --strict` exits with 3 when the app isn't Arm64, or comes with a DLL that it can't load.
 2. **Have the source?** `check <folder or owner/repository>` names the smallest likely change, with files and lines. Add `--json` to read it from a script. It never runs or changes the project.
-3. **Want the change?** `suggest <folder>` prints a patch. Add `--ci` for the GitHub Actions job that builds for Arm64. Show the patch to the user before you apply it, and follow the steps after it.
+3. **Want the change?** `suggest <folder>` prints a patch. Add `--ci` for the GitHub Actions job that builds for Arm64. These jobs are in preview, so expect to fix something. Show the patch to the user before you apply it, and follow the steps after it.
 4. **Build, then inspect again.** A build can succeed and still give an x64 app.
 
 ## Rules

@@ -607,6 +607,71 @@ class CheckTests(unittest.TestCase):
                 else:
                     self.assertIn("arm64", suggest(str(self.root))["diff"])
 
+    def test_suggest_finds_every_way_to_ask_for_32_bit(self):
+        plain = {"win": {"target": "nsis"}}
+        step = "jobs:\n  a:\n    steps:\n      - "
+        for path, text, build, stops in (
+            (".github/workflows/a.yml", step + "run: npm run dist -- --win --ia32\n", plain, True),
+            (".github/workflows/a.yml", step + "uses: samuelmeuli/action-electron-builder@v1\n        with:\n          args: --win --ia32\n", plain, True),
+            (".github/workflows/a.yml", step + "run: npm run dist -- --linux --ia32\n", plain, False),
+            (".github/workflows/a.yml", step + "run: npm run dist\n      # - run: npm run dist -- --win --ia32\n", plain, False),
+            ("scripts/build.js", "const { build, Arch, Platform } = require('electron-builder');\nbuild({ targets: Platform.WINDOWS.createTarget('nsis', Arch.x64, Arch.ia32) });\n", plain, True),
+            ("scripts/build.js", "require('electron-builder').build({ win: [], ia32: true });\n", plain, True),
+            ("scripts/hook.js", "const { Arch } = require('electron-builder');\nexports.default = (context) => { if (context.arch === Arch.ia32) return; exec('sign'); };\n", plain, False),
+            ("scripts/build.cmd", "npx electron-builder --win --ia32\n", {"win": {"target": ["nsis", {"target": "portable", "arch": ["x64", "ia32"]}]}}, True),
+        ):
+            with self.subTest(path=path, text=text):
+                self.write("package.json", manifest(scripts={"dist": "electron-builder"}, build=build))
+                self.write(path, text)
+                if stops:
+                    with self.assertRaisesRegex(ValueError, "also builds for 32-bit PCs"):
+                        suggest(str(self.root))
+                else:
+                    self.assertIn("arm64", suggest(str(self.root))["diff"])
+                (self.root / path).unlink()
+
+    def test_suggest_does_not_take_a_comment_for_the_32_bit_version(self):
+        self.write("package.json", manifest(scripts={"dist": "electron-builder --win --x64 --ia32"}))
+        for name, text in (("electron-builder.yml", "win:\n  # ia32 is gone\n  target:\n    - nsis\n"),
+                           ("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch: [x64]\n    - target: portable\n      arch: [ia32]\n"),
+                           ("electron-builder.json5", "{ win: { target: [{ target: 'nsis', arch: ['x64'/*, 'ia32'*/] }] } }\n"),
+                           ("electron-builder.js", "module.exports = {\n  win: {\n    target: [{ target: 'nsis', arch: ['x64'] }], // no ia32\n  },\n};\n")):
+            with self.subTest(text=text):
+                self.write(name, text)
+                try:
+                    with self.assertRaisesRegex(ValueError, "also builds for 32-bit PCs"):
+                        suggest(str(self.root))
+                finally:
+                    (self.root / name).unlink()
+        self.write("electron-builder.yml", "win:\n  target:\n    - target: nsis\n      arch:\n        - x64\n        - ia32\n")
+        self.assertIn("arm64", suggest(str(self.root))["diff"])
+
+    def test_suggest_stops_when_the_build_chooses_the_kind_of_package(self):
+        self.write("package.json", manifest(scripts={"dist": "electron-builder"}))
+        bare, named = "win:\n  icon: a.ico\n", "win:\n  target:\n    - nsis\n"
+        for path, text, settings, stops in (
+            (".github/workflows/a.yml", "npm run dist -- --win portable", bare, True), (".github/workflows/a.yml", "npm run dist -- --win portable", named, False),
+            ("Makefile", "npm run dist -- -w msi", bare, True), (".github/workflows/a.yml", "npm run dist -- --win --x64", bare, False),
+            (".github/workflows/a.yml", "npm run dist -- -c.win.target=portable", bare, True), (".github/workflows/a.yml", "npm run dist -- -c.win.target=portable", named, True),
+            ("scripts/release.js", "require('electron-builder').build({ win: ['portable'] });", bare, True),
+        ):
+            with self.subTest(path=path, text=text, settings=settings):
+                self.write("electron-builder.yml", settings)
+                self.write(path, f"jobs:\n  a:\n    steps:\n      - run: {text}\n" if path.endswith(".yml") else f"dist:\n\t{text}\n" if path == "Makefile" else text + "\n")
+                if stops:
+                    with self.assertRaisesRegex(ValueError, "can choose (another kind|the kind of package)"):
+                        suggest(str(self.root))
+                else:
+                    self.assertIn("arm64", suggest(str(self.root))["diff"])
+                (self.root / path).unlink()
+
+    def test_suggest_leaves_the_app_that_this_app_makes_alone(self):
+        self.write("app/package.json", manifest(build={"win": {"target": "zip"}}))
+        self.write("runtime/template/package.json", manifest(build={"win": {"target": "nsis"}}))
+        with self.assertRaisesRegex(ValueError, "another app than app/package.json.*--app runtime/template/package.json"):
+            suggest(str(self.root))
+        self.assertEqual(suggest(str(self.root), app="runtime/template/package.json")["path"], "runtime/template/package.json")
+
     def test_a_build_script_with_a_tool_from_electron_is_no_app(self):
         self.write("scripts/upgrade/package.json", {"name": "app", "devDependencies": {"electron-builder": "26.0.0"}})
         self.assertIsNone(check(str(self.root))["app"])

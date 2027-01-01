@@ -414,13 +414,34 @@ def _inherits(path, candidates) -> bool:
     return f"{path.rpartition('/')[0]}/{base[1]}".lstrip("/") in candidates
 
 
+def _starts_builder(text) -> bool:
+    """True when a script starts electron-builder by itself, and not as a plain command."""
+    return bool(re.search(r"""["'`]electron-builder["'`]""", text) and re.search(r"\bbuild\s*\(|spawn|exec|\brun\w*\(", text))
+
+
 def _asks_for_32_bit(source, files) -> str | None:
     """A command that builds for 32-bit PCs too. A list of processors in the settings file replaces that choice."""
-    for path, text in _build_files(source, files, False).items():
-        for match in re.finditer(r"(?:electron-builder(?:/[\w./-]+)?|\.bin/build)(?=\s)([^\n&|;]*\s--ia32\b[^\n&|;]*)", text):
-            if not re.search(r"\s(--(mac(os)?|linux)|-[ml]+)\b", match[1]) or re.search(r"\s--win(dows)?\b", match[1]):
-                return f"`{match[0].strip()[:90]}` in {path}"
+    for path, text in _build_files(source, files, True).items():
+        text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*)", line))
+        # A hook can compare with Arch.ia32 without asking for it.
+        script = re.search(r"\.([cm]?js|ts)$", path) and _starts_builder(text)
+        for command in re.split(r"[\n&|;]+", re.sub(r"[\\`^][ \t]*\n\s*", " ", text)):
+            asked = re.search(r"(?<![\w-])--ia32\b", command) or script and re.search(r"(?<!=)(?<!= )(?<!case )\bArch\.ia32\b(?!\s*[=:])|\bia32[\"']?\s*:\s*true\b", command)
+            if asked and (not re.search(r"(?<![\w-])(--(mac(os)?|linux)|-[ml]+)\b", command) or re.search(r"(?<![\w-])--win(dows)?\b", command)):
+                return f"`{command.strip()[:90]}` in {path}"
     return None
+
+
+def _nsis_arches(path, text, load) -> set[str]:
+    """The processors of the NSIS target in the changed settings. Comments and other targets don't count."""
+    if path.endswith((".yml", ".yaml")):
+        lines = [re.sub(r"(^|\s)#.*$", "", line) for _, line in windows_block(path, text)]
+        start = next((number for number, line in enumerate(lines) if re.match(r"\s*-\s*target:\s*[\"']?nsis[\"']?\s*$", line)), len(lines))
+        end = next((number for number in range(start + 1, len(lines)) if lines[number].strip() and len(lines[number]) - len(lines[number].lstrip()) <= 4), len(lines))
+        return set(re.findall(r"\b(?:x64|ia32|arm64)\b", "\n".join(lines[start:end])))
+    build = json.loads(text)["build"] if path.endswith("package.json") else _read(text).value if path.endswith((".json", ".json5")) else javascript.read(text, load)[0].value
+    targets = build["win"]["target"]
+    return {arch for target in (targets if isinstance(targets, list) else [targets]) if isinstance(target, dict) and target.get("target") == "nsis" for arch in _arches(target.get("arch"))}
 
 
 def _several(source, chosen, candidates) -> str:
@@ -493,7 +514,7 @@ def _commands(source, files, several=False) -> tuple[list[tuple[str, str]] | Non
     for path, text in texts.items():
         text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*|(- )?name:)", line))
         if re.search(r"\.([cm]?js|ts|py)$", path):
-            clear = clear and not (re.search(r"""["'`]electron-builder["'`]""", text) and re.search(r"\bbuild\s*\(|spawn|exec|\brun\w*\(", text))
+            clear = clear and not _starts_builder(text)
             rest.append(text)
             continue
         text = re.sub(r"[\\`^][ \t]*\n\s*", " ", text)
@@ -585,6 +606,31 @@ def _other_kinds(commands, candidates, chosen) -> str | None:
     return next((line for line in found if "arm64" in line), found[0]) if found and all(found) else None
 
 
+def _kind_elsewhere(source, files, named) -> str | None:
+    """Where the build chooses the kind of package by itself. `named` says that the settings file names one, which only an option for this setting replaces."""
+    override = re.compile(r"(?<![\w-])(?:-c|--config)\.win\.target\b")
+    kind = re.compile(r"""(?<![\w-])(?:--win(?:dows)?|-w)[= ]+["']?(?!nsis\b)(?:appx|msi|msiWrapped|msix|portable|zip|7z|squirrel|nsis-web)(?![\w-])""")
+    for path, text in _build_files(source, files, True).items():
+        text = "\n".join(line for line in text.splitlines() if not re.match(r"\s*(#|//|\*|/\*)", line))
+        if not named and re.search(r"\.([cm]?js|ts|py)$", path) and _starts_builder(text):
+            return f"{path}, which starts electron-builder,"
+        for line in text.splitlines():
+            # `_other_kinds` already looked at the commands in package.json.
+            if override.search(line) or not named and not path.endswith("package.json") and kind.search(line):
+                return f"`{line.strip()[:90]}` in {path}"
+    return None
+
+
+def _another_app(source, files, report, path) -> str | None:
+    """The app that the report is about, when these settings belong to another one, such as a template that the app gives to its users."""
+    app, folder = report["app"]["app"], path.rpartition("/")[0]
+    own = f"{folder}/package.json".lstrip("/")
+    if own == app or own not in files or getattr(source, "chosen", None):
+        return None
+    packages = _manifest(source, own)
+    return app if "electron" in {**packages.get("devDependencies", {}), **packages.get("dependencies", {})} else None
+
+
 def _shared_native(before, report) -> str | None:
     """With npmRebuild off, one build gives both processors the same copy of a native package."""
     native = [name for item in report["technologies"] if item["id"] == "electron" for name in item["native"] if name in KNOWN_NATIVE]
@@ -638,7 +684,15 @@ def suggest(source, files, report) -> dict:
         is_script = re.search(r"\.([cm]?js|ts)$", name)
         try:
             other = _other_kinds(commands, candidates, path)
-            if other and not re.search(r"""\btarget["']?\s*:""", "\n".join(line for _, line in windows_block(path, before))):
+            named = re.search(r"""\btarget["']?\s*:""", "\n".join(line for _, line in windows_block(path, before)))
+            app = _another_app(source, files, report, path)
+            if app:
+                raise ValueError(f"These settings are for another app than {app}, and Portwright found none for that one. If you want to change this app, choose it with `--app {path.rpartition('/')[0]}/package.json`.")
+            place = None if other and not named else _kind_elsewhere(source, files, bool(named))
+            if place:
+                raise ValueError(f"{'' if named else 'The file names no kind of package, and '}{place} can choose {'the kind of package instead of this file' if named else 'another kind than the NSIS installer'}. "
+                                 "If the build makes an NSIS installer, ask for x64 and arm64 there by hand.")
+            if other and not named:
                 raise ValueError(f"The file names no kind of package, and `{other}` doesn't make an NSIS installer. "
                                  + ("That command already builds for Arm64. Run it for the release too." if "arm64" in other else "Run that command for the release with `--arm64` too."))
             if 'buildUniversalInstaller' in before:
@@ -646,7 +700,7 @@ def suggest(source, files, report) -> dict:
             after, reason = (_package_json(before, versions) if name == "package.json"
                              else _json(before, versions) if name.endswith((".json", ".json5"))
                              else _script(before, versions, javascript.loader(source, path)) if is_script else _yaml(path, before, versions))
-            lost = None if re.search(r"\bia32\b", "\n".join(line for _, line in windows_block(path, after))) else _asks_for_32_bit(source, files)
+            lost = None if "ia32" in _nsis_arches(path, after, javascript.loader(source, path)) else _asks_for_32_bit(source, files)
             if lost:
                 raise ValueError(f"{lost} also builds for 32-bit PCs, and a list of processors in this file would replace that choice. Write x64, ia32 and arm64 for the NSIS target by hand.")
         except ValueError as error:

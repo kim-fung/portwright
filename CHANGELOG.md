@@ -3,16 +3,18 @@
 ## Unreleased
 
 - A `package.json` that isn't plain JSON, such as a template with comments, no longer stops `check` and `suggest`. A lock file that can't be read is named in the report.
-- `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer. It stops when the build commands ask for something else.
+- `suggest` changes an `electron-builder.yml` that names no kind of Windows package. electron-builder then makes an NSIS installer. It stops when the build asks for something else, in `package.json`, a workflow or a script.
 - `suggest` changes `electron-builder` files in JavaScript and TypeScript that also hold comments, functions or computed values, or that take settings from another file of the project. It never runs them. When the Windows settings themselves are worked out by code, it stops and names that code.
 - `suggest` says when a workflow takes the first `.exe` that it finds, because that can now be the Arm64 one.
 - Scripts with the same name in two packages are no longer mixed up when `suggest` looks for the settings file of the release.
 - When `suggest` finds nothing to change, it says what it found and what to do: a job that takes its machines from a list elsewhere, an action or another service that builds the app, a build on Linux, Electron Packager, or settings that make no installer.
 - With several electron-builder settings, `--app` chooses the ones in that folder. A file that only extends another one no longer counts as a choice.
-- `suggest` stops when a build command also asks for 32-bit PCs with `--ia32`. A list of processors in the settings would have dropped that version.
+- `suggest` stops when a command, a workflow or a build script also asks for a 32-bit version that the NSIS target doesn't list. A list of processors in the settings would have dropped that version.
+- `suggest` stops when an option such as `-c.win.target` replaces the kind of package in the settings.
 - A copied build job can hold YAML anchors. The copy gets names of its own for them.
 - A build matrix that says `win32` for Windows and `darwin` for a Mac is no longer taken for a 32-bit build.
 - `suggest` says when the copy of a job that signs can run at the same time as the original.
+- `suggest` no longer changes the settings of another Electron app in the repository, such as a template. `--app` still chooses it.
 - With Yarn 2 or later, `yarn workspace <name> publish` counts as a command that runs your `publish` script. In Yarn 1 it sends a package to npm.
 - Release scripts in a `src` folder count too when `suggest` looks for the electron-builder file of the release.
 

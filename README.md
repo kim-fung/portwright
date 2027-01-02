@@ -45,7 +45,7 @@ What the people behind these apps said about the Arm64 work:
 | [WindowTabs](https://github.com/leafOfTree/WindowTabs/pull/279) | Tabs for your windows, .NET | Added, not released yet |
 | [Markra](https://github.com/markrahq/markra/pull/843) | Markdown editor, Tauri | Added, not released yet |
 
-**Looking for apps, not porting one?** [See which popular apps have an Arm64 version](https://kim-fung.github.io/portwright/apps/). Or [test any download on a real Arm64 machine](https://github.com/kim-fung/test-any-app-on-arm64), without owning one.
+**Looking for apps, not porting one?** [See which popular apps have an Arm64 version](https://kim-fung.github.io/portwright/apps/).
 
 ## Check the app you built
 

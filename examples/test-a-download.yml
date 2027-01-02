@@ -1,0 +1,55 @@
+# Test the released version of your own app on GitHub's own Arm64 machine, from its download link.
+# Copy this file into the .github/workflows folder of your app's repository. Then open Actions there,
+# choose "Test your app on Arm64", click "Run workflow" and paste the link.
+name: Test your app on Arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: The download link of your own Windows app (EXE, MSI, ZIP or 7z)
+        required: true
+      main:
+        description: The file name of the app's EXE. Needed only when the test asks for it
+        default: ''
+      window:
+        description: The app has a window. Turn this off for command-line apps
+        type: boolean
+        default: true
+      arguments:
+        description: Options for starting the app, for example --version
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - name: Download the app
+        shell: pwsh
+        env:
+          LINK: ${{ inputs.link }}
+        run: |
+          if ($env:LINK -notmatch '^https://') { Write-Host '::error::The link has to start with https://'; exit 1 }
+          $null = New-Item -ItemType Directory app
+          $saved = Join-Path $PWD download
+          $address = curl.exe -sfL --proto-redir '=https' --retry 3 -o $saved -w '%{url_effective}' -- $env:LINK
+          if ($LASTEXITCODE) { Write-Host "::error::The download failed. curl stopped with code $LASTEXITCODE."; exit 1 }
+          $start = [Convert]::ToHexString((Get-Content $saved -AsByteStream -TotalCount 4))
+          $kind = switch -Regex ($start) { '^4D5A' { 'exe' } '^504B' { 'zip' } '^D0CF11E0' { 'msi' } '^377ABCAF' { '7z' } }
+          if (!$kind) { Write-Host '::error::This is not an EXE, MSI, ZIP or 7z file. Is it a web page? Copy the link of the download itself.'; exit 1 }
+          # Many links redirect to a name that says nothing, so prefer the name in the link itself.
+          $names = foreach ($link in $env:LINK, $address) { [uri]::UnescapeDataString(([uri]$link).AbsolutePath.Split('/')[-1]) }
+          $name = @($names | Where-Object { $_ -like "*.$kind" }) + "app.$kind" | Select-Object -First 1
+          Move-Item $saved (Join-Path app ($name -replace '[^\w.+ -]', '-'))
+          Get-ChildItem app | Format-Table Name, Length
+      - uses: kim-fung/portwright/smoke@v0.12.0
+        with:
+          path: app
+          main: ${{ inputs.main }}
+          window: ${{ inputs.window }}
+          arguments: ${{ inputs.arguments }}
+          artifact: result

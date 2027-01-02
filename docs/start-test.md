@@ -4,7 +4,7 @@ This GitHub action installs the app you built on GitHub's own Windows Arm64 mach
 
 **It runs your installer and your app.** The other parts of Portwright never do that. Use it only for something you built or trust, on a machine from GitHub.
 
-**Is your app already released?** [Test it from its download link](https://github.com/kim-fung/test-any-app-on-arm64), with a workflow that you copy into your app's repository.
+**Is your app already released?** [Test it from its download link](#test-a-released-version).
 
 ## Use it
 
@@ -31,6 +31,16 @@ Does your workflow already build and upload an Arm64 app? Copy this job into it 
 If your job already builds on `windows-11-arm`, you only need the last step, with `path` set to your build folder.
 
 The pictures and a report are saved with the run, and the result appears on its summary page.
+
+## Test a released version
+
+1. Copy [test-a-download.yml](../examples/test-a-download.yml) into the `.github/workflows` folder of your app's repository.
+2. Open **Actions** there, choose **Test your app on Arm64** and click **Run workflow**.
+3. Paste the download link of your app, for example from your latest release, and click the green button.
+
+- **Use it only for an app that you develop, in that app's own repository.** GitHub's [terms for Actions](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#actions) say its machines are for the project in that repository, not for trying out other people's apps.
+- **In a public repository, the result is public too.** Don't use private links.
+- An x64 app always fails here, because this tests for a native Arm64 app. The summary still says whether it started.
 
 ## What it checks
 
@@ -77,5 +87,5 @@ The action's own checks also cover an error message, an incomplete app, an Arm64
 - It recognizes portable apps made with electron-builder. For other kinds that unpack themselves, pass the unpacked folder.
 - When a folder holds an installer and a ZIP, only the installer is tested.
 - Starting is not the same as working. Try the main features too.
-- The machine is new and virtual, so an app can behave differently there than on a real PC.
+- The machine is new and virtual, so an app can behave differently there than on a real PC. It has no graphics card, so a game or 3D app can fail there and still work on a real PC.
 - It needs Python 3.11 or newer, which GitHub's machines have.
